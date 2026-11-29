@@ -63,7 +63,7 @@ Every other story builds on this package. It mirrors `security-analyst` (D-20, D
 
 - Copy, don't import, sibling modules (D-20). Keep `SUPABASE_URL`, `SUPABASE_KEY_SECRET_ID`, `MODEL_ID`, `PANEL_BASE_URL`, `PRICE_INPUT_PER_MTOK`, `PRICE_OUTPUT_PER_MTOK` in `config.py`.
 - The CI change is a matrix line, not a new procedure; FR-49a's runbook requirement is met by S-214's runbook. Record that judgment in the PR body.
-- Python 3.13 locally, 3.14 runtime, as the siblings (`docs/technical-guidelines.md`).
+- Python 3.13 locally, 3.14 runtime, as the siblings (`docs/tech.md`).
 
 #### Testing Requirements
 

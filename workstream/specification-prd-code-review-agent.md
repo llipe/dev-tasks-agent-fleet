@@ -25,7 +25,7 @@
 - PRD: [`docs/requirements/prd-code-review-agent.md`](../docs/requirements/prd-code-review-agent.md) v1.7
 - Decision log: [`workstream/decisions-code-review-agent.md`](decisions-code-review-agent.md) (D-01–D-90)
 - Test plan and traceability matrix: [`workstream/test-plan-prd-code-review-agent.md`](test-plan-prd-code-review-agent.md) v1.2, [`workstream/traceability-matrix-prd-code-review-agent.md`](traceability-matrix-prd-code-review-agent.md) v1.2
-- Technical guidelines: [`docs/technical-guidelines.md`](../docs/technical-guidelines.md) — §4 agent invocation, §6 security rules, §8 clock invariant, §11 testing (old foundation name; `dev-tasks migrate docs` proposed)
+- Technical guidelines: [`docs/tech.md`](../docs/tech.md) — §4 agent invocation, §6 security rules, §8 clock invariant, §11 testing (old foundation name; `dev-tasks migrate docs` proposed)
 - Webhook mechanism: [`docs/requirements/prd-webhook-triggers.md`](../docs/requirements/prd-webhook-triggers.md), [`docs/runbooks/webhook-rules.md`](../docs/runbooks/webhook-rules.md)
 - Sibling agent: [`agents/security-analyst/README.md`](../agents/security-analyst/README.md)
 - Anthropic API: Messages API with structured outputs (`output_config.format`), `output_config.effort`, `messages.count_tokens`, server-side refusal fallback (beta `server-side-fallback-2026-07-01`); Claude Sonnet 5.5 model notes (forced `tool_choice` returns a 400)

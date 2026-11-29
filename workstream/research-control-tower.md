@@ -15,7 +15,7 @@
 - Invoking agent: direct user request, pre-spec input for `docs/requirements/prd-control-tower.md`
 - Research question: map how the panel does, today, (1) the public token-authenticated inbound endpoint, (2) show-once secret issuance and storage, (3) Supabase conventions, (4) scheduled DB jobs and retention, (5) live updates, (6) navigation and page structure, (7) the release gate, (8) tests; plus constraints from the technical guidelines and ADRs, and contradictions with the PRD.
 - Date: 2026-11-25
-- Package attribution: `panel` is the only Node package in scope (its package manifest and the pnpm workspace file). `supabase/`, `scripts/`, `TESTING.md` and `docs/` are attributed `(repo root)`. `docs/technical-guidelines.md` has no package map (confirmed by grep; the PRD's D-17 says the same). `docs/tech.md` is absent, so the fallback name `docs/technical-guidelines.md` was read. `detectWorkspace` is not present in this repository (not checked further).
+- Package attribution: `panel` is the only Node package in scope (its package manifest and the pnpm workspace file). `supabase/`, `scripts/`, `TESTING.md` and `docs/` are attributed `(repo root)`. `docs/tech.md` has no package map (confirmed by grep; the PRD's D-17 says the same). `docs/tech.md` is absent, so the fallback name `docs/tech.md` was read. `detectWorkspace` is not present in this repository (not checked further).
 
 ## Answer first
 
@@ -57,7 +57,7 @@
 24. `(repo root)` — `scripts/verify-panel-auth.sh:17-35, 151-337` — release gate probes 2, 3, 5, 6 and input assembly
 25. `panel` — `panel/scripts/panel-auth-check.mjs` (checkWebhookRejected ~321-383; evaluateAuthGate 390-404) — pure verdict parser
 26. `(repo root)` — `TESTING.md:58-99, 68-75, 110, 430-457` — layer contract, Layer 2.5 boundary, Docker gating, auth-gate tests
-27. `(repo root)` — `docs/technical-guidelines.md` §2 (line ~100), §6 (267-277), §7 (278-371) — RLS, Realtime, panel read boundary, paging
+27. `(repo root)` — `docs/tech.md` §2 (line ~100), §6 (267-277), §7 (278-371) — RLS, Realtime, panel read boundary, paging
 28. `panel` — `panel/tests/integration/rls-deny-all.test.ts:41-61` — anon zero-row assertion over every base table
 29. `panel` — `panel/tests/unit/webhook-receive.test.ts` — unit coverage of the receive ordering
 30. `(repo root)` — `.github/workflows/ci.yml:168-179` — parser suite run by name; shellcheck of the gate script
@@ -123,7 +123,7 @@ Related test files named but not cited for the 30-file budget (integration: webh
 - **Integration (real DB):** `webhook-route.test.ts` (the route end to end), `webhook-prune.test.ts` (prune horizon, batch, the cron job and grants), `webhook-vault.test.ts` (grants asserted at SQL and through PostgREST with the anon key), `webhook-schema.test.ts`, `webhook-endpoint-admin.test.ts`. `rls-deny-all.test.ts` (cited) enumerates every `public` base table from `information_schema` and asserts the anon key reads zero rows from each. `EXPECTED_TABLES` (lines 42-50) is a subset check and does not list the webhook tables. A new tower table is therefore covered by the anon assertion without a list edit.
 - **E2E:** `webhooks-crud.spec.ts`, `webhooks-delivery.spec.ts`, `live-tail.spec.ts`, and `fixtures/webhook-seed.ts`. Playwright config (`testDir: ./tests/e2e`, `testMatch: *.spec.ts`).
 - **Rules from `TESTING.md`:** Layer 2.5 "must not mock the data layer" (line 72). Layer 2.5 suites are Docker-gated through `probeLocalDb` (lines 77-99), and CI boots the stack with `REQUIRE_LOCAL_DB=1`. A security-negative test is "required for every authentication and authorization code path" (line ~433). The auth-gate section (lines 446-457) names the parser suites and the anon RLS test.
-- **Layer 2.5 grant gotcha:** `docs/technical-guidelines.md` §7 (lines 71-86) records that a fresh local DB does not reproduce platform SELECT grants for `service_role`. The `queries` integration test applies that grant in setup. A tower integration suite would need the same setup or it fails locally.
+- **Layer 2.5 grant gotcha:** `docs/tech.md` §7 (lines 71-86) records that a fresh local DB does not reproduce platform SELECT grants for `service_role`. The `queries` integration test applies that grant in setup. A tower integration suite would need the same setup or it fails locally.
 
 ### S5 Data model and RLS (`supabase`, repo root)
 
@@ -150,7 +150,7 @@ Related test files named but not cited for the 30-file budget (integration: webh
 
 ### S8 Prior history and decisions
 
-- The webhook-triggers PRD and the ADR directory (ADR-007, ADR-008) define the webhook precedent. `technical-guidelines.md` changelog row 1.52 records that webhook signing secrets are "Vault-only (`webhook_endpoint_<id>`)" and "shown once in `/webhooks`". The row does not describe a hash.
+- The webhook-triggers PRD and the ADR directory (ADR-007, ADR-008) define the webhook precedent. `tech.md` changelog row 1.52 records that webhook signing secrets are "Vault-only (`webhook_endpoint_<id>`)" and "shown once in `/webhooks`". The row does not describe a hash.
 - The webhook deployment and rules runbooks exist under `docs/runbooks/` (not read in depth). The release gate's comments point to the deployment runbook for `WEBHOOK_PROBE_TOKEN`.
 - `ADR-007` replaced the privacy gate with the auth release gate. `ADR-008` moved the gate to `proxy.ts` on Node.
 - The control-tower decisions file exists under `workstream/` but was not read; the PRD's D-numbers are cited only as the PRD states them.
@@ -187,7 +187,7 @@ Each item states what the PRD says and what the repository shows. No position is
 - **C6 — prune predicate.** PRD §12 says the daily prune "follows the webhook-delivery prune." Repository: that prune deletes by `created_at` and a horizon read from `webhook.config` (map entry 16). PRD FR-13 keys deletion on an issue's ship time (90 days after ship), and FR-12 keeps summaries permanently.
 - **C7 — release gate scope.** PRD §12 and §17 say the gate asserts both boundaries: unauthenticated push rejected, and unauthenticated read refused (AC-23). Repository: probe 2 requests `PROTECTED_PATH` (default `/`) and expects a 302 (`verify-panel-auth.sh:151-171`). An `api`-class read path returns 401 JSON, not 302, so a read-contract probe would need its own expected status and the parser's `checkProtectedRedirect` would not apply. Probe 3 covers only the SSE path.
 - **C8 — public write surfaces.** PRD §17 calls the ingest "the panel's third public write surface, after login and webhooks." Repository: `route-policy.ts:43-45` also lists `/api/auth/logout` as `public` (a POST that ends a session). Minor count difference.
-- **C9 — foundation docs.** PRD D-17 and §16 say the technical guidelines have no package map, so the Vocabulary's bounded context "panel" does not resolve. Repository: confirmed (no package map in `docs/technical-guidelines.md`). `docs/tech.md` is absent; the old file name is present.
+- **C9 — foundation docs.** PRD D-17 and §16 say the technical guidelines have no package map, so the Vocabulary's bounded context "panel" does not resolve. Repository: confirmed (no package map in `docs/tech.md`). `docs/tech.md` is absent; the old file name is present.
 
 ## External sources (optional)
 

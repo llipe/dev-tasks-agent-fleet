@@ -271,7 +271,7 @@ If precision is below target, change the rubric before adding phases.
 - Webhook mechanism live (done, #398).
 - GitHub App Issues read (§12).
 - An Anthropic API key, stored in Secrets Manager, on a Tier 4+ account (D-78). (Before v1.7: Bedrock model access.)
-- Foundation documents in this repo use the old names (`docs/product-context.md`, `docs/technical-guidelines.md`); `dev-tasks migrate docs` is proposed.
+- Foundation documents in this repo use the old names (`docs/product.md`, `docs/tech.md`); `dev-tasks migrate docs` is proposed.
 
 ## 17. Security & Compliance
 

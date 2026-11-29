@@ -50,7 +50,7 @@ Source: `workstream/user-stories-control-tower.md` v1.1, `workstream/specificati
 - `panel/tests/unit/panel-auth-check.test.ts`
 - `docs/runbooks/control-tower.md`, `docs/runbooks/README.md`
 - `infra/changes/<date>-control-tower-wave-a/`
-- `docs/technical-guidelines.md`, `docs/roadmap.md`, `docs/product-context.md`
+- `docs/tech.md`, `docs/roadmap.md`, `docs/product.md`
 
 ## Tasks
 
@@ -282,7 +282,7 @@ Source: `workstream/user-stories-control-tower.md` v1.1, `workstream/specificati
   - [ ] 10.10 [repo root] Verify Acceptance Criterion: The panel is deployed and the release gate passes, including the two new probes.
   - [ ] 10.11 [repo root] Verify Acceptance Criterion: One repository is registered on the live panel; a hand-made snapshot returns 202 and a hand-made event returns 202; a repeat returns 200; a push with a wrong token returns 401.
   - [ ] 10.12 [repo root] Verify Acceptance Criterion: `/tower` shows the repository with its last-reported time and push counts.
-  - [ ] 10.13 [repo root] Verify Acceptance Criterion: `docs/technical-guidelines.md` documents the ingest endpoint, the token model and the new tables; `docs/roadmap.md` Wave A row is updated; the change is recorded under `infra/changes/`.
+  - [ ] 10.13 [repo root] Verify Acceptance Criterion: `docs/tech.md` documents the ingest endpoint, the token model and the new tables; `docs/roadmap.md` Wave A row is updated; the change is recorded under `infra/changes/`.
   - [ ] 10.14 [repo root] Manual/UI Testing: the live `curl` sequence from the runbook; the `/tower` check
   - [ ] 10.15 [repo root] Edge-Case Matrix: migration push fails midway (revert plan recorded before the push)
   - [ ] 10.16 [repo root] Map each acceptance criterion to its test evidence in the PR (AC-2, AC-3, AC-6 → recorded live responses)

@@ -635,7 +635,7 @@ An `infra-engineer` pass, approval-gated per step (D-30, spec §15). No applicat
 - [ ] The panel is deployed and the release gate passes, including the two new probes.
 - [ ] One repository is registered on the live panel; a hand-made snapshot returns 202 and a hand-made event returns 202; a repeat returns 200; a push with a wrong token returns 401.
 - [ ] `/tower` shows the repository with its last-reported time and push counts.
-- [ ] `docs/technical-guidelines.md` documents the ingest endpoint, the token model and the new tables; `docs/roadmap.md` Wave A row is updated; the change is recorded under `infra/changes/`.
+- [ ] `docs/tech.md` documents the ingest endpoint, the token model and the new tables; `docs/roadmap.md` Wave A row is updated; the change is recorded under `infra/changes/`.
 
 #### Business Rules
 
@@ -668,7 +668,7 @@ An `infra-engineer` pass, approval-gated per step (D-30, spec §15). No applicat
 #### Files to Create/Modify
 
 - `infra/changes/<date>-control-tower-wave-a/`
-- `docs/technical-guidelines.md`, `docs/roadmap.md`, `docs/product-context.md`
+- `docs/tech.md`, `docs/roadmap.md`, `docs/product.md`
 
 #### Definition of Done Checklist
 
@@ -989,7 +989,7 @@ The closing story of the wave: cross-story E2E, documents, and the `infra-engine
 
 - [ ] The E2E suite covers, in one seeded scenario, AC-9 to AC-12, AC-14 to AC-18 and AC-23, and is green in CI.
 - [ ] The integration suite reports the measured ingest and tree-read timings against the targets of spec §11.
-- [ ] `docs/technical-guidelines.md`, `docs/product-context.md` and `docs/runbooks/control-tower.md` describe the hierarchy page, the stream and the fallback.
+- [ ] `docs/tech.md`, `docs/product.md` and `docs/runbooks/control-tower.md` describe the hierarchy page, the stream and the fallback.
 - [ ] The publication migration is applied live after owner confirmation, the panel is deployed and the release gate passes.
 - [ ] On the live panel, a hand-made snapshot renders as a hierarchy and a following event changes it without a reload.
 - [ ] `docs/roadmap.md` Wave B row is updated in the consolidated PR.
@@ -1025,7 +1025,7 @@ The closing story of the wave: cross-story E2E, documents, and the `infra-engine
 #### Files to Create/Modify
 
 - `panel/tests/e2e/tower-*.spec.ts`, `panel/tests/integration/tower-timing.test.ts`
-- `docs/technical-guidelines.md`, `docs/product-context.md`, `docs/runbooks/control-tower.md`, `docs/roadmap.md`
+- `docs/tech.md`, `docs/product.md`, `docs/runbooks/control-tower.md`, `docs/roadmap.md`
 - `infra/changes/<date>-control-tower-wave-b/`
 
 #### Definition of Done Checklist

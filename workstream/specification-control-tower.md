@@ -16,7 +16,7 @@ The Control Tower is built as a push-fed read model inside the panel. The dev-ta
 - PRD: [`docs/requirements/prd-control-tower.md`](../docs/requirements/prd-control-tower.md) v1.4.
 - Decisions: `workstream/decisions-control-tower.md`, D-01 to D-31. IDs below are unqualified.
 - Research: `workstream/research-control-tower.md` (SHA `f21fa20d`). Cited as R§n and, for its contradictions, C1–C9.
-- Technical guidelines: `docs/technical-guidelines.md` §4 API design, §5 authentication, §6 security (deny-all RLS), §7 data (migrations, the 1,000-row PostgREST limit, the local `service_role` grant gap), §11 testing.
+- Technical guidelines: `docs/tech.md` §4 API design, §5 authentication, §6 security (deny-all RLS), §7 data (migrations, the 1,000-row PostgREST limit, the local `service_role` grant gap), §11 testing.
 - `/TESTING.md` (no data-layer mocks at Layer 2.5; security-negative tests required on auth paths), `/DESIGN.md` (Nocturne), ADR-007 (the auth boundary is a release gate).
 - Companion brief: `workstream/brief-dev-tasks-control-tower.md`.
 
@@ -501,7 +501,7 @@ Security-negative cases are mandatory on the ingest path (`/TESTING.md`): each 4
 - **Runbook.** `docs/runbooks/control-tower.md` ships in the Wave A PR: register a repository, rotate and revoke a token, send a hand-made push with `curl`, read the push counters, and what to check when a repository shows stale.
 - **Proof before Wave B.** One repository is registered on the live panel and one hand-made snapshot and one event are accepted (D-30).
 - **Rollback.** Revert the deploy. The tables are additive and unused by anything else, so they stay. Removing the sidebar entry and the route policy line fully hides the feature.
-- **Documentation.** `docs/technical-guidelines.md` gains the ingest endpoint, the token model and the new tables; `docs/product-context.md` and `docs/roadmap.md` are updated when each wave merges.
+- **Documentation.** `docs/tech.md` gains the ingest endpoint, the token model and the new tables; `docs/product.md` and `docs/roadmap.md` are updated when each wave merges.
 - **Compatibility.** No existing API, table or route changes behavior. The release-gate script gains two probes; its positional parser input and its unit tests change with it (R§7).
 
 ## 16. Dependencies & Risks

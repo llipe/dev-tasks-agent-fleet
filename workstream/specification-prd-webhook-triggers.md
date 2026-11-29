@@ -26,7 +26,7 @@ a webhook-triggered run is a first-class `runs` row that differs only in its tri
 
 - PRD: `docs/requirements/prd-webhook-triggers.md` (v0.1) — FR1–FR24, AC1–AC9.
 - Decisions: `workstream/decisions-webhook-triggers.md` (D-W1…D-W13).
-- Technical Guidelines: `docs/technical-guidelines.md` — invoke path, SD2 server-only boundary,
+- Technical Guidelines: `docs/tech.md` — invoke path, SD2 server-only boundary,
   auth release gate (ADR-007/008), RLS deny-all posture.
 - Reused prior art: `prd-agent-scheduler.md` + its spec/stories (the execution spine, guardrails
   G1–G5, notify-sweep, Vault secret, internal-endpoint auth, `/schedules` + `/notifications` UI).

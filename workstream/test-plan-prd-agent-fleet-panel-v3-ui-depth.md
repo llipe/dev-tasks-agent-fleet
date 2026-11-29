@@ -19,7 +19,7 @@
 - **Spec** (`workstream/specification-prd-agent-fleet-panel-v3-ui-depth.md` v1.0): resolves PRD Open Question #1 — FR8's connection indicator is **presentational only**, no new Realtime subscription. Resolves pagination to **cumulative offset paging** (not keyset). Resolves FR9 event counts to be derived from the **already-loaded event window** (no new query). Adds the concrete module/query/action shapes this plan cites by name.
 - **Stories** (`workstream/archive/user-stories-prd-agent-fleet-panel-v3-ui-depth.md` v1.0): S-142–S-148, each with its own numbered ACs and a Testing Requirements section already proposing concrete test files. This plan validates and extends those, and is cross-referenced against the story-level AC numbering (distinct from PRD §13's AC numbering — see the traceability matrix's "Story AC" column).
 - **Tasks** (`workstream/archive/tasks-prd-agent-fleet-panel-v3-ui-depth-plan.md`, archived — all 7 stories shipped): execution checklist, 7 top-level tasks (1.0–7.0) mapped 1:1 to S-142–S-148 and issues #202–#208.
-- **Existing test taxonomy** (`docs/technical-guidelines.md` §11): Layer 1 (unit, Vitest, no I/O), Layer 2 (component, jsdom), Layer 2.5 (integration, Docker-gated against a real local Supabase stack, `REQUIRE_LOCAL_DB=1` — a skip is a hard CI failure, not a vacuous pass), E2E (Playwright, `panel/tests/e2e/`, one worker, `next dev` webServer). This plan slots entirely into that taxonomy — no new layer is introduced.
+- **Existing test taxonomy** (`docs/tech.md` §11): Layer 1 (unit, Vitest, no I/O), Layer 2 (component, jsdom), Layer 2.5 (integration, Docker-gated against a real local Supabase stack, `REQUIRE_LOCAL_DB=1` — a skip is a hard CI failure, not a vacuous pass), E2E (Playwright, `panel/tests/e2e/`, one worker, `next dev` webServer). This plan slots entirely into that taxonomy — no new layer is introduced.
 
 ## 2. Acceptance Criteria Extraction
 
@@ -44,7 +44,7 @@ Numbered against PRD §13 (`AC-1`…`AC-12`), cross-referenced to the correspond
 
 ## 3. E2E Scenarios (Playwright, `panel/tests/e2e/`)
 
-Following the existing scenario→AC traceability convention (`docs/technical-guidelines.md` §11, e.g. S-114's table). Proposed additions to the existing suite (new spec files, or extensions of existing ones where a screen is already covered):
+Following the existing scenario→AC traceability convention (`docs/tech.md` §11, e.g. S-114's table). Proposed additions to the existing suite (new spec files, or extensions of existing ones where a screen is already covered):
 
 | ID | Scenario | New/Extend spec file | AC(s) |
 |---|---|---|---|
@@ -83,7 +83,7 @@ Organized by the standing category taxonomy (input domain, state transition, tim
 - **[Story-covered, S-143]** Search string containing regex metacharacters must not throw — literal substring match only (mirrors dashboard `AgentFilter` EC-25 precedent).
 - **[Story-covered, S-147]** `parseFullName`: empty string, missing slash, multiple slashes, leading/trailing whitespace, case sensitivity.
 - **[Gap — verifier-added]** `search` containing SQL-wildcard characters meaningful to `ilike` (`%`, `_`) — must not behave as an unintended wildcard from the operator's point of view (e.g. searching literally for a run id substring containing `%` should not silently broaden the match). Add to `run-filter.test.ts`/`filtered-runs.test.ts`: assert `%`/`_` in the search term are either escaped before `.ilike()` or documented as accepted wildcard behavior — currently unspecified in spec §8.1's query shape description. **Route to `developer`/`product-engineer` for a shape decision before S-143 lands its integration test.**
-- **[Gap — verifier-added]** `search` containing Unicode/emoji/very-long strings (resource-exhaustion-adjacent) — confirm no crash and a bounded query (no unbounded `LIKE '%...%'` cost blowup at current volume; not a hard requirement given `product-context.md` §11's low-volume assumption, but worth one fuzz case, see §6).
+- **[Gap — verifier-added]** `search` containing Unicode/emoji/very-long strings (resource-exhaustion-adjacent) — confirm no crash and a bounded query (no unbounded `LIKE '%...%'` cost blowup at current volume; not a hard requirement given `product.md` §11's low-volume assumption, but worth one fuzz case, see §6).
 - **[Gap — verifier-added]** `repo` filter chip carrying a `repositoryId` that is a syntactically valid UUID but does not exist (deleted/never-existed row, distinct from S-143's covered "repo with zero runs" case) — must resolve to the FR6 empty state, not a query error.
 
 ### 5.2 State transition
