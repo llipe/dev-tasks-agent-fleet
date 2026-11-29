@@ -9,6 +9,7 @@
 | 1.2     | 2026-11-25 | Factual corrections from `workstream/research-control-tower.md`; no requirement changed. FR-2, §12 and §17 no longer cite a hashed-at-rest or constant-time token precedent in the webhook code: webhook secrets are in Vault and the URL token is plain text, so token hashing and verification are new. §12 states what Realtime covers today. §17 counts logout as a public surface. | product-engineer |
 | 1.3     | 2026-11-25 | FR-8 rewritten, confirmed by @llipe in the HOW phase (D-21): the newest observed result per item wins, a snapshot never erases, and each push names its branch. Two lanes pushing from different worktrees no longer overwrite each other. OQ-3 resolved. | @llipe / product-engineer |
 | 1.4     | 2026-11-26 | HOW phase write-back, confirmed by @llipe: OQ-1 and OQ-2 resolved (D-29, D-28); seven terms proposed by the specification added to the Vocabulary (D-31). No requirement changed. | @llipe / product-engineer |
+| 1.5     | 2026-11-29 | Verifier Design Mode write-back, confirmed by @llipe: FR-11 distinguishes last accepted and last received push (D-35); FR-22 adds the PRD-level "No wave" group (D-39); AC-4 reworded to "no tower data is stored; the rejection is counted" (D-38); AC-13 validated by Integration and Unit (D-57). Foundation documents renamed (D-41). | @llipe / product-engineer |
 
 ## 1. Executive Summary
 
@@ -100,7 +101,7 @@ There is no external user. The Control Tower sits behind the panel's existing lo
 - **FR-8.** Every step and stage result in a push carries the time it was observed, and every push states the branch it was built from. For each step or stage the panel keeps the result with the newest observed time. A snapshot adds and updates items and never removes them; an item leaves the open picture only when a snapshot built from the default branch no longer contains it, and it is then kept as history. A tower event updates only the item it names. The panel rejects an observed time more than a few minutes in the future (D-21).
 - **FR-9.** Ingestion is idempotent: a push delivered twice changes nothing the second time. An event that arrives out of order never moves an item backward in time.
 - **FR-10.** A tower event that names an issue, wave or PRD the panel has not seen is stored and shown as soon as a snapshot supplies its place in the hierarchy. It is never dropped.
-- **FR-11.** The panel records, per tower repository, when its last push arrived and whether the last push was accepted (D-05, D-14).
+- **FR-11.** The panel records, per tower repository, when its last accepted push arrived, when its last push of any outcome arrived, and that push's outcome. Only accepted pushes keep a repository fresh (D-05, D-14, D-35).
 - **FR-12.** For each issue, wave and PRD the panel keeps a **summary** permanently: step or stage results, their timestamps, rework count, linked pull requests, the workflow agents involved, and token totals (D-15).
 - **FR-13.** A daily job deletes the raw tower events of an issue 90 days after it shipped. Summaries are never pruned. A summary whose events were pruned is final (D-15).
 - **FR-14.** The panel serves all Control Tower data through one documented **read contract**: a single shape for repository → PRD → wave → issue with the metrics of each. The `/tower` pages read only through it. It is available only to a logged-in session (D-12).
@@ -114,7 +115,7 @@ There is no external user. The Control Tower sits behind the panel's existing lo
 - **FR-19.** An issue row shows the eight **issue steps** — Plan, Test design, Build, Quality gates, Coverage gate, Fidelity audit, Merged, Shipped — each with one result: `passed`, `failed`, `skipped` with its reason, `in progress`, or `pending` (D-08).
 - **FR-20.** The Build step shows sub-tasks done of total while in progress. The Fidelity audit step shows the count of drift findings. The Coverage gate step shows `PASS`, `FAIL` or `SKIPPED` with the recorded reason (D-08).
 - **FR-21.** An issue that is not part of a wave shows Merged and Shipped as one step (D-08).
-- **FR-22.** An issue with no PRD appears under a "No PRD" group in its repository (D-09).
+- **FR-22.** An issue with no PRD appears under a "No PRD" group in its repository. An issue with a PRD and no wave appears under a "No wave" group of its PRD, after the waves, and counts in that PRD's rollups (D-09, D-39).
 - **FR-23.** Between two consecutive issue steps the row shows the time from the earlier step passing to the later one passing (D-13).
 - **FR-24.** An issue row shows: elapsed time from its first event to now, or to Shipped; time waiting on the owner; rework count; linked pull requests, each as a link; the event count; and the workflow agents that reported on it (D-13).
 - **FR-25.** **Rework** counts each time a gate failed and was repeated: a failed quality gate, a coverage gate `FAIL`, an audit that returned drift findings, and changes requested on the pull request (D-13).
@@ -213,7 +214,7 @@ Titles, scope lines and digest text come from the reporting repository, which ma
 | AC-1  | Given a newly registered tower repository, when registration completes, then the token is shown once, and reloading the page never shows it again.                                              | E2E               |
 | AC-2  | Given a valid token, when a snapshot for its repository is pushed, then the push is accepted and the repository's last-reported time updates.                                                   | Integration       |
 | AC-3  | Given no token, an unknown token or a revoked token, when a push is sent, then it is rejected and nothing is stored.                                                                            | Integration, release gate |
-| AC-4  | Given a valid token for repository X, when a push names repository Y, then it is rejected and nothing is stored.                                                                                | Integration       |
+| AC-4  | Given a valid token for repository X, when a push names repository Y, then it is rejected; no tower data is stored and the rejection is counted (D-38).                                        | Integration       |
 | AC-5  | Given a rotated token, when the old token is used, then the push is rejected; when the new token is used, it is accepted.                                                                       | Integration       |
 | AC-6  | Given a push that was already accepted, when the same push is sent again, then stored data is unchanged.                                                                                        | Integration       |
 | AC-7  | Given a push with an unsupported contract version, when it is sent, then it is rejected with the supported versions named.                                                                      | Integration       |
@@ -222,7 +223,7 @@ Titles, scope lines and digest text come from the reporting repository, which ma
 | AC-10 | Given a wave whose roadmap row reads Done and whose audit has no evidence, when the wave row renders, then Ship shows evidence and Audit shows none.                                            | Unit, E2E         |
 | AC-11 | Given an issue with a coverage gate skipped for a reason, when its row renders, then that step reads skipped and shows the reason.                                                              | Unit, E2E         |
 | AC-12 | Given an issue with no wave, when its row renders, then Merged and Shipped appear as one step.                                                                                                  | Unit              |
-| AC-13 | Given an issue whose quality gates failed once and whose audit returned drift once, when its row renders, then rework reads 2.                                                                  | Unit              |
+| AC-13 | Given an issue whose quality gates failed once and whose audit returned drift once, when its row renders, then rework reads 2.                                                                  | Integration, Unit |
 | AC-14 | Given an issue with no reported block and no reported token usage, when its row renders, then waiting on the owner and tokens each read "not reported", not 0.                                   | Unit, E2E         |
 | AC-15 | Given `/tower` is open, when a tower event for a visible issue is accepted, then the row changes without a reload.                                                                              | E2E               |
 | AC-16 | Given a repository with open work whose last push is older than the threshold, when `/tower` renders, then it is marked stale and still shows its data and last-reported time.                  | Unit, E2E         |
@@ -300,6 +301,11 @@ All IDs refer to `workstream/decisions-control-tower.md`.
 | D-28 | No rate limit on ingest in v1; size cap, push counters, revocation                                                    |
 | D-29 | Panel-wide stale threshold with an optional per-repository override                                                  |
 | D-31 | Seven specification terms added to the Vocabulary; "result", not "status"                                            |
+| D-35 | Only accepted pushes keep a repository fresh; last received push shown beside it |
+| D-38 | Fixed ingest check order; a refused push stores no tower data and is counted |
+| D-39 | "No wave" group inside a PRD, counted in its rollups |
+| D-41 | Foundation documents renamed to `docs/product.md` and `docs/tech.md` |
+| D-57 | AC-13 validated by Integration and Unit |
 
 ## Vocabulary
 

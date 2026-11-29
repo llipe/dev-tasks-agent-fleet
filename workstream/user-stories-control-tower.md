@@ -7,8 +7,9 @@
 | 1.0     | 2026-11-26 | Initial stories for Waves A and B from spec v1.1 / PRD v1.4. S-219–S-234. | product-engineer |
 | 1.1     | 2026-11-26 | Approved by @llipe and published as GitHub issues #487–#502 (see `github-publication-control-tower.md`). No story changed. | @llipe / product-engineer |
 | 1.2     | 2026-11-26 | Stories renumbered S-216–S-231 → S-219–S-234. `main` had already used S-216–S-218 for the code-review v1.7 stories (#480–#482); the first numbering came from a stale checkout. Issue numbers #487–#502 are unchanged. No story content changed. | product-engineer |
+| 1.3     | 2026-11-29 | Wave A acceptance criteria updated for spec v1.2 and the verifier Design Mode resolutions (D-32 to D-57), confirmed by @llipe. S-222's concurrency criterion now reads "in `observed_at` order"; S-219 adds `tower_observations`; S-223 fixes the check order. Foundation documents use the new names (D-41). Issue numbers unchanged. | @llipe / product-engineer |
 
-Source: `docs/requirements/prd-control-tower.md` (v1.4), `workstream/specification-control-tower.md` (v1.1), `workstream/decisions-control-tower.md` (D-01…D-31), `workstream/research-control-tower.md`.
+Source: `docs/requirements/prd-control-tower.md` (v1.5), `workstream/specification-control-tower.md` (v1.2), `workstream/decisions-control-tower.md` (D-01…D-57), `workstream/research-control-tower.md`.
 
 ---
 
@@ -69,11 +70,12 @@ Schema only; nothing reads or writes it yet. Spec §5.1, §5.2, §5.4. Independe
 
 #### Acceptance Criteria
 
-- [ ] `tower_repositories`, `tower_tokens`, `tower_change_markers`, `tower_pushes`, `tower_prds`, `tower_waves`, `tower_issues`, `tower_events` exist with the columns, keys and indexes of spec §5.1.
-- [ ] `tower_repositories.full_name` is unique and rejects a value that is not lowercase `owner/name`.
+- [ ] `tower_repositories`, `tower_tokens`, `tower_change_markers`, `tower_pushes`, `tower_prds`, `tower_waves`, `tower_issues`, `tower_events`, `tower_observations` exist with the columns, keys and indexes of spec §5.1 (v1.2).
+- [ ] `tower_repositories.full_name` is unique and holds only lowercase `owner/name`; normalization to lowercase happens before insert (D-50).
+- [ ] `tower_pushes` uniqueness on `(repository_id, push_id)` applies to `accepted` rows only, and `push_id`/`kind` may be null on rejected rows (D-33); `tower_events` is unique on `(repository_id, push_id)` (D-36); `tower_observations` is unique on `(issue_id, kind, key, value, observed_at)` (D-34).
 - [ ] A second active token for one repository is rejected by the partial unique index; a revoked one plus an active one is allowed.
-- [ ] `steps` and `stages` reject a key outside the eight names and a `result` outside the five values; a missing key is allowed.
-- [ ] `tower.config` exists with `stale_threshold_hours=24`, `event_retention_days=90`, `push_retention_days=30`, `default_window_days=14`.
+- [ ] `steps` and `stages` reject a key outside the keys of spec §5.2 and a `result` outside the five values; a missing key is allowed (D-49).
+- [ ] `tower.config` exists with `stale_threshold_hours=24`, `event_retention_days=90`, `push_retention_days=30`, `default_window_days=14`, `unplaced_event_days=30`.
 - [ ] Every new public table has RLS enabled with no policy and is picked up by `rls-deny-all` without editing that test.
 - [ ] No existing table is altered.
 
@@ -133,12 +135,12 @@ Server side only: the token module, the domain save module and the Server Action
 
 #### Acceptance Criteria
 
-- [ ] `generateTowerToken()` returns `twr_<12 base32>.<43 base64url>` and the SHA-256 hash of the secret; the plain token is returned to the caller once and is not stored.
+- [ ] `generateTowerToken()` returns `twr_<12 characters of a-z2-7>.<43 base64url>` (D-55) and the SHA-256 hash of the secret; the plain token is returned to the caller once and is not stored.
 - [ ] `verifyTowerToken(header)` returns the repository id for a valid active token, and the same negative result for a missing header, a malformed header, an unknown id, a wrong secret and a revoked token.
-- [ ] The comparison uses `timingSafeEqual`, and an unknown id still performs one comparison against a dummy hash.
-- [ ] `registerTowerRepository` creates the repository, its token and its change marker, and returns the plain token; a duplicate name returns `already_registered`; an invalid name returns `invalid_name`.
+- [ ] The comparison uses `timingSafeEqual`; for a well-formed token an unknown id still performs one comparison against a dummy hash and a revoked token is compared before it is refused; a malformed header, or a scheme other than case-sensitive `Bearer`, is refused without a database call (D-54, D-55).
+- [ ] `registerTowerRepository` creates the repository, its token and its change marker, and returns the plain token; an uppercase name is normalized to lowercase; a duplicate (after normalization) returns `already_registered`; an invalid name returns `invalid_name` (D-50).
 - [ ] `rotateTowerToken` revokes the old token and issues a new one atomically; the old one no longer verifies (AC-5).
-- [ ] `revokeTowerToken` leaves the repository with no active token; `removeTowerRepository` deletes the repository and everything under it.
+- [ ] `revokeTowerToken` leaves the repository with no active token and is a no-op `ok` when none is active; rotating after a revoke issues a new token (D-51); `removeTowerRepository` deletes the repository and everything under it.
 - [ ] `setTowerStaleThreshold` accepts 1–720 or null and rejects anything else.
 - [ ] No function logs the token or the header.
 
@@ -196,11 +198,11 @@ Pure code and documentation; no database. Spec §6.1, §5.2. This is the artifac
 
 #### Acceptance Criteria
 
-- [ ] `names.ts` exports the eight issue step names and the eight wave stage names in order.
-- [ ] `validatePush(json)` accepts every valid fixture and returns a normalized push; it rejects each invalid fixture with a path and a message that contains no value from the input.
-- [ ] It rejects: an unsupported `contract_version` (naming `[1]`), a missing `push_id`, an unknown `kind`, an unknown `event.kind`, an unknown step, stage or result, `skipped` without a reason, an `observed_at` more than 5 minutes ahead of the supplied clock, and any string or array over its cap (spec §12).
-- [ ] It accepts and ignores unknown extra fields.
-- [ ] It accepts the seven event kinds, including `session_ended` with `usage` and a snapshot with a `lanes` block in both `ok` and `unreadable` states.
+- [ ] `names.ts` exports the issue step keys and wave stage keys of spec §5.2, in order (D-49).
+- [ ] `validatePush(json)` accepts every valid fixture and returns a normalized push; it rejects each invalid fixture with a path (keys and indexes, truncated to 200 characters) and a message that echoes no value from the input (D-48).
+- [ ] It rejects: an unsupported `contract_version` (naming `[1]`), a missing `push_id`, an unknown `kind`, an unknown `event.kind`, an unknown step, stage or result, `skipped` without a reason, any timestamp (`sent_at`, `observed_at`, `blocked_on_owner.since`, `lanes.observed_at`) more than 5 minutes ahead of the supplied clock, and any field or list over its limit in spec §6.1.1 (D-47).
+- [ ] It accepts and ignores unknown extra fields at every nesting level (D-47).
+- [ ] It accepts the seven event kinds, including `pull_request_linked` with `observed_at`, `session_ended` with `usage` naming an issue or a wave, and a snapshot with a `lanes` block in both `ok` and `unreadable` states.
 - [ ] `docs/reference/tower-ingestion-contract.md` documents the envelope, both kinds, every event kind and every response code, and its examples are the fixture files.
 - [ ] At most 20 errors are returned.
 
@@ -258,17 +260,17 @@ The core of the feature: one `security definer` function applying a validated pu
 
 #### Acceptance Criteria
 
-- [ ] A push whose `push_id` was already recorded for the repository returns `duplicate` and changes no row (AC-6).
+- [ ] A push whose `push_id` was already accepted for the repository returns `duplicate`, records a `duplicate` row and changes no tower data; a `push_id` seen only on a rejected row is applied normally (AC-6, D-33, D-35).
 - [ ] For each result cell, a newer `observed_at` replaces the stored cell; an equal or older one does not.
 - [ ] Two snapshots from different branches that disagree on a step leave the cell with the newer observation, whichever arrived last.
-- [ ] A non-default-branch snapshot never sets `removed_at`. A default-branch snapshot sets `removed_at` only on items previously seen on the default branch and absent from it; an item that reappears has `removed_at` cleared.
-- [ ] An event for an unknown issue is stored with `placed = false`, and is applied when a later snapshot contains that issue (AC-8).
-- [ ] Rework increments once per distinct key: a gate entering `failed`, an audit observation with `drift_findings > 0`, a `changes_requested` review. Re-sending the same failure does not increment it (AC-13).
-- [ ] `block_raised` on the owner then `block_cleared` adds the interval to `waiting_seconds` and sets `waiting_reported`; with no block ever reported, `waiting_reported` stays false.
-- [ ] `first_observed_at`, `shipped_at`, `event_count`, `workflow_agents`, `tokens_total` and `models` follow spec §8.3.
-- [ ] Each applied push sets the repository's `last_push_received_at` and `last_push_outcome` and increments its change marker by one.
+- [ ] A non-default-branch snapshot never sets or clears `removed_at`. A default-branch snapshot whose `sent_at` is later than the last applied default-branch snapshot sets `removed_at` on items previously seen on the default branch and absent from it, and clears it on removed items it contains; an older one changes results only (D-32).
+- [ ] An event for an unknown issue is stored with `placed = false`, and is applied when a later snapshot contains that issue (AC-8). An event for an issue whose summary is final is not stored and counts in `ignored_events` (D-37). A replayed event (same `push_id`) is not inserted twice (D-36).
+- [ ] Rework is recomputed from the observation log in `observed_at` order: a gate failure after a non-failure, a snapshot audit with `drift_findings > 0`, a `changes_requested` review. The same pushes in any arrival order give the same count, and re-sending a failure does not increment it (AC-13, D-34, D-46).
+- [ ] Waiting time is recomputed from the block observations in `observed_at` order: a clear with no open interval is ignored, so no interval is negative; only `block_cleared` or a newer default-branch snapshot closes a block; with no block ever reported, `waiting_reported` stays false (D-34, D-43).
+- [ ] `content_observed_at`, omitted scalars, issue moves between waves, `first_observed_at`, issue and wave `shipped_at` (set and cleared), `event_count`, `workflow_agents`, issue and wave `tokens_total` and `models` follow spec §8.2–§8.3 (D-42, D-46, D-49).
+- [ ] Each applied push sets the repository's `last_accepted_at`, `last_received_at` and `last_push_outcome`, sets `last_activity_at` on touched PRDs, and increments its change marker by one (D-35, D-57).
 - [ ] The function is executable by `service_role` only, and receives the repository id as an argument, never from the payload.
-- [ ] Two pushes for one repository applied concurrently both succeed and leave the same result as applying them in sequence.
+- [ ] Two pushes for one repository applied concurrently both succeed and leave the same result as applying them in `observed_at` order (D-34).
 
 #### Business Rules
 
@@ -329,10 +331,10 @@ Wires S-220, S-221 and S-222 into the public route. Spec §6.1 responses, §7, �
 
 - [ ] A valid push returns 202 `accepted`; the same `push_id` again returns 200 `duplicate` (AC-2, AC-6).
 - [ ] A missing header, a malformed header, an unknown token and a revoked token each return 401 with the identical body, and nothing is stored (AC-3).
-- [ ] A valid token with another repository's name returns 403 and stores no tower data (AC-4).
-- [ ] A body over 1 MiB returns 413 without being buffered whole; invalid JSON or a contract failure returns 422 with `supported_versions` and `errors` (AC-7).
-- [ ] The body is not read before the token is verified.
-- [ ] Authenticated rejections (403, 413, 422) are recorded in `tower_pushes` with their outcome and set `last_push_outcome` to `rejected`.
+- [ ] A valid token with another repository's name (compared lowercased) returns 403, stores no tower data and is counted (AC-4, D-38, D-50).
+- [ ] A body over 1 MiB returns 413, the reader stopping within one chunk past the cap and cancelling the stream with or without `Content-Length` (D-52); invalid JSON or a contract failure returns 422 with `supported_versions` and `errors` (AC-7).
+- [ ] Checks run in the order token, size, JSON parse, repository match, contract validation; the first failure decides the answer, and the body is not read before the token is verified (D-38). GET and other methods answer 405; `Content-Type` is not checked; a repository removed mid-request gets 401 (D-51).
+- [ ] Authenticated rejections (403, 413, 422) are recorded in `tower_pushes` with their outcome and set `last_received_at` and `last_push_outcome` to `rejected`, never `last_accepted_at` (D-35).
 - [ ] `/api/tower/ingest` is class `internal` in `route-policy.ts` and passes the login gate; every other `/api/tower/**` path stays class `api`.
 - [ ] An unhandled error returns 500 and logs only the error name. The token, the header and the body are never logged.
 
@@ -367,7 +369,7 @@ Wires S-220, S-221 and S-222 into the public route. Spec §6.1 responses, §7, �
 
 - `panel/lib/tower/ingest.ts`, `panel/app/api/tower/ingest/route.ts`
 - `panel/lib/auth/route-policy.ts`
-- `panel/tests/unit/tower-ingest.test.ts`, `panel/tests/unit/route-policy.test.ts`, `panel/tests/integration/tower-ingest.test.ts`
+- `panel/tests/unit/tower-ingest.test.ts`, `panel/tests/unit/auth-route-policy.test.ts` (existing file, extended, D-56), `panel/tests/integration/tower-ingest.test.ts`
 
 #### Definition of Done Checklist
 
@@ -389,10 +391,10 @@ Spec §5.3. Covers FR-13 and D-15. A new function, not a copy of the webhook pru
 
 #### Acceptance Criteria
 
-- [ ] Events of an issue shipped more than `event_retention_days` ago are deleted and its `summary_final_at` is set; its summary columns are unchanged (AC-19).
+- [ ] Events and observations of an issue shipped more than `event_retention_days` ago are deleted and its `summary_final_at` is set; its summary columns are unchanged (AC-19).
 - [ ] Events of an open issue, and of an issue shipped inside the window, are kept whatever their age.
 - [ ] Wave-level events are pruned by their wave's `shipped_at`.
-- [ ] `tower_pushes` rows older than `push_retention_days` are deleted.
+- [ ] `tower_pushes` rows older than `push_retention_days` are deleted, and unplaced events received more than `unplaced_event_days` ago are deleted (D-37). Every age comparison is strict: an item exactly at a boundary is kept (D-45).
 - [ ] The job `tower-prune` is scheduled daily and running the function twice changes nothing the second time.
 - [ ] Changing a `tower.config` value changes the behavior without a migration.
 
@@ -451,12 +453,12 @@ Spec §6.2 and the read-time rules of §8.3. Covers FR-14 and the computations b
 
 - [ ] `buildRepositoryTree(rows, now, scope)` and `buildRepositorySummaries(rows, now)` are pure and return the shapes of spec §6.2.
 - [ ] Step gaps are the difference between consecutive `passed` or `skipped` cells and are `null` when either is missing or the difference is negative.
-- [ ] `in_wave` is false for an issue with no wave; issues with no PRD are returned under `no_prd_issues`.
+- [ ] `in_wave` is false for an issue with no wave; issues with no PRD are returned under `no_prd_issues`, and issues with a PRD and no wave under that PRD's `no_wave_issues` (D-39).
 - [ ] A value that was not reported is `null`: a missing cell, `waiting_seconds` with `waiting_reported` false, `subtasks`, `coverage_gate`, `drift_findings` (AC-14).
-- [ ] `stale` is true only with open work and a last push older than the threshold; the threshold is the repository override, else the config default, and `threshold_source` says which (AC-16, AC-17).
-- [ ] `scope=recent` returns open items and items shipped inside `default_window_days`, keeping a wave or PRD when any child is kept; `scope=all` returns everything not removed (AC-18).
-- [ ] PRD and wave rollups match the counts of their non-removed children; a wave with no audit evidence and a Done ship stage returns exactly those two cells (AC-10).
-- [ ] `GET /api/tower/repositories` and `GET /api/tower/repositories/{owner}/{name}` return the module's output; an unregistered name is 404; an unauthenticated request is 401 (AC-23).
+- [ ] `stale` is true only with open work and a last accepted push older than the threshold; rejected and duplicate pushes never refresh it, and `rejected_since` is set when rejections followed the last accepted push (D-35); the threshold is the repository override, else the config default, and `threshold_source` says which (AC-16, AC-17).
+- [ ] `scope=recent` returns open items and items shipped inside `default_window_days`, keeping a wave or PRD when any child is kept; `scope=all` returns everything not removed; any other `scope` answers 400; the boundary is inclusive (AC-18, D-44, D-45).
+- [ ] PRD and wave rollups count every non-removed child whatever the scope, including `no_wave_issues`; for a wave with no audit evidence and a Done roadmap row, `ship` is `passed` and `audit` is `null` (AC-10, D-44, D-57).
+- [ ] `GET /api/tower/repositories` and `GET /api/tower/repositories/{owner}/{name}` return the module's output; an unregistered name is 404; `owner` and `name` are lowercased before lookup (D-50); an unauthenticated request is 401 (AC-23).
 - [ ] Reads page in 1,000-row pages; a repository with 2,500 issues returns all of them.
 - [ ] `docs/reference/tower-read-contract.md` documents the shapes; one test asserts the module's output and the endpoint's body equal the shared fixture.
 
@@ -513,9 +515,9 @@ The visible part of Wave A (D-30). Spec §10.1, §10.2. Covers FR-1 to FR-3, FR-
 #### Acceptance Criteria
 
 - [ ] The sidebar has a "Control Tower" entry leading to `/tower`.
-- [ ] The page lists tower repositories with last-reported time, last push outcome, and pushes accepted and rejected in the last day.
+- [ ] The page lists tower repositories with last-reported time (last accepted push), last push outcome, "pushes rejected since" when rejections followed the last accepted push, pushes accepted and rejected in the last day, and the count of held events (D-35, D-37).
 - [ ] Registering `owner/name` reveals the token once with the CLI line to paste; closing the dialog and reloading never shows it again (AC-1).
-- [ ] A duplicate or invalid name shows the named error and creates nothing.
+- [ ] A duplicate or invalid name shows the named error and creates nothing; an uppercase name is shown normalized; a double submit creates one repository; rotate while a reveal is open closes it first (D-50, D-51).
 - [ ] Rotate reveals a new token once after a confirmation; revoke and remove each ask for confirmation, and remove states what is deleted.
 - [ ] The stale threshold field shows the value in effect and whether it comes from the default or the repository; clearing it returns to the default.
 - [ ] With no repository, and for a repository with no push yet, the page shows the empty state with the next CLI step, and says the hierarchy arrives with the next wave.
@@ -573,8 +575,8 @@ Spec §12 release gate, §15 runbook. Covers AC-3 and AC-23 at the gate (D-26). 
 
 #### Acceptance Criteria
 
-- [ ] `scripts/verify-panel-auth.sh` sends a `POST /api/tower/ingest` with no token and requires 401, and a `GET /api/tower/repositories` with no session and requires 401.
-- [ ] `evaluateAuthGate` in `panel/scripts/panel-auth-check.mjs` fails the gate when either probe returns anything else, including 404 and 302.
+- [ ] `scripts/verify-panel-auth.sh` sends a `POST /api/tower/ingest` with no token and requires 401 with the body `{ "status": "unauthorized" }` (D-40), and a `GET /api/tower/repositories` with no session and requires 401.
+- [ ] `evaluateAuthGate` in `panel/scripts/panel-auth-check.mjs` fails the gate when either probe returns anything else, including 404, 302, and a 401 with the login gate's body (D-40).
 - [ ] The parser's unit tests cover both probes passing, each failing, and both failing; CI runs them.
 - [ ] `docs/runbooks/control-tower.md` covers: register a repository, rotate and revoke a token, send a hand-made snapshot and event with `curl`, read the push counters, and what to check when a repository shows stale.
 - [ ] `docs/runbooks/` index links the new runbook.
@@ -630,7 +632,7 @@ An `infra-engineer` pass, approval-gated per step (D-30, spec §15). No applicat
 
 #### Acceptance Criteria
 
-- [ ] Before the push, the hosted project is confirmed to have `pg_cron` and Realtime enabled, and `service_role` able to execute the new functions.
+- [ ] Before the push, the hosted project is confirmed to have `pg_cron` enabled, and Realtime as an early warning for Wave B; after the push, `service_role` is confirmed able to execute the new functions (D-53).
 - [ ] The Wave A migrations are applied to the live database after explicit owner confirmation, and `tower-prune` is listed in `cron.job`.
 - [ ] The panel is deployed and the release gate passes, including the two new probes.
 - [ ] One repository is registered on the live panel; a hand-made snapshot returns 202 and a hand-made event returns 202; a repeat returns 200; a push with a wrong token returns 401.
