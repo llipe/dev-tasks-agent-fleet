@@ -5,10 +5,11 @@
 | Version | Date       | Summary                                                                                          | Author           |
 | ------- | ---------- | ------------------------------------------------------------------------------------------------ | ---------------- |
 | 1.0     | 2026-11-28 | Initial stories from spec v1.0 / PRD v1.2. S-216–S-232 across Waves A–D.                          | product-engineer |
+| 1.3     | 2026-11-30 | Corrections after the Design Mode refresh: S-219 AC1 allows the conditional KMS statement and adds a live read check (RF-10); source references updated (RF-11). | product-engineer |
 | 1.2     | 2026-11-30 | Design Mode reconciliation (D-32; spec v1.1, PRD v1.3): S-217 runbook name, `graph.json`-only change check, concurrency, branch reset, prerequisites; S-219 KMS check; S-220 scope comparison and mint failures; S-221 422/HEAD mapping, per-request staleness age, MiB caps; S-222 case rule; S-223 starts with the frame-asset spike, §6.1.1 normalisation, `no-store` errors, `FG_INTERNAL`, `font-src 'self'`; S-224 statuses; S-225 placeholder wording and disabled repositories; S-223/S-225 carry Wave B E2E; tests live under `panel/tests/{unit,component}`. | product-engineer |
 | 1.1     | 2026-11-28 | Published as `llipe/dev-tasks` #364–#366 and this repository #513–#526 (see `github-publication-prd-repo-knowledge-views.md`). S-232 gains "riel is registered in the panel" as AC1. | product-engineer |
 
-Source: `docs/requirements/prd-repo-knowledge-views.md` (v1.2), `workstream/specification-prd-repo-knowledge-views.md` (v1.0), `workstream/decisions-repo-knowledge-views.md` (D-01–D-30).
+Source: `docs/requirements/prd-repo-knowledge-views.md` (v1.3), `workstream/specification-prd-repo-knowledge-views.md` (v1.2), `workstream/decisions-repo-knowledge-views.md` (D-01–D-34), test plan `workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md` (v1.1).
 
 ---
 
@@ -20,7 +21,7 @@ Source: `docs/requirements/prd-repo-knowledge-views.md` (v1.2), `workstream/spec
 - **Discipline:** test-first; one PR per story into the wave's integration branch (`integration/repo-knowledge-wave-<x>`); one consolidated PR per repository to `main`, human-merged. DoD includes the repository's `pnpm run validate`.
 - **Test placement (DF-06):** panel tests live under `panel/tests/unit/**` (node, incl. route handlers with fakes) and `panel/tests/component/**` (jsdom). `tests/integration/**` is reserved for Layer 2.5. A test file named next to its module would never run.
 - **Test plan:** `workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md` (TC IDs per story).
-- **Abbreviations:** `pkg/` = `panel/`; `spec §N` = specification section; `FR-N`/`AC-N` = PRD v1.2.
+- **Abbreviations:** `pkg/` = `panel/`; `spec §N` = specification section; `FR-N`/`AC-N` = PRD v1.3.
 - **Waves (D-17):** A ∥ B; C after B; D after A and C.
 
 ---
@@ -233,7 +234,8 @@ D-14 and D-30. Executed by `/infra-engineer`, one approved step at a time.
 
 #### Acceptance Criteria
 
-- [ ] Role `panel-agentcore-invoke` gains one statement: `secretsmanager:GetSecretValue` on the ARN stored in `github_installations.private_key_secret_arn`. No wildcard resource, no other action (FR-7).
+- [ ] Role `panel-agentcore-invoke` gains one `secretsmanager:GetSecretValue` statement on the ARN stored in `github_installations.private_key_secret_arn`, plus — only for a customer-managed KMS key — the `kms:Decrypt` statement in the KMS criterion below. No wildcard resource, no other action (FR-7, RF-10).
+- [ ] One live `GetSecretValue` as the panel role succeeds after apply (value discarded, only success recorded), because IAM simulation does not evaluate the KMS key policy (RF-10).
 - [ ] `infra/changes/<date>-panel-github-contents-read/` holds `plan.md`, `commands.sh`, `result.md`, `rollback.sh`, `backup/` (structure of `20261014-fly-oidc-issuer-trust`).
 - [ ] `infra/agentcore-invoke-policy.json` matches the live policy. The stale OIDC comment at `infra/environments.yaml:51` is corrected to the trust subject in `infra/trust-policy.json:9`.
 - [ ] `docs/runbooks/panel-github-read.md` covers verify, rotate-key effect (1 h cache), and rollback. It ships in this PR (FR-49a).

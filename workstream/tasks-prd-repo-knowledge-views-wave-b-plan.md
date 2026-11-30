@@ -50,7 +50,8 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [ ] 1.6 [repo root] Write `docs/runbooks/panel-github-read.md` (verify, key-rotation effect with the 1 h cache, rollback) and add the index row (FR-49a)
   - [ ] 1.7 [repo root] Edge case: a wrong ARN fails closed (asserted in the simulation; the panel side is covered in 2.x)
   - [ ] 1.7a [repo root] Record the secret's KMS key. If it is customer-managed, add `kms:Decrypt` on that key with `kms:ViaService = secretsmanager.<region>.amazonaws.com` and include it in the simulation. Confirm `private_key_secret_arn` holds the full ARN (DF-16)
-  - [ ] 1.8 Verify Acceptance Criterion: exactly one new statement, no wildcard resource (FR-7)
+  - [ ] 1.8 Verify Acceptance Criterion: one new `GetSecretValue` statement (plus `kms:Decrypt` only for a customer-managed key), no wildcard resource (FR-7, RF-10)
+  - [ ] 1.8a [repo root] Live check after apply: one `GetSecretValue` as the panel role succeeds; discard the value and record only success in `result.md` (RF-10)
   - [ ] 1.9 Verify Acceptance Criterion: change record complete
   - [ ] 1.10 Verify Acceptance Criterion: repo policy file matches live; comment fixed
   - [ ] 1.11 Verify Acceptance Criterion: runbook shipped in this PR

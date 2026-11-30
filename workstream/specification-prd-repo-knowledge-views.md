@@ -4,6 +4,7 @@
 
 | Version | Date       | Summary                                                                                                  | Author           |
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1.2     | 2026-11-30 | Corrections after the Design Mode refresh (no intent change): §7 and §12 allow the conditional KMS statement and add a live read check (RF-10); §2 references updated (RF-11); §14 real-server range E2E-B-01…09 (RF-13). | product-engineer |
 | 1.1     | 2026-11-30 | Design Mode reconciliation (D-31–D-33; confirmed by Llipe, D-32). §6.1 normalisation algorithm, exception and cache rules (DF-09, DF-10, DF-19, DF-20); §6.2 graph statuses (DF-14); §7 matcher case rule (DF-19); §8.1 scope comparison and mint failures (DF-15); §8.2 422/HEAD mapping and staleness caching (DF-11, DF-12); §8.7 size units (DF-13); §9 change check, concurrency, branch reset, prerequisites, runbook name (DF-01–DF-05); §10 placeholder and disabled repositories (DF-17, DF-24); §12 `font-src 'self'` (DF-08) and §12.1 frame-asset contingency (DF-07, pending D-33); §14 test placement and Wave B E2E (DF-06, DF-23). | product-engineer |
 | 1.0     | 2026-11-27 | Initial version from the HOW-phase grilling (D-18–D-30, `workstream/decisions-repo-knowledge-views.md`). | product-engineer |
 
@@ -15,8 +16,9 @@ The panel gains a server-only GitHub read path that mints a read-only installati
 
 ## 2. Reference Documents
 
-- PRD: [`docs/requirements/prd-repo-knowledge-views.md`](../docs/requirements/prd-repo-knowledge-views.md) v1.2
-- Decision log: [`workstream/decisions-repo-knowledge-views.md`](decisions-repo-knowledge-views.md) (D-01–D-30)
+- PRD: [`docs/requirements/prd-repo-knowledge-views.md`](../docs/requirements/prd-repo-knowledge-views.md) v1.3
+- Decision log: [`workstream/decisions-repo-knowledge-views.md`](decisions-repo-knowledge-views.md) (D-01–D-34; D-33 pending)
+- Test plan and traceability matrix: [`workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md`](test-plan-prd-repo-knowledge-views-waves-a-b.md) v1.1, [`workstream/traceability-matrix-prd-repo-knowledge-views-waves-a-b.md`](traceability-matrix-prd-repo-knowledge-views-waves-a-b.md) v1.1
 - Research: [`workstream/research-repo-knowledge-views.md`](research-repo-knowledge-views.md)
 - Technical guidelines: [`docs/tech.md`](../docs/tech.md) — §3 architecture patterns, §5 auth (ADR-007, ADR-008), §6 security, §9 code organization, §11 testing, §12 code quality (inline route-segment config)
 - Design contract: [`/DESIGN.md`](../DESIGN.md)
@@ -225,7 +227,7 @@ sequenceDiagram
 - **Gate, layer 1 (D-22).** `proxy.ts` matcher: the image-extension negative lookahead is restricted to non-`/api` paths. The skip stays lowercase-only, as today: an uppercase static image (`/Logo.PNG`) is gated, which fails safe; every `/api/**` path is gated regardless of case (DF-19). Target form: a matcher that excludes `_next/static`, `_next/image`, `favicon.ico`, and `(?!api/).*\.(svg|png|jpg|jpeg|gif|webp|ico)$`, so every `/api/**` path is gated. A Layer 1 test evaluates the exported matcher against a path table (`/logo.svg` ungated; `/api/repositories/x/field-guide/<sha>/a.webp` gated; `/api/webhooks/<token>` keeps its existing public treatment).
 - **Gate, layer 2 (D-22).** Both new routes call the same `getClaims()` helper the proxy uses, with the same 5 s fail-closed timeout (ADR-008), and return 401 on any failure.
 - **GitHub (D-24).** Token minting is server-only. The token is scoped to one repository with `contents: read` and `metadata: read`. It never leaves the server.
-- **AWS (D-14, D-30).** The panel role `panel-agentcore-invoke` (`infra/trust-policy.json:9`) gains exactly one statement: `secretsmanager:GetSecretValue` on the fleet App key secret ARN, the value stored in `github_installations.private_key_secret_arn`.
+- **AWS (D-14, D-30).** The panel role `panel-agentcore-invoke` (`infra/trust-policy.json:9`) gains one statement: `secretsmanager:GetSecretValue` on the fleet App key secret ARN, the value stored in `github_installations.private_key_secret_arn`. If that secret is encrypted with a customer-managed KMS key, it also gains one `kms:Decrypt` statement on that key, conditioned on `kms:ViaService = secretsmanager.<region>.amazonaws.com`. IAM simulation does not evaluate the KMS key policy, so verification also includes one live `GetSecretValue` as the panel role during the infra pass (value discarded, only success recorded) (RF-10).
 
 | Actor                    | `/repositories/[id]` | field-guide route | graph route | GitHub write | Secrets Manager |
 | ------------------------ | -------------------- | ----------------- | ----------- | ------------ | --------------- |
@@ -375,7 +377,7 @@ stateDiagram-v2
   - A test asserts that no route response, error body or log line contains the fake token string (AC-9).
 - **Least privilege.**
   - Token scope: one repository, read-only, checked on every mint (D-24).
-  - IAM: one statement on one ARN (D-30).
+  - IAM: one `GetSecretValue` statement on one ARN, plus one `kms:Decrypt` statement only for a customer-managed key (D-30, RF-10).
 - **Report rendering.** Markdown without raw HTML (FR-20).
 - **CSRF.** Both routes are `GET`-only, have no side effects, and are read-only.
 - **PII.** None added. Repository contents may name people (commit authors in the staleness tooltip only).
@@ -413,7 +415,7 @@ Per `/TESTING.md` layers and D-29. Test-first: each behavioural sub-task writes 
 - `tests/integration/**` stays reserved for Layer 2.5 against the database. No new Vitest project is added.
 - Tests placed next to modules would never run, so they are not allowed.
 
-**Wave B E2E (DF-23).** The real-server scenarios E2E-B-01…06 need no GitHub stub. They land in Wave B with the stories they exercise: S-223 for the 401s and traversal, S-225 for page 404s and tabs. They run under `pnpm run test:e2e`.
+**Wave B E2E (DF-23).** The real-server scenarios E2E-B-01…09 need no GitHub stub. They land in Wave B with the stories they exercise: S-223 for the 401s and traversal, S-225 for page 404s and tabs. They run under `pnpm run test:e2e`.
 
 The test plan and traceability matrix are `workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md` and `workstream/traceability-matrix-prd-repo-knowledge-views-waves-a-b.md`.
 
