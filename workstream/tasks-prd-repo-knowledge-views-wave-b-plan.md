@@ -5,6 +5,15 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 
 > Note: Integration branch `integration/repo-knowledge-wave-b`, one PR per story into it. S-219 runs through `/infra-engineer` (one approved step at a time) and must be applied before the Wave B deploy, not before the code merges (D-30). Packages come from the `docs/tech.md` Package Map: `panel`. Infra and docs use `[repo root]`.
 
+> Note: Refresh findings left for implementation (2026-11-30, Llipe). Settle each in the owning story's failing tests and record the choice in the PR body; the mandatory `verifier` audit checks it.
+> - RF-01, RF-02, RF-06: S-223
+> - RF-03, RF-04, RF-05, RF-06: S-224
+> - RF-07: S-220
+> - RF-12: S-221
+> - RF-09 applies only if D-33 is confirmed.
+>
+> Source: `workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md` § Refresh findings.
+
 ## Relevant Files
 
 - `infra/changes/<date>-panel-github-contents-read/**` - Infra change record (plan, commands, result, rollback, backup)

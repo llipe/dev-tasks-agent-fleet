@@ -5,6 +5,8 @@ Wave issue: none
 
 > Note: The publication report (`llipe/dev-tasks-agent-fleet` `workstream/github-publication-prd-repo-knowledge-views.md`) has no `Wave issue` line. The planner will search for the wave issue at Phase 0. PRD, spec and decision log live in `llipe/dev-tasks-agent-fleet` (`docs/requirements/prd-repo-knowledge-views.md` v1.2, `workstream/specification-prd-repo-knowledge-views.md` v1.0, `workstream/decisions-repo-knowledge-views.md`). This is a single-package repository, so task lines carry no package bracket.
 
+> Note: Refresh finding left for implementation (2026-11-30, Llipe): **RF-08**. A `workflow_dispatch` on a non-default branch builds from that branch but commits on top of the default branch; an outdated graph PR stays open when a later run matches the default branch. Settle it in S-217's failing tests, for example by building only from the default branch and closing a stale PR, and record the choice in the PR body. Source: `workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md` § Refresh findings.
+
 ## Relevant Files
 
 - `.claude/skills/repo-knowledge/SKILL.md` - New skill (Claude Code)
