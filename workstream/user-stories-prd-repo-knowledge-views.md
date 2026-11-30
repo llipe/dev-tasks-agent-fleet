@@ -5,6 +5,7 @@
 | Version | Date       | Summary                                                                                          | Author           |
 | ------- | ---------- | ------------------------------------------------------------------------------------------------ | ---------------- |
 | 1.0     | 2026-11-28 | Initial stories from spec v1.0 / PRD v1.2. S-216–S-232 across Waves A–D.                          | product-engineer |
+| 1.2     | 2026-11-30 | Design Mode reconciliation (D-32; spec v1.1, PRD v1.3): S-217 runbook name, `graph.json`-only change check, concurrency, branch reset, prerequisites; S-219 KMS check; S-220 scope comparison and mint failures; S-221 422/HEAD mapping, per-request staleness age, MiB caps; S-222 case rule; S-223 starts with the frame-asset spike, §6.1.1 normalisation, `no-store` errors, `FG_INTERNAL`, `font-src 'self'`; S-224 statuses; S-225 placeholder wording and disabled repositories; S-223/S-225 carry Wave B E2E; tests live under `panel/tests/{unit,component}`. | product-engineer |
 | 1.1     | 2026-11-28 | Published as `llipe/dev-tasks` #364–#366 and this repository #513–#526 (see `github-publication-prd-repo-knowledge-views.md`). S-232 gains "riel is registered in the panel" as AC1. | product-engineer |
 
 Source: `docs/requirements/prd-repo-knowledge-views.md` (v1.2), `workstream/specification-prd-repo-knowledge-views.md` (v1.0), `workstream/decisions-repo-knowledge-views.md` (D-01–D-30).
@@ -17,6 +18,8 @@ Source: `docs/requirements/prd-repo-knowledge-views.md` (v1.2), `workstream/spec
 - **Size:** XS (< ½ day), S (½–1 day), M (1–2 days), L (2–3 days). Each story fits one PR.
 - **Repository per story:** Wave A stories ship in `llipe/dev-tasks`; Waves B–D ship in `llipe/dev-tasks-agent-fleet`.
 - **Discipline:** test-first; one PR per story into the wave's integration branch (`integration/repo-knowledge-wave-<x>`); one consolidated PR per repository to `main`, human-merged. DoD includes the repository's `pnpm run validate`.
+- **Test placement (DF-06):** panel tests live under `panel/tests/unit/**` (node, incl. route handlers with fakes) and `panel/tests/component/**` (jsdom). `tests/integration/**` is reserved for Layer 2.5. A test file named next to its module would never run.
+- **Test plan:** `workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md` (TC IDs per story).
 - **Abbreviations:** `pkg/` = `panel/`; `spec §N` = specification section; `FR-N`/`AC-N` = PRD v1.2.
 - **Waves (D-17):** A ∥ B; C after B; D after A and C.
 
@@ -115,11 +118,13 @@ Implements D-09, D-12, D-18, D-20 and spec §9.
 
 - [ ] `templates/workflows/graph.yml` installs `graphifyy[sql]==0.9.120` and runs `graphify extract . --code-only --no-viz` then `graphify cluster-only . --no-viz` with `GRAPHIFY_BACKEND=none` and `GRAPHIFY_QUERY_LOG_DISABLE=1` (FR-28).
 - [ ] It writes `docs/graph/graph.json` and `docs/graph/GRAPH_REPORT.md`, and writes `.graphifyignore` from `templates/repo-knowledge/graphifyignore` only when absent (D-20).
-- [ ] It opens or updates exactly one PR titled `chore(graph): refresh dependency graph` from branch `chore/graph-refresh`, only when `graph.json` changed. It never pushes to the default branch (FR-29, AC-11).
+- [ ] It opens or updates exactly one PR titled `chore(graph): refresh dependency graph` from branch `chore/graph-refresh`, only when `graph.json` changed, compared with the default branch after `git add --intent-to-add` so a first, untracked file counts (DF-02). `GRAPH_REPORT.md` and a new `.graphifyignore` travel in that commit but never trigger a PR alone (DF-05). It never pushes to the default branch (FR-29, AC-11).
 - [ ] Triggers: weekly `schedule`, `workflow_dispatch`, `push` to the default branch with `paths-ignore: ['docs/**', '**/*.md']` (FR-30).
-- [ ] `docs/runbooks/graph-workflow.md` in dev-tasks covers: raising the pin, editing `.graphifyignore`, a graph over 15 MB, and a failed run. It ships in this PR (FR-31, FR-49a).
+- [ ] `docs/runbooks/runbook-refresh-dependency-graph.md` in dev-tasks (name per `core/checks/docs-structure.ts:61`, DF-01) covers: raising the pin, editing `.graphifyignore`, a graph over 15 MiB, a failed run, the "Allow GitHub Actions to create and approve pull requests" setting, and CI on bot PRs. It ships in this PR (FR-31, FR-49a).
 - [ ] The `repo-knowledge` skill gains the procedure "Install the graph workflow" (copy `graph.yml` + `.graphifyignore`, add `graphify-out/` to `.gitignore`, add a consumer runbook, open a draft PR) (FR-25).
 - [ ] Manifest lists the workflow and the ignore template. Workflow lint passes.
+- [ ] `concurrency: { group: graph-refresh, cancel-in-progress: false }`; on change, `chore/graph-refresh` is reset to the default-branch HEAD and force-pushed (the workflow owns it); no `graph.json` produced (no code files) → notice, exit 0, no PR (DF-04).
+- [ ] The consumer runbook installed by the skill uses the same `runbook-refresh-dependency-graph.md` name (DF-01).
 
 #### Business Rules
 
@@ -151,7 +156,7 @@ Implements D-09, D-12, D-18, D-20 and spec §9.
 #### Files to Create/Modify
 
 - `templates/workflows/graph.yml`, `templates/repo-knowledge/graphifyignore`
-- `docs/runbooks/graph-workflow.md`
+- `docs/runbooks/runbook-refresh-dependency-graph.md`
 - `.claude|.github|.kiro/skills/repo-knowledge/SKILL.md` (procedure)
 - `bundle-manifest.json`, `test/fixtures/graph-repo/**`, CI workflow for the fixture job
 
@@ -233,6 +238,7 @@ D-14 and D-30. Executed by `/infra-engineer`, one approved step at a time.
 - [ ] `infra/agentcore-invoke-policy.json` matches the live policy. The stale OIDC comment at `infra/environments.yaml:51` is corrected to the trust subject in `infra/trust-policy.json:9`.
 - [ ] `docs/runbooks/panel-github-read.md` covers verify, rotate-key effect (1 h cache), and rollback. It ships in this PR (FR-49a).
 - [ ] An IAM policy simulation shows `GetSecretValue` allowed on the ARN and denied on any other secret.
+- [ ] The plan step records the secret's KMS key. If it is a customer-managed key, the change also grants `kms:Decrypt` on that key with condition `kms:ViaService = secretsmanager.<region>.amazonaws.com`, and the simulation covers it. The stored `private_key_secret_arn` is the full ARN (DF-16).
 
 #### Business Rules
 
@@ -280,7 +286,8 @@ So that a bug in the panel can at most read one repository.
 - [ ] `tokenFor(repository)` reads the installation row (installation id, `app_id`, `private_key_secret_arn`). A null ARN throws `CredentialError` (spec §5, D-24).
 - [ ] The JWT is RS256 via `node:crypto`, with `iat = now−60`, `exp = now+540`, `iss = app_id`.
 - [ ] The token request body is exactly `{"repositories":["<name>"],"permissions":{"contents":"read","metadata":"read"}}` (FR-7).
-- [ ] A response whose `permissions` or `repositories` differ from the request is discarded and throws `TokenScopeError` (D-24).
+- [ ] A response whose `permissions` keys/values are not exactly `contents: read` and `metadata: read`, or whose `repositories` is not exactly one entry with the repository's `full_name` (case-insensitive), is discarded and throws `TokenScopeError` (D-24, DF-15).
+- [ ] Mint failures are classified: 401/403/404 → `CredentialError` `TOKEN_MINT_DENIED`; 422 → `CredentialError` `TOKEN_MINT_INVALID`; 5xx/timeout → `Upstream` (DF-15).
 - [ ] The token cache is per repository until `expires_at − 5 min`. The PEM cache lasts 1 h.
 - [ ] The module imports `server-only`. No token or PEM appears in any thrown message or log line (FR-8, AC-9).
 
@@ -303,7 +310,7 @@ So that a bug in the panel can at most read one repository.
 
 #### Files to Create/Modify
 
-- `panel/lib/github/app-token.ts`, `panel/lib/github/errors.ts`, `panel/lib/github/app-token.test.ts`, `panel/lib/supabase/queries.ts` (installation-row read)
+- `panel/lib/github/app-token.ts`, `panel/lib/github/errors.ts`, `panel/tests/unit/github/app-token.test.ts`, `panel/lib/supabase/queries.ts` (installation-row read)
 
 #### Definition of Done Checklist
 
@@ -326,9 +333,9 @@ So that views are fast, consistent within a commit, and cheap on the GitHub API.
 #### Acceptance Criteria
 
 - [ ] `resolveHead(repo)` uses `GET /repos/{o}/{r}/commits/{default_branch}` (the stored column) and caches it 60 s (D-25).
-- [ ] `readArtifact(repo, sha, path, capBytes)` uses `contents?ref=sha` with `Accept: application/vnd.github.raw`. 404 → `NotPresent`; 401/403/429/5xx → `Upstream`; over cap → `TooLarge` (counted while streaming) (FR-6, FR-10).
+- [ ] `readArtifact(repo, sha, path, capBytes)` uses `contents?ref=sha` with `Accept: application/vnd.github.raw`. 404 or 422 → `NotPresent`; 401/403/429/5xx → `Upstream`; over cap → `TooLarge` (counted while streaming; caps inclusive, in MiB) (FR-6, FR-10, DF-11, DF-13). A 404/422 on the HEAD lookup is `Upstream` (`HEAD_UNRESOLVED`), not `NotPresent` (DF-11).
 - [ ] LRU is keyed `(repoId, sha, path)`, 64 MB total, no TTL. Over-cap bodies are never inserted (FR-9).
-- [ ] `staleness(repo, headSha)` returns `{guideSha, committedAt, ageDays, commitsBehind, warning}`, with `warning = ageDays > 30 || commitsBehind > 100`, cached per `(repoId, headSha)` (FR-15, D-11).
+- [ ] `staleness(repo, headSha)` returns `{guideSha, committedAt, ageDays, commitsBehind, warning}`, with `warning = ageDays > 30 || commitsBehind > 100`. Only `guideSha`, `committedAt` and `commitsBehind` are cached per `(repoId, headSha)`; `ageDays` and `warning` are computed per request, so the warning appears while HEAD stays put (FR-15, D-11, DF-12).
 - [ ] Every GitHub call has a 10 s timeout and sends `X-GitHub-Api-Version: 2022-11-28`.
 - [ ] One structured log line per fetch, with no token or upstream body (spec §13).
 
@@ -342,7 +349,7 @@ So that views are fast, consistent within a commit, and cheap on the GitHub API.
 
 #### Files to Create/Modify
 
-- `panel/lib/github/client.ts`, `panel/lib/knowledge/{reader,lru,staleness}.ts` and tests
+- `panel/lib/github/client.ts`, `panel/lib/knowledge/{reader,lru,staleness}.ts`; tests in `panel/tests/unit/knowledge/`
 
 #### Definition of Done Checklist
 
@@ -364,7 +371,7 @@ So that field-guide images and every future API asset stay behind login.
 
 #### Acceptance Criteria
 
-- [ ] The `proxy.ts` matcher keeps skipping image extensions outside `/api/` and never skips them under `/api/` (D-22).
+- [ ] The `proxy.ts` matcher keeps skipping lowercase image extensions outside `/api/` and never skips any path under `/api/`, whatever the case; uppercase static images stay gated (fails safe) (D-22, DF-19).
 - [ ] A Layer 1 test evaluates the exported matcher on a path table: `/logo.svg` skipped; `/api/repositories/x/field-guide/<sha>/a.webp` gated; existing public webhook route behaviour unchanged.
 - [ ] The release gate asserts 401 for unauthenticated `GET /api/repositories/<id>/field-guide/<sha>/index.html` and `…/a.webp` (D-30). The assertions are added now and pass once S-223 lands. Until then they are marked pending with a pointer to S-223.
 
@@ -378,7 +385,7 @@ So that field-guide images and every future API asset stay behind login.
 
 #### Files to Create/Modify
 
-- `panel/proxy.ts`, `panel/proxy.matcher.test.ts`, release-gate script (path per `docs/runbooks/panel-deployment.md`)
+- `panel/proxy.ts`, `panel/tests/unit/proxy-matcher.test.ts`, release-gate script (path per `docs/runbooks/panel-deployment.md`)
 
 #### Definition of Done Checklist
 
@@ -400,11 +407,13 @@ So that I can read the guide while its scripts can't touch the panel.
 
 #### Acceptance Criteria
 
-- [ ] `GET /api/repositories/[id]/field-guide/[sha]/[...path]` runs the spec §6.1 checks in order: session → 401; bad or archived id → 404; bad SHA → 404; traversal → 404 with no GitHub call; extension not allowlisted → 415; GitHub 404 → 404; > 5 MB → 413; upstream or credential → 502 (FR-11).
-- [ ] Every response, including errors, carries the D-23 header set exactly: CSP with `sandbox allow-scripts allow-popups`, `default-src 'none'`, the script/style/font/img sources, `connect-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'self'`; `nosniff`; `no-referrer`; `CORP same-origin`; `Cache-Control: private, max-age=300` (FR-12).
+- [ ] `GET /api/repositories/[id]/field-guide/[sha]/[...path]` runs the spec §6.1 checks in order: session → 401; bad or archived id → 404; bad SHA → 404; path invalid per spec §6.1.1 → 404 with no GitHub call; extension not allowlisted (case-insensitive) → 415; GitHub 404/422 → 404; > 5 MiB → 413; upstream or credential → 502; unexpected exception → 500 `FG_INTERNAL` (FR-11, DF-10, DF-19, DF-20).
+- [ ] **First task — frame-asset spike (DF-07, D-33):** before the route is built, a Playwright spike in Chromium and WebKit records whether a sandboxed frame's image, stylesheet and font requests carry the session cookie and pass CORP (TC-223-29). If they do not, stop and ask Llipe to confirm the spec §12.1 contingency before continuing.
+- [ ] Every response the route handler produces, including errors, carries the D-23 header set exactly: CSP with `sandbox allow-scripts allow-popups`, `default-src 'none'`, the script/style/img sources, `font-src 'self' https://fonts.gstatic.com` (D-34), `connect-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'self'`; `nosniff`; `no-referrer`; `CORP same-origin`; `Cache-Control: private, max-age=300` on success and `no-store` on errors (FR-12, DF-09). Proxy 401s and Next 405s are exempt (spec §6.1).
 - [ ] Content type comes from the D-23 extension map.
 - [ ] Error bodies are stable codes only (`FG_*`). No upstream body, token, ARN or installation id.
 - [ ] Route-segment config is declared inline (`dynamic = "force-dynamic"`).
+- [ ] Wave B E2E (DF-23): E2E-B scenarios for unauthenticated 401s (HTML and image paths) and raw-path traversal run under `pnpm run test:e2e` against a real server, no GitHub stub.
 
 #### Business Rules
 
@@ -421,7 +430,7 @@ So that I can read the guide while its scripts can't touch the panel.
 #### Files to Create/Modify
 
 - `panel/app/api/repositories/[id]/field-guide/[sha]/[...path]/route.ts`
-- `panel/lib/knowledge/{path,csp,content-type}.ts` and tests
+- `panel/lib/knowledge/{path,csp,content-type}.ts`; tests in `panel/tests/unit/knowledge/` and `panel/tests/unit/api/`; spike notes in the PR
 
 #### Definition of Done Checklist
 
@@ -448,6 +457,7 @@ So that the client never parses an unsupported or malformed graph.
 - [ ] It validates against `panel/lib/schema/graph-v1.schema.json` (spec §5.1). `schema_version ≠ 1` → `GRAPH_UNSUPPORTED {found, supported}`; a missing required field → `GRAPH_MALFORMED {path}` (FR-17, AC-8).
 - [ ] Success returns `{graph, report, sha, committedAt}`. Unknown extra fields are accepted.
 - [ ] Compression is enabled. `Cache-Control: private, max-age=300`.
+- [ ] Statuses and bodies follow spec §6.2: 200; 404 `GRAPH_NOT_PRESENT`; 413 `GRAPH_TOO_LARGE`; 422 `GRAPH_UNSUPPORTED` (missing, `null`, non-integer or ≠ 1, checked before shape) or `GRAPH_MALFORMED {path}` (first Ajv `instancePath`); 502 `GRAPH_UPSTREAM`; 500 `GRAPH_INTERNAL`. Report > 1 MiB → `report: null, reportOmitted: "too_large"`. `committedAt` from `GET /commits/{sha}`. Unknown fields passed through. Errors `no-store` (DF-14).
 
 #### Testing Requirements
 
@@ -459,7 +469,7 @@ So that the client never parses an unsupported or malformed graph.
 
 #### Files to Create/Modify
 
-- `panel/app/api/repositories/[id]/graph/[sha]/route.ts`, `panel/lib/schema/graph-v1.schema.json`, `panel/lib/knowledge/graph.ts`, tests, `panel/tests/fixtures/graph/*.json`
+- `panel/app/api/repositories/[id]/graph/[sha]/route.ts`, `panel/lib/schema/graph-v1.schema.json`, `panel/lib/knowledge/graph.ts`, tests in `panel/tests/unit/`, `panel/tests/fixtures/graph/*.json`
 
 #### Definition of Done Checklist
 
@@ -485,10 +495,12 @@ So that a repository's guide, map and runs sit in one place.
 - [ ] `/repositories/[id]`: non-UUID, unknown or archived id → `notFound()` (D-28).
 - [ ] A shared `components/Tabs.tsx` (tablist pattern from `CadencePicker`, arrow keys, `aria-selected`). State in `?tab=guide|graph|activity`, default `guide`; unknown values fall back to `guide` (FR-2).
 - [ ] Agent activity lists that repository's runs via `getFilteredRuns({repositoryId})` with `RunHistoryRow` and `showAgentColumn` (FR-3, AC-1).
-- [ ] A "Workflow telemetry — not yet collected" placeholder card (FR-4).
-- [ ] An `ArtifactState` component with variants `not-present` (names the expected path, links the skill instructions), `too-large`, `unsupported`, `malformed`, `error` (Retry) (FR-10).
+- [ ] A "Workflow telemetry — not yet collected. Planned in a separate PRD." placeholder card, unlinked until that PRD exists (FR-4, DF-17).
+- [ ] An `ArtifactState` component with variants `not-present` (names the expected path, links the `repo-knowledge` skill in `llipe/dev-tasks`), `too-large`, `unsupported`, `malformed`, `error` (Retry) (FR-10).
 - [ ] The Field guide and Graph tabs render a placeholder `ArtifactState` until S-226/S-227 replace it.
 - [ ] Breadcrumb `Repositories / {full_name}`. Inline route-segment config (`force-dynamic`).
+- [ ] A repository with `is_enabled = false` that is not archived renders normally (DF-24).
+- [ ] Wave B E2E (DF-23): E2E-B scenarios for page 404s (non-UUID, unknown, archived) and tab URL state run under `pnpm run test:e2e`, no GitHub stub.
 
 #### Design Notes
 

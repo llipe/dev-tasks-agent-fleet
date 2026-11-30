@@ -25,7 +25,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `panel/lib/schema/graph-v1.schema.json` - `graph.json` v1 contract (spec §5.1)
 - `panel/lib/supabase/queries.ts` - Installation-row read
 - `panel/proxy.ts` - Matcher fix
-- `panel/proxy.matcher.test.ts` - Matcher path table
+- `panel/tests/unit/proxy-matcher.test.ts` - Matcher path table
 - Release-gate script (path per `docs/runbooks/panel-deployment.md`) - Two 401 assertions
 - `panel/app/api/repositories/[id]/field-guide/[sha]/[...path]/route.ts` - Field-guide route
 - `panel/app/api/repositories/[id]/graph/[sha]/route.ts` - Graph route
@@ -36,7 +36,8 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `panel/components/shell/Sidebar.tsx` - Prefix-active Repositories item
 - `panel/tests/fixtures/graph/*.json` - Graph fixtures
 - `DESIGN.md` - `Tabs`, `ArtifactState`, repository page layout
-- Tests next to each module (`*.test.ts`, `*.test.tsx`)
+- Tests under `panel/tests/unit/**` (node, incl. route handlers with fakes) and `panel/tests/component/**` (jsdom). Never next to modules, which Vitest does not collect (DF-06)
+- `panel/tests/e2e/repository-wave-b.spec.ts` - Wave B real-server E2E, no GitHub stub (DF-23)
 
 ## Tasks
 
@@ -48,6 +49,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [ ] 1.5 [repo root] Update `infra/agentcore-invoke-policy.json` to match live. Correct the stale OIDC comment at `infra/environments.yaml:51` to the subject in `infra/trust-policy.json:9` (D-19)
   - [ ] 1.6 [repo root] Write `docs/runbooks/panel-github-read.md` (verify, key-rotation effect with the 1 h cache, rollback) and add the index row (FR-49a)
   - [ ] 1.7 [repo root] Edge case: a wrong ARN fails closed (asserted in the simulation; the panel side is covered in 2.x)
+  - [ ] 1.7a [repo root] Record the secret's KMS key. If it is customer-managed, add `kms:Decrypt` on that key with `kms:ViaService = secretsmanager.<region>.amazonaws.com` and include it in the simulation. Confirm `private_key_secret_arn` holds the full ARN (DF-16)
   - [ ] 1.8 Verify Acceptance Criterion: exactly one new statement, no wildcard resource (FR-7)
   - [ ] 1.9 Verify Acceptance Criterion: change record complete
   - [ ] 1.10 Verify Acceptance Criterion: repo policy file matches live; comment fixed
@@ -68,8 +70,9 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
     - one in-flight mint per repository under concurrent first calls
   - [ ] 2.3 [panel] Add an installation-row read to `lib/supabase/queries.ts` (installation id, `app_id`, `private_key_secret_arn`)
   - [ ] 2.4 [panel] Implement `lib/github/app-token.ts` (`server-only`). PEM via the existing credential module with a 1 h cache. JWT via `node:crypto` (D-24)
-  - [ ] 2.5 [panel] POST `/app/installations/{iid}/access_tokens` with `{"repositories":["<name>"],"permissions":{"contents":"read","metadata":"read"}}`. Check the response scope exactly, else throw `TokenScopeError` (D-14, D-24)
-  - [ ] 2.6 [panel] Token cache per repository until `expires_at − 5 min`. Errors carry codes only (ADR-009)
+  - [ ] 2.5 [panel] POST `/app/installations/{iid}/access_tokens` with `{"repositories":["<name>"],"permissions":{"contents":"read","metadata":"read"}}`. Check the response scope exactly: permissions keys and values exact; one repository whose `full_name` matches, case-insensitive. Else throw `TokenScopeError` (D-14, D-24, DF-15)
+  - [ ] 2.5a [panel] Classify mint failures: 401/403/404 → `CredentialError` `TOKEN_MINT_DENIED`; 422 → `CredentialError` `TOKEN_MINT_INVALID`; 5xx/timeout → `Upstream`. Tests in `panel/tests/unit/github/` (DF-15, DF-06)
+  - [ ] 2.6 [panel] Token cache per repository; refresh when `now ≥ expires_at − 300 s`. Errors carry codes only (ADR-009, DF-13)
   - [ ] 2.7 Verify Acceptance Criterion: installation row read; null ARN → `CredentialError`
   - [ ] 2.8 Verify Acceptance Criterion: JWT claims and algorithm
   - [ ] 2.9 Verify Acceptance Criterion: exact request body (FR-7)
@@ -93,8 +96,8 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
     - `ahead_by = 0`
   - [ ] 3.3 [panel] Implement `lib/github/client.ts`: 10 s timeout, `X-GitHub-Api-Version: 2022-11-28`, raw Accept, uses `tokenFor()`
   - [ ] 3.4 [panel] Implement `lib/knowledge/lru.ts`: 64 MB, key `(repoId, sha, path)`, no TTL, over-cap bodies never inserted (D-25)
-  - [ ] 3.5 [panel] Implement `resolveHead()` on `repositories.default_branch`, cached 60 s, and `readArtifact()` with `contents?ref=sha` (D-06, D-25)
-  - [ ] 3.6 [panel] Implement `staleness()`: `commits?path=docs/field-guide&sha=head&per_page=1`, then `compare/{guide}...{head}`; `warning = ageDays > 30 || commitsBehind > 100`; cached per `(repoId, headSha)` (D-11, D-25)
+  - [ ] 3.5 [panel] Implement `resolveHead()` on `repositories.default_branch`, expiring at ≥ 60 s; HEAD 404/422 → `Upstream` `HEAD_UNRESOLVED`. Implement `readArtifact()` with `contents?ref=sha`; 404/422 → `NotPresent`; caps inclusive, in MiB (D-06, D-25, DF-11, DF-13)
+  - [ ] 3.6 [panel] Implement `staleness()`: `commits?path=docs/field-guide&sha=head&per_page=1`, then `compare/{guide}...{head}`. Cache only `guideSha`, `committedAt`, `commitsBehind` per `(repoId, headSha)`. Compute `ageDays` and `warning = ageDays > 30 || commitsBehind > 100` per request (D-11, D-25, DF-12; TC-221-24)
   - [ ] 3.7 [panel] One structured log line per fetch (repo, short SHA, path class, outcome, bytes, cache hit), with no token or upstream body
   - [ ] 3.8 Verify Acceptance Criterion: HEAD via the stored default branch, cached 60 s
   - [ ] 3.9 Verify Acceptance Criterion: status mapping and streaming cap (FR-6, FR-10)
@@ -107,7 +110,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 
 - [ ] 4.0 Implement Story S-222 - https://github.com/llipe/dev-tasks-agent-fleet/issues/516: Gate every /api path; release gate
   - [ ] 4.1 [panel] Write a failing matcher table test (≥ 10 rows). It covers static images (skipped), `/api/**` images (gated), uppercase extensions, query strings, trailing slash, bare `/api`, and the public webhook route unchanged (D-22)
-  - [ ] 4.2 [panel] Change the `proxy.ts` matcher so the image-extension skip never applies under `/api/`. Export the pattern for the test (D-22)
+  - [ ] 4.2 [panel] Change the `proxy.ts` matcher so the image-extension skip never applies under `/api/`. The skip stays lowercase-only (uppercase static images gated). Export the pattern for the test (D-22, DF-19)
   - [ ] 4.3 [repo root] Add two release-gate assertions (unauthenticated `…/field-guide/<sha>/index.html` and `…/a.webp` → 401). Mark them pending with a pointer to S-223 until that story lands (D-30)
   - [ ] 4.4 [panel] Dry-run the release gate against a local server
   - [ ] 4.5 Verify Acceptance Criterion: `/api/**` is never skipped; static assets still are
@@ -117,6 +120,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [ ] 4.9 Run Tests: `pnpm run test:unit`, `pnpm run validate`
 
 - [ ] 5.0 Implement Story S-223 - https://github.com/llipe/dev-tasks-agent-fleet/issues/517: Field-guide route with sandbox CSP
+  - [ ] 5.0a [panel] **Spike first (DF-07, D-33).** Serve a fixture guide with an image, a stylesheet and a font through a stub route. In Chromium and WebKit via Playwright, record whether the sandboxed frame's requests carry the session cookie and pass `CORP: same-origin` (TC-223-29). If not, **stop and ask Llipe** to confirm the spec §12.1 contingency before 5.1
   - [ ] 5.1 [panel] Write failing L1 tests (D-23):
     - path normaliser: `..`, `%2e%2e`, `..%2f`, double-encoded, `\`, NUL, absolute, empty segments;
     - CSP builder snapshot;
@@ -127,9 +131,10 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
     - traversal makes no reader call;
     - file exactly 5 MB;
     - nested pages
-  - [ ] 5.3 [panel] Implement `lib/knowledge/path.ts`, `csp.ts`, `content-type.ts`
+  - [ ] 5.3 [panel] Implement `lib/knowledge/path.ts` per spec §6.1.1 (no second decode; 1–16 segments, ≤ 255 chars each, ≤ 1,024 total; reject empty/`.`/`..` and `/ \ % ? #` NUL and control characters; per-segment `encodeURIComponent` into the GitHub URL). Implement `csp.ts` (with `font-src 'self' https://fonts.gstatic.com`) and `content-type.ts` (case-insensitive) (DF-08, DF-10, DF-19, D-34)
   - [ ] 5.4 [panel] Implement the route with inline `dynamic = "force-dynamic"`. Re-check `getClaims()` (5 s fail-closed, ADR-008), validate the UUID and non-archived repository, the SHA format, path, extension and size, then call `readArtifact()` with a 5 MB cap (D-22, D-25)
-  - [ ] 5.5 [panel] Apply the D-23 headers on every response. Error bodies are `FG_*` codes only (D-23)
+  - [ ] 5.5 [panel] Apply the D-23 headers on every handler response; errors use `Cache-Control: no-store`; an unexpected exception → 500 `FG_INTERNAL`. Error bodies are `FG_*` codes only (D-23, DF-09, DF-20)
+  - [ ] 5.5a [panel] Wave B E2E (no GitHub stub): unauthenticated 401 on the HTML and image paths; raw-path traversal → 404 (send raw paths, DF-18). Add to `tests/e2e/repository-wave-b.spec.ts` (DF-23)
   - [ ] 5.6 [repo root] Switch the S-222 release-gate assertions from pending to active
   - [ ] 5.7 Verify Acceptance Criterion: check order and statuses (FR-11)
   - [ ] 5.8 Verify Acceptance Criterion: exact header set on all responses (FR-12)
@@ -143,7 +148,15 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [ ] 6.1 [panel] Add fixtures: the D-18 sample trimmed to 200 nodes (valid), `schema_version: 2`, a node without `community`, extra fields, empty `nodes`, and links to missing nodes (D-18)
   - [ ] 6.2 [panel] Write failing schema tests and L2 route tests for each envelope (`GRAPH_NOT_PRESENT`, `GRAPH_TOO_LARGE` with bytes, `GRAPH_UNSUPPORTED {found, supported}`, `GRAPH_MALFORMED {path}`, `GRAPH_UPSTREAM`, success) (D-08, D-20)
   - [ ] 6.3 [panel] Write `lib/schema/graph-v1.schema.json` per spec §5.1 (Ajv, unknown fields allowed) (D-18)
-  - [ ] 6.4 [panel] Implement `lib/knowledge/graph.ts` and the route: same session/id/SHA checks as S-223; `graph.json` ≤ 15 MB; optional `GRAPH_REPORT.md` ≤ 1 MB; compression on; `Cache-Control: private, max-age=300` (D-20, D-25)
+  - [ ] 6.4 [panel] Implement `lib/knowledge/graph.ts` and the route: same session/id/SHA checks as S-223; `graph.json` ≤ 15 MiB; compression on (D-20, D-25)
+  - [ ] 6.4a [panel] Statuses per spec §6.2 (DF-14):
+    - 200; 404 `GRAPH_NOT_PRESENT`; 413 `GRAPH_TOO_LARGE`;
+    - 422 `GRAPH_UNSUPPORTED` (version checked first; missing, `null` or non-integer included) or `GRAPH_MALFORMED {path}` (Ajv `instancePath`);
+    - 502 `GRAPH_UPSTREAM`; 500 `GRAPH_INTERNAL`;
+    - report > 1 MiB → `report: null, reportOmitted: "too_large"`;
+    - `committedAt` from `GET /commits/{sha}`;
+    - unknown fields passed through;
+    - success `private, max-age=300`, errors `no-store`
   - [ ] 6.5 Verify Acceptance Criterion: shared checks
   - [ ] 6.6 Verify Acceptance Criterion: caps and the too-large envelope
   - [ ] 6.7 Verify Acceptance Criterion: version and shape validation (FR-17, AC-8)
@@ -166,9 +179,11 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
     - breadcrumb;
     - server-side `resolveHead` and `staleness` in parallel;
     - Field guide and Graph tabs render a placeholder `ArtifactState` until Wave C
-  - [ ] 7.6 [panel] Agent activity: `getFilteredRuns({repositoryId})` with `RunHistoryRow` and `showAgentColumn`, plus the "Workflow telemetry — not yet collected" card (D-05, D-28)
+  - [ ] 7.6 [panel] Agent activity: `getFilteredRuns({repositoryId})` with `RunHistoryRow` and `showAgentColumn`, plus the unlinked card "Workflow telemetry — not yet collected. Planned in a separate PRD." (D-05, D-28, DF-17)
+  - [ ] 7.6a [panel] `not-present` links the `repo-knowledge` skill in `llipe/dev-tasks`. A repository with `is_enabled = false` that is not archived renders normally (DF-17, DF-24)
   - [ ] 7.7 [panel] Make the `RepositoryTable` name a link. The Sidebar Repositories item is active by prefix (D-28)
   - [ ] 7.8 [repo root] DESIGN.md: add `Tabs`, `ArtifactState` (dark tokens only) and the repository page layout section (D-21)
+  - [ ] 7.8a [panel] Wave B E2E (no GitHub stub): page 404s (non-UUID, unknown, archived) and `?tab` URL state in `tests/e2e/repository-wave-b.spec.ts` (DF-23)
   - [ ] 7.9 Manual check: navigate from Repositories to a repository, switch tabs, and reload to keep the tab. At 390 px the tabs scroll inside their container and the page doesn't scroll sideways
   - [ ] 7.10 Verify Acceptance Criterion: row link and sidebar (FR-1)
   - [ ] 7.11 Verify Acceptance Criterion: 404 cases
@@ -201,3 +216,6 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 | D-28 | UI conventions: `?tab=`, `Tabs`, 404s, row link, sidebar prefix, `getFilteredRuns`              |
 | D-29 | Testing layers; injected fetch and fake Secrets Manager                                         |
 | D-30 | Infra first, no flag, release-gate assertions                                                   |
+| D-32 | Design Mode findings resolved (DF-06–DF-24 here)                                                                |
+| D-33 | Frame-asset contingency — pending spike and confirmation                                                        |
+| D-34 | `font-src` adds `'self'`                                                                                        |

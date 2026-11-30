@@ -4,6 +4,7 @@
 
 | Version | Date       | Summary                                                                                                  | Author           |
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1.1     | 2026-11-30 | Design Mode reconciliation (D-31–D-33; confirmed by Llipe, D-32). §6.1 normalisation algorithm, exception and cache rules (DF-09, DF-10, DF-19, DF-20); §6.2 graph statuses (DF-14); §7 matcher case rule (DF-19); §8.1 scope comparison and mint failures (DF-15); §8.2 422/HEAD mapping and staleness caching (DF-11, DF-12); §8.7 size units (DF-13); §9 change check, concurrency, branch reset, prerequisites, runbook name (DF-01–DF-05); §10 placeholder and disabled repositories (DF-17, DF-24); §12 `font-src 'self'` (DF-08) and §12.1 frame-asset contingency (DF-07, pending D-33); §14 test placement and Wave B E2E (DF-06, DF-23). | product-engineer |
 | 1.0     | 2026-11-27 | Initial version from the HOW-phase grilling (D-18–D-30, `workstream/decisions-repo-knowledge-views.md`). | product-engineer |
 
 ---
@@ -138,17 +139,44 @@ The page itself (`/repositories/[id]`) is a server component. It resolves HEAD a
 | Session valid (`getClaims()`)                                                  | 401              |
 | `id` is a UUID; repository exists and `archived_at IS NULL`                    | 404              |
 | `sha` matches `^[0-9a-f]{40}$`                                                 | 404              |
-| Path normalised (decode once, reject `..`, `\`, NUL, absolute, empty segments); resolved path is under `docs/field-guide/` | 404 (no GitHub call made) |
-| Extension in the D-23 allowlist                                                | 415              |
-| GitHub returns the file at `ref=sha` (a SHA not in the repository yields 404/422 from GitHub) | 404 |
-| Size ≤ 5 MB (`Content-Length` or streamed count)                               | 413              |
+| Path valid per §6.1.1 (segment rules, length caps); resolved path is under `docs/field-guide/` | 404 (no GitHub call made) |
+| Extension in the D-23 allowlist, matched case-insensitively (`.PNG` is served as `image/png`) | 415              |
+| GitHub returns the file at `ref=sha` (GitHub 404 or 422 — SHA not in the repository — maps to `NotPresent`) | 404 |
+| Size ≤ 5 MiB = 5,242,880 bytes, inclusive (`Content-Length` or streamed count) | 413              |
 | GitHub 401/403/429/5xx or credential failure                                   | 502, no detail beyond an error code |
+| Any unexpected exception                                                       | 500 `FG_INTERNAL`, logged by code only |
 
-Every response, including 4xx/5xx, carries the D-23 header set. Error bodies are short plain text with a stable code (`FG_NOT_FOUND`, `FG_TYPE`, `FG_TOO_LARGE`, `FG_UPSTREAM`); they never include upstream bodies, tokens, ARNs or installation ids.
+Every response **the route handler produces**, including 4xx/5xx, carries the D-23 header set (DF-09). Error responses replace `Cache-Control: private, max-age=300` with `Cache-Control: no-store`, so a browser never reuses an error. Responses produced outside the handler — the `proxy.ts` 401 and Next's 405 for non-`GET` methods — carry no repository content and are exempt; they are documented, not changed. Error bodies are short plain text with a stable code (`FG_NOT_FOUND`, `FG_TYPE`, `FG_TOO_LARGE`, `FG_UPSTREAM`, `FG_INTERNAL`); they never include upstream bodies, tokens, ARNs or installation ids.
+
+#### 6.1.1 Path normalisation (DF-10)
+
+Next.js decodes the request path exactly once before the handler sees `params.path` (an array of segments). The handler performs **no further decoding** and applies, in order:
+
+1. 1–16 segments; total joined length ≤ 1,024 characters; each segment ≤ 255 characters.
+2. Reject a segment that is empty, `.` or `..`, or contains `/`, `\`, `%`, `?`, `#`, NUL, or any character below U+0020 or equal to U+007F. Rejecting `%` after Next's single decode refuses every double-encoded form (`%252e%252e`, `..%252f`).
+3. Build the repository path as `docs/field-guide/` + segments joined with `/`, and the GitHub URL as `/repos/{owner}/{repo}/contents/` + each path segment passed through `encodeURIComponent` + `?ref={sha}`. No user-controlled character reaches the query string.
+
+Any rejection is a 404 with no GitHub call. Tests send raw paths (e.g. `fetch` with a pre-built URL, or `curl --path-as-is`), because browsers and `URL` collapse `..` before sending (DF-18).
 
 ### 6.2 Graph route
 
-Same session, id, and SHA checks. It reads `docs/graph/graph.json` (≤ 15 MB, else `GRAPH_TOO_LARGE` with the byte count, D-20) and `docs/graph/GRAPH_REPORT.md` (optional, ≤ 1 MB). It validates per §5.1 and returns `GRAPH_NOT_PRESENT`, `GRAPH_UNSUPPORTED` (with found and supported versions), `GRAPH_MALFORMED`, or `GRAPH_UPSTREAM`. Response `Cache-Control: private, max-age=300`.
+Same session, id, and SHA checks as §6.1. Envelopes and statuses (DF-14):
+
+| Outcome | Status | Body |
+| --- | --- | --- |
+| Success | 200 | `{ graph, report, reportOmitted, sha, committedAt }` |
+| `graph.json` absent | 404 | `{ code: "GRAPH_NOT_PRESENT" }` |
+| `graph.json` > 15 MiB (15,728,640 bytes) | 413 | `{ code: "GRAPH_TOO_LARGE", bytes }` |
+| `graph.schema_version` missing, `null`, non-integer, or ≠ 1 | 422 | `{ code: "GRAPH_UNSUPPORTED", found, supported: [1] }` (`found` is the raw value, or `"missing"`) |
+| Fails §5.1 shape after the version check | 422 | `{ code: "GRAPH_MALFORMED", path }` — `path` is the first Ajv `instancePath` (JSON Pointer) |
+| GitHub or credential failure | 502 | `{ code: "GRAPH_UPSTREAM" }` |
+| Unexpected exception | 500 | `{ code: "GRAPH_INTERNAL" }` |
+
+- The version check runs **before** the shape check.
+- `GRAPH_REPORT.md` is optional; above 1 MiB it is omitted (`report: null, reportOmitted: "too_large"`), never an error.
+- `committedAt` is the committer date of the pinned `sha` (from `GET /commits/{sha}`, cached by SHA).
+- Unknown fields are passed through unchanged.
+- Success: `Cache-Control: private, max-age=300`; errors: `no-store`.
 
 ### 6.3 Read sequence
 
@@ -194,7 +222,7 @@ sequenceDiagram
 ## 7. Authentication & Authorization Design
 
 - **Panel user.** Every authenticated user may view every repository's page (D-15). No new roles.
-- **Gate, layer 1 (D-22).** `proxy.ts` matcher: the image-extension negative lookahead is restricted to non-`/api` paths. Target form: a matcher that excludes `_next/static`, `_next/image`, `favicon.ico`, and `(?!api/).*\.(svg|png|jpg|jpeg|gif|webp|ico)$`, so every `/api/**` path is gated. A Layer 1 test evaluates the exported matcher against a path table (`/logo.svg` ungated; `/api/repositories/x/field-guide/<sha>/a.webp` gated; `/api/webhooks/<token>` keeps its existing public treatment).
+- **Gate, layer 1 (D-22).** `proxy.ts` matcher: the image-extension negative lookahead is restricted to non-`/api` paths. The skip stays lowercase-only, as today: an uppercase static image (`/Logo.PNG`) is gated, which fails safe; every `/api/**` path is gated regardless of case (DF-19). Target form: a matcher that excludes `_next/static`, `_next/image`, `favicon.ico`, and `(?!api/).*\.(svg|png|jpg|jpeg|gif|webp|ico)$`, so every `/api/**` path is gated. A Layer 1 test evaluates the exported matcher against a path table (`/logo.svg` ungated; `/api/repositories/x/field-guide/<sha>/a.webp` gated; `/api/webhooks/<token>` keeps its existing public treatment).
 - **Gate, layer 2 (D-22).** Both new routes call the same `getClaims()` helper the proxy uses, with the same 5 s fail-closed timeout (ADR-008), and return 401 on any failure.
 - **GitHub (D-24).** Token minting is server-only. The token is scoped to one repository with `contents: read` and `metadata: read`. It never leaves the server.
 - **AWS (D-14, D-30).** The panel role `panel-agentcore-invoke` (`infra/trust-policy.json:9`) gains exactly one statement: `secretsmanager:GetSecretValue` on the fleet App key secret ARN, the value stored in `github_installations.private_key_secret_arn`.
@@ -214,16 +242,17 @@ sequenceDiagram
 2. Get the PEM from the 1 h key cache, or `GetSecretValue` through the existing AWS credential module (`panel/lib/aws/credentials.ts`).
 3. Sign the JWT with `node:crypto` (`RS256`, `iat = now − 60`, `exp = now + 540`, `iss = appId`).
 4. `POST /app/installations/{iid}/access_tokens` with `{"repositories":["<name>"],"permissions":{"contents":"read","metadata":"read"}}`.
-5. **Scope check.** `response.permissions` must deep-equal `{contents:"read", metadata:"read"}`, and `response.repositories` must be exactly `[name]`. Otherwise drop the token and throw `TokenScopeError`.
-6. Cache under the repository id until `expires_at − 5 min`.
+5. **Scope check (DF-15).** `response.permissions` must have exactly the keys `contents` and `metadata`, both `"read"`. `response.repositories` must have exactly one element whose `full_name` equals the repository's `full_name` (case-insensitive). Otherwise drop the token and throw `TokenScopeError`.
+   **Mint failures:** 401/403/404 → `CredentialError` (`TOKEN_MINT_DENIED`); 422 → `CredentialError` (`TOKEN_MINT_INVALID`); 5xx or timeout → `Upstream`.
+6. Cache under the repository id; refresh when `now ≥ expires_at − 300 s` (DF-13).
 
 The token never appears in logs, error messages or thrown error text. Errors carry a code only.
 
 ### 8.2 Artifact read (`lib/knowledge/reader.ts`, D-25)
 
-- `resolveHead(repo)`: `GET /repos/{o}/{r}/commits/{default_branch}`, cached 60 s per repository.
-- `readArtifact(repo, sha, path, capBytes)`: LRU lookup on `(repoId, sha, path)`. On a miss, `GET /repos/{o}/{r}/contents/{path}?ref={sha}` with `Accept: application/vnd.github.raw`, enforce `capBytes` while streaming, and insert when the size is ≤ cap and ≤ 64 MB total. A GitHub 404 is `NotPresent`; 401/403/429/5xx is `Upstream`.
-- `staleness(repo, headSha)`: last commit under `docs/field-guide/` (`commits?path=docs/field-guide&sha={headSha}&per_page=1`), then `compare/{guideSha}...{headSha}` → `ahead_by`. Cached per `(repoId, headSha)`.
+- `resolveHead(repo)`: `GET /repos/{o}/{r}/commits/{default_branch}`, cached per repository until 60 s have elapsed (expired at ≥ 60 s). A 404 or 422 here is `Upstream` (`HEAD_UNRESOLVED`), **not** `NotPresent` — a missing branch is an operator problem, not a missing artifact (DF-11).
+- `readArtifact(repo, sha, path, capBytes)`: LRU lookup on `(repoId, sha, path)`. On a miss, `GET /repos/{o}/{r}/contents/{path}?ref={sha}` with `Accept: application/vnd.github.raw`, enforce `capBytes` while streaming, and insert when the size is ≤ cap and ≤ 64 MB total. A GitHub 404 or 422 is `NotPresent`; 401/403/429/5xx is `Upstream`. Caps are inclusive and in MiB (DF-13).
+- `staleness(repo, headSha)`: last commit under `docs/field-guide/` (`commits?path=docs/field-guide&sha={headSha}&per_page=1`), then `compare/{guideSha}...{headSha}` → `ahead_by`. **Only `guideSha`, `committedAt` and `commitsBehind` are cached** per `(repoId, headSha)`; `ageDays` and `warning` are computed on every request from `committedAt` and the request time, so the 30-day warning appears even when HEAD does not move (DF-12).
 
 ### 8.3 Staleness rule (D-11)
 
@@ -282,10 +311,15 @@ stateDiagram-v2
   4. `GRAPHIFY_BACKEND=none GRAPHIFY_QUERY_LOG_DISABLE=1 graphify extract . --code-only --no-viz`.
   5. `graphify cluster-only . --no-viz`.
   6. Copy `graphify-out/graph.json` and `GRAPH_REPORT.md` to `docs/graph/`.
-  7. When `git diff --quiet docs/graph` is false, push to the branch `chore/graph-refresh` and open or update one PR titled `chore(graph): refresh dependency graph`.
+  7. **Change check on `graph.json` only (DF-02):** compare the new file with the one in the default branch (`git diff --quiet HEAD -- docs/graph/graph.json`, after `git add --intent-to-add` so a first, untracked file counts as a change). `GRAPH_REPORT.md` and a newly written `.graphifyignore` travel in the same commit but never trigger a PR on their own (DF-05).
+  8. On change, reset `chore/graph-refresh` to the default-branch HEAD, commit, force-push that branch (the workflow owns it), and open or update one PR titled `chore(graph): refresh dependency graph` (DF-04).
+  9. If graphify produces no `graph.json` (e.g. no code files), log a notice and exit 0 without a PR (DF-04).
+- **Determinism:** verified for the same pin and input (D-31), so an unchanged codebase yields an unchanged `graph.json` (DF-03).
+- **Concurrency:** `concurrency: { group: graph-refresh, cancel-in-progress: false }` (DF-04).
+- **Prerequisite:** the repository setting "Allow GitHub Actions to create and approve pull requests" must be on. PRs opened with `GITHUB_TOKEN` do not trigger other workflows, so CI does not run on them automatically; the runbook states this and how the maintainer runs CI (DF-04).
 - **Permissions:** `contents: write`, `pull-requests: write`, used only on the PR branch, never on the default branch.
 - **Ignore:** `graphify-out/` is added to `.gitignore`.
-- **Runbook:** ships alongside it (FR-31). The runbook names how to raise the pin, how to edit `.graphifyignore`, and what to do with a graph over 15 MB.
+- **Runbook:** `docs/runbooks/runbook-refresh-dependency-graph.md`, matching dev-tasks' runbook name rule (`core/checks/docs-structure.ts:61`) (DF-01). It ships alongside the template (FR-31) and covers raising the pin, editing `.graphifyignore`, a graph over 15 MiB, a failed run, the Actions PR setting, and CI on bot PRs. The skill installs the same name in consumer repositories.
 
 **Noise control.** `GRAPH_REPORT.md` carries a generation date, so every run would differ. The workflow compares `graph.json` only and opens a PR only when it changed (AC-11).
 
@@ -306,7 +340,7 @@ stateDiagram-v2
 - **Field guide.** The frame fills the content region; its height is the viewport minus the page chrome, and it scrolls internally.
 - **Dependency graph.** Toolbar (search, filters, INFERRED toggle, "Expand all" disabled above 1,500), canvas, and a side panel (focused node, or the report when nothing is focused).
   - Keyboard: `/` focuses search; Tab moves through the toolbar and side panel; Enter on a search result focuses that node; Esc clears focus.
-- **Agent activity.** `RunHistoryRow` list with `showAgentColumn` on, followed by the placeholder card "Workflow telemetry — not yet collected" with a link to the follow-up PRD once it exists (FR-4).
+- **Agent activity.** `RunHistoryRow` list with `showAgentColumn` on, followed by the placeholder card "Workflow telemetry — not yet collected. Planned in a separate PRD." with no link until that PRD exists (FR-4, DF-17). The `not-present` state links the `repo-knowledge` skill in `llipe/dev-tasks` (FR-10). A repository with `is_enabled = false` but not archived renders normally: enablement governs agent invocation, not viewing (DF-24).
 - **Empty and error states.** One `ArtifactState` component with variants `not-present`, `too-large`, `unsupported`, `malformed`, `error` (with Retry).
 - **Responsive (AC-13).** At 390 px: tabs scroll horizontally inside their own container, the graph side panel stacks below the canvas, and the frame takes full width. Nothing scrolls the page sideways.
 - **`/DESIGN.md` updates (Wave C, owned by `ux-engineer`):**
@@ -346,6 +380,20 @@ stateDiagram-v2
 - **CSRF.** Both routes are `GET`-only, have no side effects, and are read-only.
 - **PII.** None added. Repository contents may name people (commit authors in the staleness tooltip only).
 
+### 12.1 Field-guide fonts and frame assets
+
+- **Fonts (DF-08).** `font-src` is `'self' https://fonts.gstatic.com`, so a guide's own `woff`/`woff2` files load (supersedes the D-23 font line, D-34).
+- **Frame assets — open risk (DF-07, D-33 pending).** A document in a sandbox without `allow-same-origin` has an opaque origin. Its subresource requests to the panel may be treated as cross-site, so the `SameSite=Lax` session cookie may not be sent (route returns 401), and `Cross-Origin-Resource-Policy: same-origin` may block the response. Either breaks riel's screens (AC-3).
+  - **S-223 starts with a spike** (TC-223-29): serve a fixture guide with an image, a stylesheet and a font through a stub of the route, in Chromium and WebKit via Playwright, and record whether the cookie is sent and whether CORP blocks.
+  - **If the spike passes,** D-22/D-23 stand unchanged.
+  - **If it fails, the contingency design is:**
+    - The page mints a capability: an HMAC-SHA256 over `(repoId, sha, expiry)`, with a server-only key and a 10-minute expiry. It is placed in the frame URL as `/api/repositories/[id]/field-guide/[sha]/~cap.<token>/…`.
+    - The route accepts **either** a valid session **or** a valid capability matching `repoId` and `sha`.
+    - The proxy matcher exempts only that route prefix, so the in-route check is the gate.
+    - CORP becomes `cross-origin` on that route only.
+    - `Referrer-Policy: no-referrer` keeps the token out of outbound requests.
+  - Adopting the contingency changes D-22 and D-23 and **requires Llipe's explicit confirmation** before implementation (D-33).
+
 ## 13. Error Handling & Logging
 
 - **User-facing:** tab states per §8.4, each with a stable code shown in small print for support.
@@ -358,6 +406,16 @@ stateDiagram-v2
 ## 14. Testing Strategy
 
 Per `/TESTING.md` layers and D-29. Test-first: each behavioural sub-task writes its failing test before the code.
+
+**Test placement (DF-06).** `panel/vitest.config.ts` only collects `tests/unit/**` (node), `tests/component/**` (jsdom) and `tests/integration/**` (node, single fork, real local Supabase). So:
+- Layer 1 tests and Layer 2 tests with fakes, route handlers included, go under `panel/tests/unit/…` (e.g. `tests/unit/knowledge/path.test.ts`, `tests/unit/api/field-guide-route.test.ts`).
+- jsdom component tests go under `panel/tests/component/…`.
+- `tests/integration/**` stays reserved for Layer 2.5 against the database. No new Vitest project is added.
+- Tests placed next to modules would never run, so they are not allowed.
+
+**Wave B E2E (DF-23).** The real-server scenarios E2E-B-01…06 need no GitHub stub. They land in Wave B with the stories they exercise: S-223 for the 401s and traversal, S-225 for page 404s and tabs. They run under `pnpm run test:e2e`.
+
+The test plan and traceability matrix are `workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md` and `workstream/traceability-matrix-prd-repo-knowledge-views-waves-a-b.md`.
 
 | Layer      | Scope                                                                                                                                                                                                                         |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -436,6 +494,10 @@ None.
 | D-28 | UI conventions: `?tab=`, `Tabs`, 404 for unknown/archived, row link, sidebar prefix, `getFilteredRuns`                 |
 | D-29 | Testing layers and GitHub HTTP stub for E2E                                                                            |
 | D-30 | Infra first, no flag, release-gate assertions                                                                          |
+| D-31 | graphify code-only output is byte-identical across clean runs (same pin and input)                                     |
+| D-32 | Design Mode findings DF-01–DF-24 resolved as listed in the reconciliation summary                                      |
+| D-33 | Frame-asset contingency (capability URL) — pending spike and confirmation                                              |
+| D-34 | `font-src` adds `'self'` (supersedes the D-23 font line)                                                              |
 
 WHAT-phase decisions D-01–D-17 are inherited from the PRD.
 

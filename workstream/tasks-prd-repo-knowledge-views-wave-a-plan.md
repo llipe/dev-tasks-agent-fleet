@@ -14,7 +14,7 @@ Wave issue: none
 - `templates/repo-knowledge/field-guide-update-prompt.md` - Paste-ready update prompt, 12-section default
 - `templates/repo-knowledge/graphifyignore` - Default `.graphifyignore` (tests and fixtures excluded)
 - `templates/workflows/graph.yml` - Graph refresh workflow template
-- `docs/runbooks/graph-workflow.md` - Runbook for the workflow (FR-49a)
+- `docs/runbooks/runbook-refresh-dependency-graph.md` - Runbook for the workflow (FR-49a; name per DF-01)
 - `docs/runbooks/README.md` - Runbook index row
 - `bundle-manifest.json` - Ship the skill, templates and workflow
 - `test/integration/install-parity.test.ts` - Parity across the three platforms and templates
@@ -62,11 +62,11 @@ Wave issue: none
     - pinned `graphifyy[sql]==0.9.120`;
     - `graphify extract . --code-only --no-viz`, then `graphify cluster-only . --no-viz`;
     - `GRAPHIFY_BACKEND=none`, `GRAPHIFY_QUERY_LOG_DISABLE=1`
-  - [ ] 2.3 Copy outputs to `docs/graph/graph.json` and `docs/graph/GRAPH_REPORT.md`. Compare only `graph.json` for the change check (spec §9)
-  - [ ] 2.4 Open or update a single PR `chore(graph): refresh dependency graph` from `chore/graph-refresh` only when `graph.json` changed. Never push to the default branch (D-09)
+  - [ ] 2.3 Copy outputs to `docs/graph/graph.json` and `docs/graph/GRAPH_REPORT.md`. Change check on `graph.json` only, against the default branch, after `git add --intent-to-add` so a first, untracked file counts (DF-02). `GRAPH_REPORT.md` and a new `.graphifyignore` go in the same commit but never trigger a PR alone (DF-05)
+  - [ ] 2.4 Open or update a single PR `chore(graph): refresh dependency graph` from `chore/graph-refresh` only when `graph.json` changed. On change, reset that branch to the default-branch HEAD and force-push it (the workflow owns it). Never push to the default branch (D-09, DF-04)
   - [ ] 2.5 Triggers: weekly `schedule`, `workflow_dispatch`, `push` to the default branch with `paths-ignore: ['docs/**', '**/*.md']`. Permissions: `contents: write`, `pull-requests: write` (D-09)
   - [ ] 2.6 Write `templates/repo-knowledge/graphifyignore` with the D-18 test and fixture patterns. The workflow writes it only when absent (D-20)
-  - [ ] 2.7 Write `docs/runbooks/graph-workflow.md` (raise the pin, edit `.graphifyignore`, graph over 15 MB, failed run) and add the index row. It ships in this PR (FR-49a, D-20)
+  - [ ] 2.7 Write `docs/runbooks/runbook-refresh-dependency-graph.md` (raise the pin, edit `.graphifyignore`, graph over 15 MiB, failed run, the "Allow GitHub Actions to create and approve pull requests" setting, CI on bot PRs) and add the index row. It ships in this PR (FR-49a, D-20, DF-01, DF-04)
   - [ ] 2.8 Add procedure "Install the graph workflow" to all three `SKILL.md` copies (D-12):
     - copy `graph.yml` and `.graphifyignore`;
     - add `graphify-out/` to `.gitignore`;
@@ -84,6 +84,9 @@ Wave issue: none
   - [ ] 2.18 Manual check: `workflow_dispatch` on a scratch repository opens one PR, and a second dispatch with no change opens none. Record the run links in the PR
   - [ ] 2.19 AC-to-test mapping: AC1–AC3 → fixture CI job; AC4 → YAML assertion; AC5–AC7 → review checklist + lint
   - [ ] 2.20 Run Tests: `pnpm run test`, workflow lint, `pnpm run validate`
+  - [ ] 2.21 Add `concurrency: { group: graph-refresh, cancel-in-progress: false }`. If graphify writes no `graph.json` (no code files), log a notice and exit 0 without a PR (DF-04)
+  - [ ] 2.22 The skill's install procedure names the consumer runbook `runbook-refresh-dependency-graph.md` (DF-01)
+  - [ ] 2.23 Fixture CI asserts a first run with no prior `docs/graph/` opens a PR, and a run where only `GRAPH_REPORT.md` differs opens none (DF-02; TC-217-05, -12, -13)
 
 - [ ] 3.0 Implement Story S-218 - https://github.com/llipe/dev-tasks/issues/366: technical-writer owns field guides
   - [ ] 3.1 Add field-guide creation and refresh as a `technical-writer` responsibility referencing `repo-knowledge`, on all three platform definitions (D-10)
@@ -108,3 +111,5 @@ Wave issue: none
 | D-20 | Tests excluded via `.graphifyignore`; `graphifyy[sql]==0.9.120`; 15 MB cap                                     |
 | D-23 | Guides cannot `fetch`; no out-of-folder references (panel CSP)                                                 |
 | D-27 | Skill structure, assets, procedures, 12-section default, verification                                          |
+| D-31 | graphify output byte-identical across clean runs                                                                |
+| D-32 | Design Mode findings resolved (DF-01, DF-02, DF-04, DF-05 here)                                                 |

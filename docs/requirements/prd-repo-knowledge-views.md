@@ -6,6 +6,7 @@
 | ------- | ---------- | --------------------------------------------------------------------------------------------------------- | ---------------- |
 | 1.0     | 2026-11-26 | Initial version from the WHAT-phase grilling (D-01–D-17, `workstream/decisions-repo-knowledge-views.md`). | product-engineer |
 | 1.1     | 2026-11-26 | Approved by Llipe. Vocabulary terms appended to `docs/domain/ubiquitous-language.md` (context `panel`); rows now `existing`. Foundation-doc note updated after the FR-45 migration. | product-engineer |
+| 1.3     | 2026-11-30 | Design Mode reconciliation (D-32, confirmed by Llipe): FR-11 route pinned to a commit (`[sha]`, D-25); FR-4 placeholder wording; FR-10 link target; AC-4 sends raw paths (DF-17, DF-18). | product-engineer |
 | 1.2     | 2026-11-26 | FR-21, AC-13 and §11 amended: the panel is dark-only, so the viewer follows the panel theme and new colours are tokens; a panel light theme is out of scope (D-21). | product-engineer |
 
 ---
@@ -82,7 +83,7 @@ sequenceDiagram
 - **FR-1.** The panel **MUST** serve `/repositories/[id]` for every non-archived registered repository, linked from each row of the Repositories list (D-03, D-04).
 - **FR-2.** The page **MUST** carry three tabs: Field guide, Dependency graph, Agent activity. The selected tab **SHOULD** be addressable in the URL (D-05).
 - **FR-3.** The Agent activity tab **MUST** list that repository's runs from the existing `runs` data (filtered by `repository_id`), reusing the run-history row component and links. It **MUST NOT** add new telemetry (D-05).
-- **FR-4.** The Agent activity tab **MUST** show a "Workflow telemetry — not yet collected" placeholder that names the follow-up PRD (D-05).
+- **FR-4.** The Agent activity tab **MUST** show a "Workflow telemetry — not yet collected" placeholder stating that workflow telemetry is planned in a separate PRD, linked once that PRD exists (D-05, D-32).
 - **FR-5.** The page **MUST** sit behind the existing `proxy.ts` fail-closed gate; every authenticated user sees every repository's page. No new role is introduced (D-15).
 
 ### 7.2 Read path (Wave B)
@@ -91,11 +92,11 @@ sequenceDiagram
 - **FR-7.** The panel **MUST** obtain access by minting a fleet-App installation token server-side, down-scoped with GitHub's `permissions` parameter to `contents: read` and `metadata: read`. The App private key **MUST** be read from AWS Secrets Manager through the panel's AWS role, which **MUST** gain `secretsmanager:GetSecretValue` on that one secret and nothing else (D-13, D-14).
 - **FR-8.** Tokens **MUST** be cached in memory only until shortly before expiry, **MUST NOT** be logged, and **MUST NOT** reach the browser in any response, header, or HTML (D-14).
 - **FR-9.** Artifact reads **MUST** be cached server-side keyed by `(repository, commit SHA, path)`. Each tab **MUST** display the commit SHA (short) and commit date it renders (D-06).
-- **FR-10.** A missing artifact **MUST** render a "not present" empty state naming the expected path and linking to the `repo-knowledge` skill instructions. A GitHub error (rate limit, 5xx, revoked installation) **MUST** render a distinct, retryable error state, never the "not present" state (D-06).
+- **FR-10.** A missing artifact **MUST** render a "not present" empty state naming the expected path and linking to the `repo-knowledge` skill in `llipe/dev-tasks` (D-32). A GitHub error (rate limit, 5xx, revoked installation) **MUST** render a distinct, retryable error state, never the "not present" state (D-06).
 
 ### 7.3 Field guide tab (Waves B–C)
 
-- **FR-11.** Field-guide files **MUST** be served by an authenticated route `/api/repositories/[id]/field-guide/[...path]` that fetches the file per FR-6, sets the content type from the extension, and refuses any path that resolves outside `docs/field-guide/` (D-07).
+- **FR-11.** Field-guide files **MUST** be served by an authenticated route `/api/repositories/[id]/field-guide/[sha]/[...path]`, pinned to a commit (D-25), that fetches the file per FR-6, sets the content type from the extension, and refuses any path that resolves outside `docs/field-guide/` (D-07).
 - **FR-12.** Every field-guide response **MUST** carry a restrictive Content-Security-Policy: no `connect-src` to the panel origin, external scripts and fonts only from the artifact-allowed CDNs (cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com, Google Fonts) (D-07).
 - **FR-13.** The tab **MUST** render the guide in an `<iframe sandbox="allow-scripts allow-popups">` — never `allow-same-origin` — pointed at the route's `index.html`. Relative links, extra pages and assets **MUST** resolve through the same route. The panel **MUST NOT** rewrite guide HTML (D-07).
 - **FR-14.** Panel chrome around the frame **MUST** be limited to the commit/date banner, the staleness indicator, and an "Open full screen" link to the route (D-07).
@@ -224,7 +225,7 @@ flowchart LR
 - **AC-1.** Given a registered repository, when a user opens `/repositories/[id]`, then three tabs render and Agent activity lists exactly that repository's runs (FR-1–FR-3).
 - **AC-2.** Given a repository without `docs/field-guide/index.html`, when the Field guide tab opens, then a "not present" state names `docs/field-guide/index.html`; given a GitHub 5xx, a retryable error state renders instead (FR-10).
 - **AC-3.** Given riel's field guide, when the tab opens, then `index.html`, `internals.html` and every `screens/*.webp` load through the proxy route with no console errors other than the known `api.html` fetch (FR-11–FR-13).
-- **AC-4.** Given a request for `/api/repositories/[id]/field-guide/../../README.md` or an encoded equivalent, then the route returns 4xx and reads nothing (FR-11).
+- **AC-4.** Given a raw request path (sent without client-side normalisation) such as `/api/repositories/[id]/field-guide/[sha]/../../README.md`, or an encoded equivalent, then the route returns 4xx and reads nothing (FR-11).
 - **AC-5.** Given script inside the guide that tries `parent.document`, `document.cookie` or `fetch('/api/…')` against the panel, then each fails (FR-12, FR-13).
 - **AC-6.** Given a guide whose last commit is 31 days old, or 101 commits behind, then the staleness label shows the warning treatment; at 29 days and 99 commits it does not (FR-15).
 - **AC-7.** Given a valid `graph.json`, when a user searches a node, focuses it, and toggles `INFERRED` edges, then the neighbourhood and edge set update and the source link opens `source_file` at the rendered SHA (FR-18).
@@ -291,6 +292,7 @@ None at WHAT level. HOW-phase items are listed in §12.
 | D-16 | Vocabulary: knowledge artifact, field guide, dependency graph; skill `repo-knowledge`                         |
 | D-17 | Four waves: A dev-tasks; B read path; C viewers; D adoption                                                   |
 | D-21 | Viewer follows the dark-only panel theme; colours as tokens; no panel light theme                              |
+| D-32 | Design Mode reconciliation: route pinned to a commit; FR-4/FR-10 wording; raw-path AC-4                         |
 
 ## Vocabulary
 
