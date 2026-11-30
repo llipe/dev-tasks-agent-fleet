@@ -10,7 +10,7 @@
 | 1.3     | 2026-11-30 | Regenerated from stories v1.4 and spec v1.3 after the second verifier round (D-58 to D-70): no snapshot removal, frozen final summaries, explicit block observations, stale-push refusal, numeric bounds. | product-engineer |
 | 1.4     | 2026-11-30 | Regenerated from stories v1.5 and spec v1.4 after the third verifier round (D-71 to D-79): retention parameter, non-owner blocks, hidden items, retention margin, number bounds, removed repository, PostgreSQL 15. | product-engineer |
 
-Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.3, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
+Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
 
 - **Scope:** Wave A only, selected by the owner. Existing codebase, so there is no Task 0.
 - **Order:** tasks run in the order listed; it follows the dependency graph in the stories document. Task 2.0 (S-221) has no dependency and may run first or in parallel.
