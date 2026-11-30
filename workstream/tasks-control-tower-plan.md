@@ -8,8 +8,9 @@
 | 1.1     | 2026-11-26 | Story IDs renumbered to S-219–S-228 (collision with code-review S-216–S-218 on `main`). Task numbers and content unchanged. | product-engineer |
 | 1.2     | 2026-11-29 | Regenerated from stories v1.3 and spec v1.2 after the verifier Design Mode findings were resolved (D-32 to D-57). Each task now starts its tests from `workstream/test-plan-control-tower-wave-a.md`. | product-engineer |
 | 1.3     | 2026-11-30 | Regenerated from stories v1.4 and spec v1.3 after the second verifier round (D-58 to D-70): no snapshot removal, frozen final summaries, explicit block observations, stale-push refusal, numeric bounds. | product-engineer |
+| 1.4     | 2026-11-30 | Regenerated from stories v1.5 and spec v1.4 after the third verifier round (D-71 to D-79): retention parameter, non-owner blocks, hidden items, retention margin, number bounds, removed repository, PostgreSQL 15. | product-engineer |
 
-Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specification-control-tower.md` v1.3, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
+Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.3, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
 
 - **Scope:** Wave A only, selected by the owner. Existing codebase, so there is no Task 0.
 - **Order:** tasks run in the order listed; it follows the dependency graph in the stories document. Task 2.0 (S-221) has no dependency and may run first or in parallel.
@@ -60,14 +61,14 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
 
   > Note: As the owner, I want the Control Tower's data model in place, so that repositories, tokens, pushes, PRDs, waves, issues and raw tower events have a durable, access-controlled home.
 
-  - [ ] 1.1 [supabase, panel] Write the integration tests for constraints and deny-all (D-19, D-22, D-33, D-34, D-36, D-58, D-60)
+  - [ ] 1.1 [supabase, panel] Write the integration tests for constraints and deny-all (D-19, D-22, D-33, D-34, D-36, D-58, D-60, D-77)
   - [ ] 1.2 [supabase, panel] Write the schema migration and the `tower.config` migration
   - [ ] 1.3 [supabase, panel] Regenerate `panel/lib/supabase/types.ts`
   - [ ] 1.4 [supabase, panel] Migration: record rollback and impact notes in the PR (additive; rollback is dropping the new objects. No existing data touched)
   - [ ] 1.5 [supabase, panel] Migration: apply locally with `supabase db reset` and verify (integration suite green on a fresh reset). The live apply is task 10.0, after explicit owner confirmation
   - [ ] 1.6 [supabase, panel] Verify Acceptance Criterion: `tower_repositories`, `tower_tokens`, `tower_change_markers`, `tower_pushes`, `tower_prds`, `tower_waves`, `tower_issues`, `tower_events`, `tower_observations` exist with the columns, keys and indexes of spec §5.1 (v1.2).
   - [ ] 1.7 [supabase, panel] Verify Acceptance Criterion: `tower_repositories.full_name` is unique and holds only lowercase `owner/name`; normalization to lowercase happens before insert (D-50).
-  - [ ] 1.8 [supabase, panel] Verify Acceptance Criterion: `tower_pushes` uniqueness on `(repository_id, push_id)` applies to `accepted` rows only, and `push_id`/`kind` may be null on rejected rows (D-33); `tower_events` is unique on `(repository_id, push_id)` (D-36); `tower_observations` is unique on `(issue_id, kind, key, value, observed_at, drift_findings)` (D-34, D-62); `tower_prds`, `tower_waves` and `tower_issues` carry `hidden_at` and no removal columns (D-58, D-60).
+  - [ ] 1.8 [supabase, panel] Verify Acceptance Criterion: `tower_pushes` uniqueness on `(repository_id, push_id)` applies to `accepted` rows only, and `push_id`/`kind` may be null on rejected rows (D-33); `tower_events` is unique on `(repository_id, push_id)` (D-36); `tower_observations` is unique on `(issue_id, kind, key, value, observed_at, drift_findings)` with `nulls not distinct` (D-34, D-62, D-77); `tower_prds`, `tower_waves` and `tower_issues` carry `hidden_at` and no removal columns (D-58, D-60).
   - [ ] 1.9 [supabase, panel] Verify Acceptance Criterion: A second active token for one repository is rejected by the partial unique index; a revoked one plus an active one is allowed.
   - [ ] 1.10 [supabase, panel] Verify Acceptance Criterion: `steps` and `stages` reject a key outside the keys of spec §5.2 and a `result` outside the five values; a missing key is allowed (D-49).
   - [ ] 1.11 [supabase, panel] Verify Acceptance Criterion: `tower.config` exists with `stale_threshold_hours=24`, `event_retention_days=90`, `push_retention_days=30`, `default_window_days=14`, `unplaced_event_days=30`.
@@ -83,13 +84,13 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
 
   > Note: As the maintainer of the dev-tasks CLI, I want a versioned, documented definition of a push with example payloads, so that I can build a sender against it without reading the panel's code.
 
-  - [ ] 2.1 [panel, repo root] Write the fixtures (valid and invalid) (D-16, D-20, D-47, D-61, D-65, D-67)
+  - [ ] 2.1 [panel, repo root] Write the fixtures (valid and invalid) (D-16, D-20, D-47, D-61, D-65, D-67, D-71, D-75)
   - [ ] 2.2 [panel, repo root] Write the tests, then `names.ts` and `contract.ts`
   - [ ] 2.3 [panel, repo root] Write the contract document from the fixtures
   - [ ] 2.4 [panel, repo root] Migration: none — no data-model change
   - [ ] 2.5 [panel, repo root] Verify Acceptance Criterion: `names.ts` exports the issue step keys and wave stage keys of spec §5.2, in order (D-49).
   - [ ] 2.6 [panel, repo root] Verify Acceptance Criterion: `validatePush(json)` accepts every valid fixture and returns a normalized push; it rejects each invalid fixture with a path (keys and indexes, truncated to 200 characters) and a message that echoes no value from the input (D-48).
-  - [ ] 2.7 [panel, repo root] Verify Acceptance Criterion: It rejects: an unsupported `contract_version` (naming `[1]`), a missing `push_id`, an unknown `kind`, an unknown `event.kind`, an unknown step, stage or result, `skipped` without a reason, any timestamp (`sent_at`, `observed_at`, `blocked_on_owner.since`, `lanes.observed_at`) more than 5 minutes ahead of the supplied clock, and any field or list over its limit in spec §6.1.1, a number outside the bounds of spec §6.1 (counts ≥ 0, `done` ≤ `total`, `number` ≥ 1, `position` ≥ 0), a missing or non-string `repository`, and a `sent_at` older than `push_retention_days` (D-47, D-61, D-65, D-67).
+  - [ ] 2.7 [panel, repo root] Verify Acceptance Criterion: It rejects: an unsupported `contract_version` (naming `[1]`), a missing `push_id`, an unknown `kind`, an unknown `event.kind`, an unknown step, stage or result, `skipped` without a reason, any timestamp (`sent_at`, `observed_at`, `blocked_on_owner.since`, `lanes.observed_at`) more than 5 minutes ahead of the supplied clock, and any field or list over its limit in spec §6.1.1, a number outside the bounds of spec §6.1 (counts ≥ 0, `done` ≤ `total`, issue `number`, event `issue_number` and pull request `number` ≥ 1, `position` ≥ 0), a missing or non-string `repository`, and a `sent_at` older than `push_retention_days`, which the validator receives as a parameter alongside the clock (D-47, D-61, D-65, D-67, D-71, D-75).
   - [ ] 2.8 [panel, repo root] Verify Acceptance Criterion: It accepts and ignores unknown extra fields at every nesting level (D-47).
   - [ ] 2.9 [panel, repo root] Verify Acceptance Criterion: It accepts the seven event kinds, including `pull_request_linked` with `observed_at`, `session_ended` with `usage` naming an issue or a wave, and a snapshot with a `lanes` block in both `ok` and `unreadable` states.
   - [ ] 2.10 [panel, repo root] Verify Acceptance Criterion: `docs/reference/tower-ingestion-contract.md` documents the envelope, both kinds, every event kind and every response code, and its examples are the fixture files.
@@ -128,7 +129,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
 
   > Note: As the owner, I want every accepted push merged into one consistent picture, so that two lanes reporting from different branches never overwrite each other and nothing moves backward.
 
-  - [ ] 4.1 [supabase, panel] Write the integration cases from the fixtures (D-21, D-34, D-37, D-58, D-59, D-62)
+  - [ ] 4.1 [supabase, panel] Write the integration cases from the fixtures (D-21, D-34, D-37, D-58, D-59, D-62, D-72)
   - [ ] 4.2 [supabase, panel] Implement dedup and snapshot upsert with the merge rule
   - [ ] 4.3 [supabase, panel] Implement events, placement, summaries and the change marker
   - [ ] 4.4 [supabase, panel] Add the concurrency case
@@ -140,7 +141,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
   - [ ] 4.10 [supabase, panel] Verify Acceptance Criterion: No snapshot removes or hides an item, whatever its branch or age; an issue whose summary is final is skipped by snapshots and changes no cell, scalar, observation or summary (D-58, D-59).
   - [ ] 4.11 [supabase, panel] Verify Acceptance Criterion: An event for an unknown issue is stored with `placed = false`, and is applied when a later snapshot contains that issue (AC-8). An event for an issue whose summary is final is not stored and counts in `ignored_events` (D-37). A replayed event (same `push_id`) is not inserted twice (D-36).
   - [ ] 4.12 [supabase, panel] Verify Acceptance Criterion: Rework is recomputed from the observation log in `observed_at` order: a gate failure after a non-failure, an audit counted once when any of its observations has `drift_findings > 0` (D-62), a `changes_requested` review. The same pushes in any arrival order give the same count, and re-sending a failure does not increment it (AC-13, D-34, D-46).
-  - [ ] 4.13 [supabase, panel] Verify Acceptance Criterion: Waiting time is recomputed from the block observations in `observed_at` order: any snapshot reporting `blocked_on_owner` logs a raise; a default-branch snapshot logs a clear for each listed issue that does not; `block_cleared` closes it and also clears the not-on-owner `blocked` flag; a clear with no open interval is ignored; the result is the same whatever the arrival order; with no block ever reported, `waiting_reported` stays false (D-34, D-43, D-62, D-63).
+  - [ ] 4.13 [supabase, panel] Verify Acceptance Criterion: Waiting time is recomputed from the block observations in `observed_at` order: any snapshot reporting `blocked_on_owner` logs a raise; a default-branch snapshot logs a clear for each listed issue that does not; `block_cleared` closes it; a block not on the owner is logged under key `other` from events only and walked the same way, deriving `blocked` (D-72); a clear with no open interval is ignored; the result is the same whatever the arrival order; with no block ever reported, `waiting_reported` stays false (D-34, D-43, D-62, D-63).
   - [ ] 4.14 [supabase, panel] Verify Acceptance Criterion: `content_observed_at`, omitted scalars, issue moves between waves, `first_observed_at`, issue and wave `shipped_at` (set and cleared), `event_count`, `workflow_agents`, issue and wave `tokens_total` and `models` follow spec §8.2–§8.3 (D-42, D-46, D-49).
   - [ ] 4.15 [supabase, panel] Verify Acceptance Criterion: Each applied push sets the repository's `last_accepted_at`, `last_received_at` and `last_push_outcome`, sets `last_activity_at` on touched PRDs, and increments its change marker by one (D-35, D-57).
   - [ ] 4.16 [supabase, panel] Verify Acceptance Criterion: The function is executable by `service_role` only, and receives the repository id as an argument, never from the payload.
@@ -155,7 +156,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
 
   > Note: As the dev-tasks CLI, I want one endpoint that accepts my pushes and tells me precisely why one was refused, so that I can retry what is retryable and report what is not.
 
-  - [ ] 5.1 [panel] Tests for policy and pipeline order (D-23, D-35, D-38, D-52, D-66)
+  - [ ] 5.1 [panel] Tests for policy and pipeline order (D-23, D-35, D-38, D-52, D-66, D-76)
   - [ ] 5.2 [panel] `ingest.ts`, then the route handler
   - [ ] 5.3 [panel] Integration cases for every response
   - [ ] 5.4 [panel] Migration: none — no data-model change
@@ -170,7 +171,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
   - [ ] 5.13 [panel] Unit Tests: route policy classes; the pipeline with injected dependencies for ordering (no body read before auth)
   - [ ] 5.14 [panel] Integration Tests: the HTTP pipeline end to end for 202, 200, each 401, 403, 413, 422
   - [ ] 5.15 [panel] Manual/UI Testing: `curl` a fixture at the local panel
-  - [ ] 5.16 [panel] Edge-Case Matrix: wrong content type; empty body; exactly 1 MiB; 1 MiB + 1; GET on the route; token valid but repository removed mid-request (the function returns `unknown_repository`; 401, nothing recorded, D-66)
+  - [ ] 5.16 [panel] Edge-Case Matrix: wrong content type; empty body; exactly 1 MiB; 1 MiB + 1; GET on the route; token valid but repository removed mid-request (401 with the fixed body and nothing recorded, on every path including rejection recording; D-66, D-76)
   - [ ] 5.17 [panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-2, AC-3, AC-4, AC-6, AC-7 → `tower-ingest.test.ts` cases)
   - [ ] 5.18 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
   - [ ] 5.19 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
@@ -179,7 +180,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
 
   > Note: As the owner, I want raw tower events removed 90 days after an issue ships while its summary stays, so that the events table does not grow without limit and old waves remain comparable.
 
-  - [ ] 6.1 [supabase, panel] Write the integration tests for `tower.prune()` with rows dated by fixture (D-15, D-37, D-45, D-64)
+  - [ ] 6.1 [supabase, panel] Write the integration tests for `tower.prune()` with rows dated by fixture (D-15, D-37, D-45, D-64, D-74)
   - [ ] 6.2 [supabase, panel] Write `tower.prune()` in a new migration
   - [ ] 6.3 [supabase, panel] Schedule the daily `tower-prune` job with `cron.schedule`
   - [ ] 6.4 [supabase, panel] Migration: record rollback and impact notes in the PR (unschedule the job and drop the function; no data is restored by rollback)
@@ -187,7 +188,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
   - [ ] 6.6 [supabase, panel] Verify Acceptance Criterion: Events and observations of an issue shipped more than `event_retention_days` ago are deleted and its `summary_final_at` is set; its summary columns are unchanged (AC-19).
   - [ ] 6.7 [supabase, panel] Verify Acceptance Criterion: Events of an open issue, and of an issue shipped inside the window, are kept whatever their age.
   - [ ] 6.8 [supabase, panel] Verify Acceptance Criterion: Wave-level events are pruned by their wave's `shipped_at`.
-  - [ ] 6.9 [supabase, panel] Verify Acceptance Criterion: `tower_pushes` rows older than `push_retention_days` are deleted, and unplaced events received more than `unplaced_event_days` ago are deleted (D-37). Every age comparison is strict: an item exactly at a boundary is kept (D-45).
+  - [ ] 6.9 [supabase, panel] Verify Acceptance Criterion: `tower_pushes` rows older than `push_retention_days` plus one day are deleted (D-74), and unplaced events received more than `unplaced_event_days` ago are deleted (D-37). Every age comparison is strict: an item exactly at a boundary is kept (D-45).
   - [ ] 6.10 [supabase, panel] Verify Acceptance Criterion: The job `tower-prune` is scheduled daily and running the function twice changes nothing the second time.
   - [ ] 6.11 [supabase, panel] Verify Acceptance Criterion: Changing a `tower.config` value changes the behavior without a migration.
   - [ ] 6.12 [supabase, panel] Integration Tests: the five behaviors above with rows dated by fixture
@@ -200,7 +201,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
 
   > Note: As the owner, I want all Control Tower data served through one documented shape, so that the page and any later plugin read the same thing.
 
-  - [ ] 7.1 [panel, repo root] Write the read-contract fixture and the unit tests for `read.ts` (D-27, D-39, D-44, D-60, D-69)
+  - [ ] 7.1 [panel, repo root] Write the read-contract fixture and the unit tests for `read.ts` (D-27, D-39, D-44, D-60, D-69, D-73)
   - [ ] 7.2 [panel, repo root] Implement `panel/lib/tower/read.ts`
   - [ ] 7.3 [panel, repo root] Implement the paged service-role queries
   - [ ] 7.4 [panel, repo root] Implement the two route handlers
@@ -211,7 +212,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
   - [ ] 7.9 [panel, repo root] Verify Acceptance Criterion: `in_wave` is false for an issue with no wave; issues with no PRD are returned under `no_prd_issues`, and issues with a PRD and no wave under that PRD's `no_wave_issues` (D-39).
   - [ ] 7.10 [panel, repo root] Verify Acceptance Criterion: A value that was not reported is `null`: a missing cell, `waiting_seconds` with `waiting_reported` false, `subtasks`, `coverage_gate`, `drift_findings` (AC-14).
   - [ ] 7.11 [panel, repo root] Verify Acceptance Criterion: `stale` is true only with open work and a last accepted push older than the threshold; rejected and duplicate pushes never refresh it, and `rejected_since` is set when rejections followed the last accepted push (D-35); the threshold is the repository override, else the config default, and `threshold_source` says which (AC-16, AC-17).
-  - [ ] 7.12 [panel, repo root] Verify Acceptance Criterion: `scope=recent` returns open items and items shipped inside `default_window_days`, keeping a wave or PRD when any child is kept; `scope=all` returns everything; hidden items are excluded unless `show_hidden=true` (D-60); any other `scope` answers 400; the boundary is inclusive (AC-18, D-44, D-45).
+  - [ ] 7.12 [panel, repo root] Verify Acceptance Criterion: `scope=recent` returns open items and items shipped inside `default_window_days`, keeping a wave or PRD when any child is kept; `scope=all` returns everything; hidden items, and everything under a hidden PRD or wave, are excluded from the tree and every count unless `show_hidden=true`, which includes them; `show_hidden` other than `true` or `false` answers 400; every PRD, wave and issue carries `hidden` (D-60, D-73); any other `scope` answers 400; the boundary is inclusive (AC-18, D-44, D-45).
   - [ ] 7.13 [panel, repo root] Verify Acceptance Criterion: PRD and wave rollups count every child that is not hidden whatever the scope, including `no_wave_issues`; for a wave with no audit evidence and a Done roadmap row, `ship` is `passed` and `audit` is `null` (AC-10, D-44, D-57).
   - [ ] 7.14 [panel, repo root] Verify Acceptance Criterion: `GET /api/tower/repositories` and `GET /api/tower/repositories/{owner}/{name}` return the module's output; an unregistered name is 404; `owner` and `name` are lowercased before lookup (D-50); an unauthenticated request is 401 (AC-23).
   - [ ] 7.15 [panel, repo root] Verify Acceptance Criterion: Reads page in 1,000-row pages; a repository with 2,500 issues returns all of them.
@@ -273,14 +274,14 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
 
   > Note: As the owner, I want Wave A running on the live panel with one repository registered and one push accepted, so that the dev-tasks CLI has a real endpoint to build against.
 
-  - [ ] 10.1 [repo root] Run the pre-checks on the hosted project: `pg_cron` and Realtime before the push, `service_role` execute grants after it (D-30, D-41, D-53)
+  - [ ] 10.1 [repo root] Run the pre-checks on the hosted project: `pg_cron` and Realtime before the push, `service_role` execute grants after it (D-30, D-41, D-53, D-77)
   - [ ] 10.2 [repo root] Push the Wave A migrations to the live database, after owner confirmation
   - [ ] 10.3 [repo root] Deploy the panel and run the release gate
   - [ ] 10.4 [repo root] Register one repository on the live panel and send the hand-made snapshot and event
   - [ ] 10.5 [repo root] Update `docs/tech.md`, `docs/product.md` and the roadmap; record the change under `infra/changes/`
   - [ ] 10.6 [repo root] Migration: request explicit owner confirmation before the live `db push`; record the revert plan first
   - [ ] 10.7 [repo root] Migration: verify the applied state on the live project
-  - [ ] 10.8 [repo root] Verify Acceptance Criterion: Before the push, the hosted project is confirmed to have `pg_cron` enabled, and Realtime as an early warning for Wave B; after the push, `service_role` is confirmed able to execute the new functions (D-53).
+  - [ ] 10.8 [repo root] Verify Acceptance Criterion: Before the push, the hosted project is confirmed to run PostgreSQL 15 or later (D-77) and to have `pg_cron` enabled, and Realtime as an early warning for Wave B; after the push, `service_role` is confirmed able to execute the new functions (D-53).
   - [ ] 10.9 [repo root] Verify Acceptance Criterion: The Wave A migrations are applied to the live database after explicit owner confirmation, and `tower-prune` is listed in `cron.job`.
   - [ ] 10.10 [repo root] Verify Acceptance Criterion: The panel is deployed and the release gate passes, including the two new probes.
   - [ ] 10.11 [repo root] Verify Acceptance Criterion: One repository is registered on the live panel; a hand-made snapshot returns 202 and a hand-made event returns 202; a repeat returns 200; a push with a wrong token returns 401.
@@ -332,5 +333,12 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
 | D-64 | FR-10 amended: unplaced events held 30 days; ignored for final summaries |
 | D-65 | 422, recorded as `rejected_payload`; it is a contract failure checked in step 4. |
 | D-66 | `tower_apply_push` returns `unknown_repository`; the route answers with the fixed 401 body and records nothing. |
-| D-67 | "The same result as applying them one after the other, in either order." Resolves verifier finding A-36. |
-| D-69 | Fixed: nine `tower_*` tables, PRD v1.5 → v1.6, D-01 to D-59 and later. |
+| D-67 | Counts and token numbers are integers ≥ 0; `subtasks.done` ≤ `subtasks.total`; issue `number` ≥ 1; wave `position` ≥ 0. |
+| D-69 | The seventh gap is `fidelity_audit` → `shipped`; the sixth is `null`. |
+| D-71 | The validator receives `push_retention_days` as a parameter, like the clock; the route reads it from `tower.config`. |
+| D-72 | Non-owner blocks are logged in `tower_observations` with key `other`, raised and cleared only by events (`block_raised` with `on_owner` false, `block_cleared`), and walked in `observed_at` order like owner blocks. |
+| D-73 | `buildRepositoryTree` and the tree endpoint take `show_hidden` (`true` or `false`, default `false`; any other value is 400). |
+| D-74 | `tower_pushes` rows are pruned when `received_at` is more than `push_retention_days` + 1 day old, so a push still within the stale-push limit is always recognised as a duplicate. |
+| D-75 | Yes: an event's `issue_number` and every pull request `number` are integers ≥ 1. |
+| D-76 | Any path that finds the repository gone — token check, rejection recording or apply — answers the fixed 401 body and records nothing. |
+| D-77 | The unique index uses `nulls not distinct` (PostgreSQL 15 or later); S-228's pre-check confirms the hosted database version. |

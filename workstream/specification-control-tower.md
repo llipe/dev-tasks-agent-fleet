@@ -8,6 +8,7 @@
 | 1.1     | 2026-11-26 | Approved by @llipe, including SQ-1 (merge logic in one database function), SQ-2 (`changes_requested` event kind) and SQ-3 (removal guard). No content changed. | @llipe / product-engineer |
 | 1.2     | 2026-11-29 | Resolves the 26 verifier Design Mode findings (D-32 to D-57), confirmed by @llipe: removal only by the newest default-branch snapshot; only accepted pushes deduplicate and keep a repository fresh; rework and waiting recomputed from a time-ordered observation log (new `tower_observations`); events deduplicated by `push_id`; late and long-unplaced events; fixed check order; `Prd.no_wave_issues`; gate probe checks the handler body; limits table §6.1.1; literal step and stage keys; case, timing, alphabet and boundary rules. Foundation documents renamed (D-41). | @llipe / product-engineer |
 | 1.3     | 2026-11-30 | Simplified after the second verifier round, confirmed by @llipe: snapshots never remove items (D-58, supersedes D-32), final summaries are frozen (D-59), abandoned items are hidden by hand (`hidden_at`, D-60). Resolves A-27 to A-38 (D-61 to D-70): stale pushes refused, explicit block observations, drift in the observation key, `block_cleared` clears both blocks, missing `repository` is 422, `unknown_repository`, numeric bounds, no-wave gaps, header wording. | @llipe / product-engineer |
+| 1.4     | 2026-11-30 | Third verifier round, confirmed by @llipe (D-71 to D-78): retention passed to the validator; non-owner blocks in the observation log; hidden items fully defined (`show_hidden`, subtree, counts, `hidden` flag); push records kept retention + 1 day; event and PR numbers ≥ 1; removed repository answers 401 on every path; `nulls not distinct` (PostgreSQL 15+); citation shift corrected. Design Mode loop closed (D-79). | @llipe / product-engineer |
 
 ## 1. Executive Summary
 
@@ -144,7 +145,7 @@ erDiagram
 
 **`tower_change_markers`** — one row per repository: `repository_id` (PK), `seq bigint`, `changed_at`. It is the only tower table in the `supabase_realtime` publication and carries no tower content (D-24).
 
-**`tower_pushes`** — the idempotency record and the counter source (D-25, D-28, D-33, D-35): one row per authenticated push of any outcome. `push_id` and `kind` (`snapshot`, `event`) are null when they could not be read. `outcome` is `accepted`, `duplicate`, `rejected_payload`, `rejected_size` or `rejected_repository`. A partial unique index on `(repository_id, push_id) where outcome = 'accepted'` makes only accepted pushes count as seen, so a resend after a rejection with the same `push_id` is applied. `contract_version`; `branch`; `is_default_branch`; `received_at`. Rows whose `received_at` is more than `push_retention_days` old are pruned; they serve counters only (D-36).
+**`tower_pushes`** — the idempotency record and the counter source (D-25, D-28, D-33, D-35): one row per authenticated push of any outcome. `push_id` and `kind` (`snapshot`, `event`) are null when they could not be read. `outcome` is `accepted`, `duplicate`, `rejected_payload`, `rejected_size` or `rejected_repository`. A partial unique index on `(repository_id, push_id) where outcome = 'accepted'` makes only accepted pushes count as seen, so a resend after a rejection with the same `push_id` is applied. `contract_version`; `branch`; `is_default_branch`; `received_at`. Rows whose `received_at` is more than `push_retention_days` plus one day old are pruned, so a push still inside the stale-push limit is always recognised as a duplicate; they serve counters only (D-36, D-74).
 
 **`tower_prds`** — `slug` unique per repository; `title`; `roadmap_status` (`not_started`, `in_progress`, `done`); `content_observed_at`; `last_activity_at` (the received time of the last applied push touching the PRD, D-57); `hidden_at` (D-60).
 
@@ -154,7 +155,7 @@ erDiagram
 
 **`tower_events`** — raw tower events, emptied by the prune job (D-15, D-22): `repository_id`, `push_id` (unique with `repository_id`, so a replayed event is recognised for as long as its row exists, D-36), `kind`, `issue_number`, `prd_slug`, `wave_key` (all nullable), `workflow_agent`, `observed_at`, `received_at`, `payload jsonb`, `placed boolean`. An event for an item no snapshot has described is stored with `placed = false` and applied when the item appears (FR-10). An event for an issue whose `summary_final_at` is set is not stored (D-37, D-59).
 
-**`tower_observations`** — the per-issue observation log from which rework and waiting time are recomputed (D-34): `issue_id`, `kind` (`step`, `block`, `review`), `key` (step name, `owner` or review id), `value` (result, `raised`/`cleared`, `changes_requested`), `observed_at`, `drift_findings` (audit observations from snapshots only), unique on `(issue_id, kind, key, value, observed_at, drift_findings)` (D-62) so the same observation reported twice is stored once. Pruned with the issue's events.
+**`tower_observations`** — the per-issue observation log from which rework and waiting time are recomputed (D-34): `issue_id`, `kind` (`step`, `block`, `review`), `key` (step name, `owner`, `other` for a block not on the owner, or review id; D-72), `value` (result, `raised`/`cleared`, `changes_requested`), `observed_at`, `drift_findings` (audit observations from snapshots only), unique on `(issue_id, kind, key, value, observed_at, drift_findings)` with `nulls not distinct` (PostgreSQL 15 or later; D-62, D-77) so the same observation reported twice is stored once. Pruned with the issue's events.
 
 Indexes: `tower_observations (issue_id, observed_at)`, `tower_issues (repository_id, shipped_at)`, `tower_issues (wave_id)`, `tower_events (repository_id, issue_number)`, `tower_events (repository_id) where placed = false`, `tower_pushes (repository_id, received_at)`.
 
@@ -180,7 +181,7 @@ An issue with no wave reports `shipped` and omits `merged`; the read contract re
 
 - **`public.tower_apply_push(p_repository_id uuid, p_push jsonb) returns jsonb`** — `security definer`, executable by `service_role` only. Applies one validated push in one transaction (§8.1). Returns `{ outcome, placed_events, ignored_events }`.
 - **`tower.config`** — key/value table like `webhook.config`: `stale_threshold_hours` = `24`, `event_retention_days` = `90`, `push_retention_days` = `30`, `default_window_days` = `14`, `unplaced_event_days` = `30` (D-14, D-15, D-29, D-37). A value that is not a number falls back to its default (D-67).
-- **`tower.prune()`** — deletes `tower_events` and `tower_observations` of issues whose `shipped_at` is more than `event_retention_days` old, sets `summary_final_at` on those issues, deletes unplaced events whose `received_at` is more than `unplaced_event_days` old (D-37), and deletes `tower_pushes` older than `push_retention_days`. The predicate is ship time, not `created_at`, so it is a new function and not a copy of `webhook.prune_deliveries()` (C6). Events with no issue (wave-level session ends) are pruned by their wave's `shipped_at`. Every age comparison is strict: an item exactly at a boundary is kept (D-45). Scheduled with `cron.schedule('tower-prune', '37 3 * * *', …)`.
+- **`tower.prune()`** — deletes `tower_pushes` rows older than `push_retention_days` + 1 day (D-74); deletes `tower_events` and `tower_observations` of issues whose `shipped_at` is more than `event_retention_days` old, sets `summary_final_at` on those issues, deletes unplaced events whose `received_at` is more than `unplaced_event_days` old (D-37), and deletes `tower_pushes` older than `push_retention_days`. The predicate is ship time, not `created_at`, so it is a new function and not a copy of `webhook.prune_deliveries()` (C6). Events with no issue (wave-level session ends) are pruned by their wave's `shipped_at`. Every age comparison is strict: an item exactly at a boundary is kept (D-45). Scheduled with `cron.schedule('tower-prune', '37 3 * * *', …)`.
 
 ### 5.4 Migrations
 
@@ -265,9 +266,9 @@ Every event may carry `workflow_agent` (a string) and `evidence`. Unknown fields
 | `lanes.crew` | 20; `lanes.waiting_on_owner` 50 |
 | Body | 1 MiB (§7, §12) |
 
-Every timestamp in a push — `sent_at`, every `observed_at`, `blocked_on_owner.since`, `lanes.observed_at` — is rejected with 422 when more than 5 minutes after the server's clock (D-47). A push whose `sent_at` is more than `push_retention_days` before the server's clock is rejected with 422, because it could no longer be recognised as a duplicate (D-61).
+Every timestamp in a push — `sent_at`, every `observed_at`, `blocked_on_owner.since`, `lanes.observed_at` — is rejected with 422 when more than 5 minutes after the server's clock (D-47). A push whose `sent_at` is more than `push_retention_days` before the server's clock is rejected with 422, because it could no longer be recognised as a duplicate (D-61). The validator receives the clock and `push_retention_days` as parameters; the route reads the latter from `tower.config` (D-71).
 
-Numeric bounds (D-67): every count and token number is an integer ≥ 0; `subtasks.done` ≤ `subtasks.total`; issue `number` ≥ 1; wave `position` ≥ 0. `repository` is required and must be a string; a missing or non-string value is a contract failure (D-65).
+Numeric bounds (D-67, D-75): every count and token number is an integer ≥ 0; `subtasks.done` ≤ `subtasks.total`; issue `number`, an event's `issue_number` and every pull request `number` ≥ 1; wave `position` ≥ 0. `repository` is required and must be a string; a missing or non-string value is a contract failure (D-65).
 
 **Responses.** Every body is JSON `{ "status": "…" }` plus the fields shown.
 
@@ -299,7 +300,7 @@ Every refusal after the token check is recorded in `tower_pushes` with its outco
 Documented in `docs/reference/tower-read-contract.md`. Served to a logged-in session only; the paths are class `api`, so an unauthenticated request gets 401 JSON from `proxy.ts` (D-27, C7).
 
 - **`GET /api/tower/repositories`** → `{ "read_contract_version": 1, "generated_at": "…", "repositories": [RepositorySummary] }`
-- **`GET /api/tower/repositories/{owner}/{name}?scope=recent|all`** → `{ "read_contract_version": 1, "generated_at": "…", "repository": RepositoryTree }`. `scope` defaults to `recent`: open work plus anything shipped inside `default_window_days` (FR-28). Any other value answers 400. 404 for an unregistered repository; `owner` and `name` are lowercased before lookup (D-44, D-50). Hidden items are excluded unless `show_hidden=true` is passed (D-60).
+- **`GET /api/tower/repositories/{owner}/{name}?scope=recent|all`** → `{ "read_contract_version": 1, "generated_at": "…", "repository": RepositoryTree }`. `scope` defaults to `recent`: open work plus anything shipped inside `default_window_days` (FR-28). Any other value answers 400. 404 for an unregistered repository; `owner` and `name` are lowercased before lookup (D-44, D-50). `show_hidden` is `true` or `false` (default `false`); any other value answers 400. Hiding a PRD or wave hides everything under it. By default hidden items are excluded from the tree and from every count and rollup; with `show_hidden=true` they are included. Every PRD, wave and issue carries `hidden: boolean` (D-60, D-73).
 - **`GET /api/tower/stream`** → `text/event-stream`. One event type, `changed`, with data `{ "repository": "owner/name", "seq": n }`, and a comment heartbeat every 25 seconds (D-24).
 
 Shapes (fields that were not reported are `null`, never `0`; FR-27):
@@ -333,7 +334,7 @@ type Issue = { number: number; title: string; in_wave: boolean; steps: Record<St
   rework_count: number; pull_requests: PullRequest[]; event_count: number; workflow_agents: string[] };
 ```
 
-Open-ended durations are sent as an anchor timestamp (`first_observed_at`, `waiting_since`), not as a number, so the browser can tick them (FR-30). The page's first render calls `buildRepositoryTree()` from `lib/tower/read.ts`; the route handlers return the same function's output, and one test asserts both equal the shared fixture (D-27).
+Open-ended durations are sent as an anchor timestamp (`first_observed_at`, `waiting_since`), not as a number, so the browser can tick them (FR-30). The page's first render calls `buildRepositoryTree(rows, now, scope, showHidden)` from `lib/tower/read.ts`; the route handlers return the same function's output, and one test asserts both equal the shared fixture (D-27).
 
 ### 6.3 Server Actions
 
@@ -389,7 +390,7 @@ sequenceDiagram
 Inside one transaction the function:
 
 1. Locks the `tower_repositories` row (`for update`), so two pushes for one repository apply in sequence.
-2. If the repository no longer exists, returns `unknown_repository`; the route answers with the fixed 401 body and records nothing (D-66). If an accepted row with this `push_id` exists, records a `duplicate` row, sets `last_received_at` and `last_push_outcome`, and returns `duplicate` without touching tower data (D-25, D-33, D-35, FR-9).
+2. If the repository no longer exists, returns `unknown_repository`; the route answers with the fixed 401 body and records nothing. The same holds on every path that finds the repository gone, including the token check and the recording of a rejection (D-66, D-76). If an accepted row with this `push_id` exists, records a `duplicate` row, sets `last_received_at` and `last_push_outcome`, and returns `duplicate` without touching tower data (D-25, D-33, D-35, FR-9).
 3. **Snapshot:** upserts PRDs, waves and issues by their natural keys, skipping any issue whose `summary_final_at` is set (D-59); merges every result cell and every scalar by the rules in §8.2; appends each reported cell and audit finding to `tower_observations` (D-34). For block state, every snapshot logs a `raised` observation for an issue that reports `blocked_on_owner`; a default-branch snapshot also logs a `cleared` observation for each listed issue that does not, both at the issue's `content_observed_at` (D-43, D-62). A snapshot never removes or hides an item, whatever its branch or age (D-58).
 4. **Event:** if the event's issue has `summary_final_at` set (D-59), the event is not stored and counts in `ignored_events` (D-37). Otherwise inserts the `tower_events` row (a `push_id` already present for the repository is skipped, D-36) and applies it if its item exists, else leaves `placed = false`.
 5. After a snapshot, applies every unplaced event of the repository whose item now exists, in `observed_at` order (FR-10).
@@ -432,7 +433,7 @@ Computed in the database at apply time from the issue's observation log, sorted 
   - each audit, once, when any of its observations (same `observed_at`) has `drift_findings > 0` (D-46, D-62);
   - each distinct `changes_requested` review id.
   The same observation reported twice is stored once, so replays cannot add rework.
-- **Waiting on the owner** (FR-26). Walking the block observations in time order, a raise opens an interval when none is open and a clear closes the open one; a clear with no open interval is ignored, so no interval is negative. A block is raised by `block_raised` with `on_owner` true or by any snapshot reporting `blocked_on_owner`; it is cleared by `block_cleared` or by a default-branch snapshot's `cleared` observation (step 3). Because both are observations in the log, the walk gives the same answer whatever order they arrive in; a snapshot from another branch never clears a block (D-43, D-62). `block_cleared` also clears the `blocked` flag of a block not on the owner (D-63). `waiting_seconds` is the sum of closed intervals; an open interval is sent as `waiting_since`. With no block ever reported, `waiting_reported` is false and the read contract sends `null`.
+- **Waiting on the owner** (FR-26). Walking the block observations in time order, a raise opens an interval when none is open and a clear closes the open one; a clear with no open interval is ignored, so no interval is negative. A block is raised by `block_raised` with `on_owner` true or by any snapshot reporting `blocked_on_owner`; it is cleared by `block_cleared` or by a default-branch snapshot's `cleared` observation (step 3). Because both are observations in the log, the walk gives the same answer whatever order they arrive in; a snapshot from another branch never clears a block (D-43, D-62). A block not on the owner is logged under key `other`, raised by `block_raised` with `on_owner` false and cleared by `block_cleared`, walked the same way; `blocked` is derived from that walk (D-63, D-72). `waiting_seconds` is the sum of closed intervals; an open interval is sent as `waiting_since`. With no block ever reported, `waiting_reported` is false and the read contract sends `null`.
 - **First observation and ship.** `first_observed_at` is the earliest `observed_at` in the log. An issue's `shipped_at` is the `observed_at` of its `shipped` cell when that cell is `passed`; a wave's `shipped_at` is the `observed_at` of its `ship` cell when `passed`. Either is cleared when a newer non-`passed` cell replaces it (D-49).
 - **Counts.** `event_count` counts placed events; `workflow_agents` is the distinct set of `workflow_agent` values; `tokens_total` (input plus output) and `models` accumulate from `session_ended`, on the issue or, for wave-level usage, on the wave, and stay null when none arrived (FR-39, D-46). `blocked_count` on a wave counts its open issues with a block of either kind.
 
@@ -544,7 +545,7 @@ Security-negative cases are mandatory on the ingest path (`/TESTING.md`): each 4
 
 - **Two consolidated PRs to `main`**, one per wave, each merged by the owner (D-30). No feature flag.
 - **Order within Wave A:** migrations → token and repository actions → ingest route → read contract → minimal `/tower` → release gate → runbook.
-- **Infrastructure pass.** The live `db push` and the Fly deploy run through `infra-engineer`, with its approval and revert gates. Before the push it verifies on the hosted project that `pg_cron` and Realtime are enabled (Realtime as an early warning for Wave B); after the push it verifies that `service_role` can execute the new functions (D-53).
+- **Infrastructure pass.** The live `db push` and the Fly deploy run through `infra-engineer`, with its approval and revert gates. Before the push it verifies on the hosted project that PostgreSQL is version 15 or later (D-77) and that `pg_cron` and Realtime are enabled (Realtime as an early warning for Wave B); after the push it verifies that `service_role` can execute the new functions (D-53).
 - **Runbook.** `docs/runbooks/control-tower.md` ships in the Wave A PR: register a repository, rotate and revoke a token, send a hand-made push with `curl`, read the push counters, and what to check when a repository shows stale.
 - **Proof before Wave B.** One repository is registered on the live panel and one hand-made snapshot and one event are accepted (D-30).
 - **Rollback.** Revert the deploy. The tables are additive and unused by anything else, so they stay. Removing the sidebar entry and the route policy line fully hides the feature.
@@ -602,6 +603,8 @@ Security-negative cases are mandatory on the ingest path (`/TESTING.md`): each 4
 | D-59 | Final summaries are frozen |
 | D-60 | Abandoned items hidden by hand (`hidden_at`), excluded unless `show_hidden` |
 | D-61 to D-70 | Batch resolutions of findings A-27 and A-29 to A-38 (see the decision log) |
+| D-71 to D-78 | Batch resolutions of findings A-39 to A-46 (see the decision log) |
+| D-79 | Design Mode loop closed; Wave A goes to implementation |
 
 ## Vocabulary
 
