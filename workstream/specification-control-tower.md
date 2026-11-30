@@ -179,7 +179,7 @@ An issue with no wave reports `shipped` and omits `merged`; the read contract re
 ### 5.3 Functions and jobs
 
 - **`public.tower_apply_push(p_repository_id uuid, p_push jsonb) returns jsonb`** — `security definer`, executable by `service_role` only. Applies one validated push in one transaction (§8.1). Returns `{ outcome, placed_events, ignored_events }`.
-- **`tower.config`** — key/value table like `webhook.config`: `stale_threshold_hours` = `24`, `event_retention_days` = `90`, `push_retention_days` = `30`, `default_window_days` = `14`, `unplaced_event_days` = `30` (D-14, D-15, D-29, D-37). A value that is not a number falls back to its default (D-68).
+- **`tower.config`** — key/value table like `webhook.config`: `stale_threshold_hours` = `24`, `event_retention_days` = `90`, `push_retention_days` = `30`, `default_window_days` = `14`, `unplaced_event_days` = `30` (D-14, D-15, D-29, D-37). A value that is not a number falls back to its default (D-67).
 - **`tower.prune()`** — deletes `tower_events` and `tower_observations` of issues whose `shipped_at` is more than `event_retention_days` old, sets `summary_final_at` on those issues, deletes unplaced events whose `received_at` is more than `unplaced_event_days` old (D-37), and deletes `tower_pushes` older than `push_retention_days`. The predicate is ship time, not `created_at`, so it is a new function and not a copy of `webhook.prune_deliveries()` (C6). Events with no issue (wave-level session ends) are pruned by their wave's `shipped_at`. Every age comparison is strict: an item exactly at a boundary is kept (D-45). Scheduled with `cron.schedule('tower-prune', '37 3 * * *', …)`.
 
 ### 5.4 Migrations
@@ -267,7 +267,7 @@ Every event may carry `workflow_agent` (a string) and `evidence`. Unknown fields
 
 Every timestamp in a push — `sent_at`, every `observed_at`, `blocked_on_owner.since`, `lanes.observed_at` — is rejected with 422 when more than 5 minutes after the server's clock (D-47). A push whose `sent_at` is more than `push_retention_days` before the server's clock is rejected with 422, because it could no longer be recognised as a duplicate (D-61).
 
-Numeric bounds (D-68): every count and token number is an integer ≥ 0; `subtasks.done` ≤ `subtasks.total`; issue `number` ≥ 1; wave `position` ≥ 0. `repository` is required and must be a string; a missing or non-string value is a contract failure (D-65).
+Numeric bounds (D-67): every count and token number is an integer ≥ 0; `subtasks.done` ≤ `subtasks.total`; issue `number` ≥ 1; wave `position` ≥ 0. `repository` is required and must be a string; a missing or non-string value is a contract failure (D-65).
 
 **Responses.** Every body is JSON `{ "status": "…" }` plus the fields shown.
 
@@ -438,7 +438,7 @@ Computed in the database at apply time from the issue's observation log, sorted 
 
 Computed at read time in `lib/tower/read.ts`, pure functions over rows:
 
-- **Step gaps** (FR-23). For consecutive steps `a`, `b`: `b.observed_at − a.observed_at` when both cells are `passed` or `skipped` and the difference is not negative; otherwise `null`. For an issue with no wave, the sixth gap is `null` and the seventh is `fidelity_audit` → `shipped` (D-70).
+- **Step gaps** (FR-23). For consecutive steps `a`, `b`: `b.observed_at − a.observed_at` when both cells are `passed` or `skipped` and the difference is not negative; otherwise `null`. For an issue with no wave, the sixth gap is `null` and the seventh is `fidelity_audit` → `shipped` (D-69).
 - **Merged and Shipped as one** (FR-21). `in_wave: false` when `wave_id` is null; the page then renders seven nodes.
 - **Staleness** (FR-31). `stale = has_open_work && now − last_accepted_at > threshold`, with `threshold = repository override ?? tower.config default` (D-29). `has_open_work` is true when any issue that is not hidden has no `shipped_at`. A repository with no accepted push is not stale; it shows the empty state (FR-32). Rejected and duplicate pushes never refresh freshness; `rejected_since` is the received time of the first rejection after the last accepted push, shown beside the stale flag (D-35).
 - **Rollups** (FR-16, FR-18). Counts and sums over every child that is not hidden, whatever the scope, including `no_wave_issues` in the PRD's issue counts (D-39, D-44). `oldest_open_issue_since` is the minimum `first_observed_at` among open issues.

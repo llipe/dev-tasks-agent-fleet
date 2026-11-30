@@ -8,7 +8,7 @@
 | 1.1     | 2026-11-26 | Approved by @llipe and published as GitHub issues #487–#502 (see `github-publication-control-tower.md`). No story changed. | @llipe / product-engineer |
 | 1.2     | 2026-11-26 | Stories renumbered S-216–S-231 → S-219–S-234. `main` had already used S-216–S-218 for the code-review v1.7 stories (#480–#482); the first numbering came from a stale checkout. Issue numbers #487–#502 are unchanged. No story content changed. | product-engineer |
 | 1.3     | 2026-11-29 | Wave A acceptance criteria updated for spec v1.2 and the verifier Design Mode resolutions (D-32 to D-57), confirmed by @llipe. S-222's concurrency criterion now reads "in `observed_at` order"; S-219 adds `tower_observations`; S-223 fixes the check order. Foundation documents use the new names (D-41). Issue numbers unchanged. | @llipe / product-engineer |
-| 1.4     | 2026-11-30 | Second verifier round, confirmed by @llipe: no snapshot removes items (S-222, D-58); final issues frozen (D-59); explicit block observations and drift in the observation key (D-62, D-63); concurrency criterion reworded (D-69); stale pushes, numeric bounds and missing `repository` rejected (S-221, D-61, D-65, D-68); `unknown_repository` (S-223, D-66); hidden items and no-wave gaps in the read contract (S-225, D-60, D-70); S-230 gains hide and show hidden (D-60). Issue numbers unchanged. | @llipe / product-engineer |
+| 1.4     | 2026-11-30 | Second verifier round, confirmed by @llipe: no snapshot removes items (S-222, D-58); final issues frozen (D-59); explicit block observations and drift in the observation key (D-62, D-63); concurrency criterion reworded (D-68); stale pushes, numeric bounds and missing `repository` rejected (S-221, D-61, D-65, D-67); `unknown_repository` (S-223, D-66); hidden items and no-wave gaps in the read contract (S-225, D-60, D-69); S-230 gains hide and show hidden (D-60). Issue numbers unchanged. | @llipe / product-engineer |
 
 Source: `docs/requirements/prd-control-tower.md` (v1.6), `workstream/specification-control-tower.md` (v1.3), `workstream/decisions-control-tower.md` (D-01…D-70), `workstream/research-control-tower.md`.
 
@@ -201,7 +201,7 @@ Pure code and documentation; no database. Spec §6.1, §5.2. This is the artifac
 
 - [ ] `names.ts` exports the issue step keys and wave stage keys of spec §5.2, in order (D-49).
 - [ ] `validatePush(json)` accepts every valid fixture and returns a normalized push; it rejects each invalid fixture with a path (keys and indexes, truncated to 200 characters) and a message that echoes no value from the input (D-48).
-- [ ] It rejects: an unsupported `contract_version` (naming `[1]`), a missing `push_id`, an unknown `kind`, an unknown `event.kind`, an unknown step, stage or result, `skipped` without a reason, any timestamp (`sent_at`, `observed_at`, `blocked_on_owner.since`, `lanes.observed_at`) more than 5 minutes ahead of the supplied clock, and any field or list over its limit in spec §6.1.1, a number outside the bounds of spec §6.1 (counts ≥ 0, `done` ≤ `total`, `number` ≥ 1, `position` ≥ 0), a missing or non-string `repository`, and a `sent_at` older than `push_retention_days` (D-47, D-61, D-65, D-68).
+- [ ] It rejects: an unsupported `contract_version` (naming `[1]`), a missing `push_id`, an unknown `kind`, an unknown `event.kind`, an unknown step, stage or result, `skipped` without a reason, any timestamp (`sent_at`, `observed_at`, `blocked_on_owner.since`, `lanes.observed_at`) more than 5 minutes ahead of the supplied clock, and any field or list over its limit in spec §6.1.1, a number outside the bounds of spec §6.1 (counts ≥ 0, `done` ≤ `total`, `number` ≥ 1, `position` ≥ 0), a missing or non-string `repository`, and a `sent_at` older than `push_retention_days` (D-47, D-61, D-65, D-67).
 - [ ] It accepts and ignores unknown extra fields at every nesting level (D-47).
 - [ ] It accepts the seven event kinds, including `pull_request_linked` with `observed_at`, `session_ended` with `usage` naming an issue or a wave, and a snapshot with a `lanes` block in both `ok` and `unreadable` states.
 - [ ] `docs/reference/tower-ingestion-contract.md` documents the envelope, both kinds, every event kind and every response code, and its examples are the fixture files.
@@ -271,7 +271,7 @@ The core of the feature: one `security definer` function applying a validated pu
 - [ ] `content_observed_at`, omitted scalars, issue moves between waves, `first_observed_at`, issue and wave `shipped_at` (set and cleared), `event_count`, `workflow_agents`, issue and wave `tokens_total` and `models` follow spec §8.2–§8.3 (D-42, D-46, D-49).
 - [ ] Each applied push sets the repository's `last_accepted_at`, `last_received_at` and `last_push_outcome`, sets `last_activity_at` on touched PRDs, and increments its change marker by one (D-35, D-57).
 - [ ] The function is executable by `service_role` only, and receives the repository id as an argument, never from the payload.
-- [ ] Two pushes for one repository applied concurrently both succeed and leave the same result as applying them one after the other, in either order (D-69).
+- [ ] Two pushes for one repository applied concurrently both succeed and leave the same result as applying them one after the other, in either order (D-68).
 
 #### Business Rules
 
@@ -412,7 +412,7 @@ Spec §5.3. Covers FR-13 and D-15. A new function, not a copy of the webhook pru
 - **Unit Tests:** none.
 - **Integration Tests:** the five behaviors above with rows dated by fixture.
 - **Manual/UI Testing:** none.
-- **Edge-Case Matrix:** unplaced events of an issue that never appeared (kept for `unplaced_event_days`, then deleted, D-64); issue shipped exactly at the boundary; missing or non-numeric config value falls back to the default (D-68).
+- **Edge-Case Matrix:** unplaced events of an issue that never appeared (kept for `unplaced_event_days`, then deleted, D-64); issue shipped exactly at the boundary; missing or non-numeric config value falls back to the default (D-67).
 - **Acceptance-Criteria Mapping:** AC-19 → `tower-prune.test.ts`.
 - **Execution Commands:** `pnpm --filter panel run test:integration`.
 
@@ -476,7 +476,7 @@ Spec §6.2 and the read-time rules of §8.3. Covers FR-14 and the computations b
 - **Unit Tests:** gaps, seven-node rule, staleness matrix, rollups, window, nulls.
 - **Integration Tests:** endpoints over rows produced by real pushes; paging beyond 1,000 rows; 401 and 404.
 - **Manual/UI Testing:** none.
-- **Edge-Case Matrix:** repository that never pushed; PRD with no waves; wave with no issues; all issues shipped; hidden items; an issue with no wave (sixth gap `null`, seventh `fidelity_audit` → `shipped`, D-70); clock exactly at the threshold.
+- **Edge-Case Matrix:** repository that never pushed; PRD with no waves; wave with no issues; all issues shipped; hidden items; an issue with no wave (sixth gap `null`, seventh `fidelity_audit` → `shipped`, D-69); clock exactly at the threshold.
 - **Acceptance-Criteria Mapping:** AC-10, AC-12, AC-14, AC-16, AC-17, AC-18, AC-23 → named cases.
 - **Execution Commands:** `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`.
 

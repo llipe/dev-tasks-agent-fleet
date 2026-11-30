@@ -83,13 +83,13 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
 
   > Note: As the maintainer of the dev-tasks CLI, I want a versioned, documented definition of a push with example payloads, so that I can build a sender against it without reading the panel's code.
 
-  - [ ] 2.1 [panel, repo root] Write the fixtures (valid and invalid) (D-16, D-20, D-47, D-61, D-65, D-68)
+  - [ ] 2.1 [panel, repo root] Write the fixtures (valid and invalid) (D-16, D-20, D-47, D-61, D-65, D-67)
   - [ ] 2.2 [panel, repo root] Write the tests, then `names.ts` and `contract.ts`
   - [ ] 2.3 [panel, repo root] Write the contract document from the fixtures
   - [ ] 2.4 [panel, repo root] Migration: none — no data-model change
   - [ ] 2.5 [panel, repo root] Verify Acceptance Criterion: `names.ts` exports the issue step keys and wave stage keys of spec §5.2, in order (D-49).
   - [ ] 2.6 [panel, repo root] Verify Acceptance Criterion: `validatePush(json)` accepts every valid fixture and returns a normalized push; it rejects each invalid fixture with a path (keys and indexes, truncated to 200 characters) and a message that echoes no value from the input (D-48).
-  - [ ] 2.7 [panel, repo root] Verify Acceptance Criterion: It rejects: an unsupported `contract_version` (naming `[1]`), a missing `push_id`, an unknown `kind`, an unknown `event.kind`, an unknown step, stage or result, `skipped` without a reason, any timestamp (`sent_at`, `observed_at`, `blocked_on_owner.since`, `lanes.observed_at`) more than 5 minutes ahead of the supplied clock, and any field or list over its limit in spec §6.1.1, a number outside the bounds of spec §6.1 (counts ≥ 0, `done` ≤ `total`, `number` ≥ 1, `position` ≥ 0), a missing or non-string `repository`, and a `sent_at` older than `push_retention_days` (D-47, D-61, D-65, D-68).
+  - [ ] 2.7 [panel, repo root] Verify Acceptance Criterion: It rejects: an unsupported `contract_version` (naming `[1]`), a missing `push_id`, an unknown `kind`, an unknown `event.kind`, an unknown step, stage or result, `skipped` without a reason, any timestamp (`sent_at`, `observed_at`, `blocked_on_owner.since`, `lanes.observed_at`) more than 5 minutes ahead of the supplied clock, and any field or list over its limit in spec §6.1.1, a number outside the bounds of spec §6.1 (counts ≥ 0, `done` ≤ `total`, `number` ≥ 1, `position` ≥ 0), a missing or non-string `repository`, and a `sent_at` older than `push_retention_days` (D-47, D-61, D-65, D-67).
   - [ ] 2.8 [panel, repo root] Verify Acceptance Criterion: It accepts and ignores unknown extra fields at every nesting level (D-47).
   - [ ] 2.9 [panel, repo root] Verify Acceptance Criterion: It accepts the seven event kinds, including `pull_request_linked` with `observed_at`, `session_ended` with `usage` naming an issue or a wave, and a snapshot with a `lanes` block in both `ok` and `unreadable` states.
   - [ ] 2.10 [panel, repo root] Verify Acceptance Criterion: `docs/reference/tower-ingestion-contract.md` documents the envelope, both kinds, every event kind and every response code, and its examples are the fixture files.
@@ -144,7 +144,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
   - [ ] 4.14 [supabase, panel] Verify Acceptance Criterion: `content_observed_at`, omitted scalars, issue moves between waves, `first_observed_at`, issue and wave `shipped_at` (set and cleared), `event_count`, `workflow_agents`, issue and wave `tokens_total` and `models` follow spec §8.2–§8.3 (D-42, D-46, D-49).
   - [ ] 4.15 [supabase, panel] Verify Acceptance Criterion: Each applied push sets the repository's `last_accepted_at`, `last_received_at` and `last_push_outcome`, sets `last_activity_at` on touched PRDs, and increments its change marker by one (D-35, D-57).
   - [ ] 4.16 [supabase, panel] Verify Acceptance Criterion: The function is executable by `service_role` only, and receives the repository id as an argument, never from the payload.
-  - [ ] 4.17 [supabase, panel] Verify Acceptance Criterion: Two pushes for one repository applied concurrently both succeed and leave the same result as applying them one after the other, in either order (D-69).
+  - [ ] 4.17 [supabase, panel] Verify Acceptance Criterion: Two pushes for one repository applied concurrently both succeed and leave the same result as applying them one after the other, in either order (D-68).
   - [ ] 4.18 [supabase, panel] Integration Tests: every AC above, against real Postgres, using the S-221 fixtures
   - [ ] 4.19 [supabase, panel] Edge-Case Matrix: tie on `observed_at`; event before snapshot; snapshot with zero items; issue moved from one wave to another; issue with no PRD; block raised twice; cleared with none open; `passed` then newer `failed`; concurrent pushes
   - [ ] 4.20 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-6, AC-8, AC-13 → named cases; story ACs → one case each in `tower-apply-push.test.ts`)
@@ -191,7 +191,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
   - [ ] 6.10 [supabase, panel] Verify Acceptance Criterion: The job `tower-prune` is scheduled daily and running the function twice changes nothing the second time.
   - [ ] 6.11 [supabase, panel] Verify Acceptance Criterion: Changing a `tower.config` value changes the behavior without a migration.
   - [ ] 6.12 [supabase, panel] Integration Tests: the five behaviors above with rows dated by fixture
-  - [ ] 6.13 [supabase, panel] Edge-Case Matrix: unplaced events of an issue that never appeared (kept for `unplaced_event_days`, then deleted, D-64); issue shipped exactly at the boundary; missing or non-numeric config value falls back to the default (D-68)
+  - [ ] 6.13 [supabase, panel] Edge-Case Matrix: unplaced events of an issue that never appeared (kept for `unplaced_event_days`, then deleted, D-64); issue shipped exactly at the boundary; missing or non-numeric config value falls back to the default (D-67)
   - [ ] 6.14 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-19 → `tower-prune.test.ts`)
   - [ ] 6.15 [supabase, panel] Run Tests: `pnpm --filter panel run test:integration`
   - [ ] 6.16 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
@@ -200,7 +200,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
 
   > Note: As the owner, I want all Control Tower data served through one documented shape, so that the page and any later plugin read the same thing.
 
-  - [ ] 7.1 [panel, repo root] Write the read-contract fixture and the unit tests for `read.ts` (D-27, D-39, D-44, D-60, D-70)
+  - [ ] 7.1 [panel, repo root] Write the read-contract fixture and the unit tests for `read.ts` (D-27, D-39, D-44, D-60, D-69)
   - [ ] 7.2 [panel, repo root] Implement `panel/lib/tower/read.ts`
   - [ ] 7.3 [panel, repo root] Implement the paged service-role queries
   - [ ] 7.4 [panel, repo root] Implement the two route handlers
@@ -218,7 +218,7 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
   - [ ] 7.16 [panel, repo root] Verify Acceptance Criterion: `docs/reference/tower-read-contract.md` documents the shapes; one test asserts the module's output and the endpoint's body equal the shared fixture.
   - [ ] 7.17 [panel, repo root] Unit Tests: gaps, seven-node rule, staleness matrix, rollups, window, nulls
   - [ ] 7.18 [panel, repo root] Integration Tests: endpoints over rows produced by real pushes; paging beyond 1,000 rows; 401 and 404
-  - [ ] 7.19 [panel, repo root] Edge-Case Matrix: repository that never pushed; PRD with no waves; wave with no issues; all issues shipped; hidden items; an issue with no wave (sixth gap `null`, seventh `fidelity_audit` → `shipped`, D-70); clock exactly at the threshold
+  - [ ] 7.19 [panel, repo root] Edge-Case Matrix: repository that never pushed; PRD with no waves; wave with no issues; all issues shipped; hidden items; an issue with no wave (sixth gap `null`, seventh `fidelity_audit` → `shipped`, D-69); clock exactly at the threshold
   - [ ] 7.20 [panel, repo root] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-10, AC-12, AC-14, AC-16, AC-17, AC-18, AC-23 → named cases)
   - [ ] 7.21 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
   - [ ] 7.22 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
@@ -332,5 +332,5 @@ Source: `workstream/user-stories-control-tower.md` v1.4, `workstream/specificati
 | D-64 | FR-10 amended: unplaced events held 30 days; ignored for final summaries |
 | D-65 | 422, recorded as `rejected_payload`; it is a contract failure checked in step 4. |
 | D-66 | `tower_apply_push` returns `unknown_repository`; the route answers with the fixed 401 body and records nothing. |
-| D-68 | "The same result as applying them one after the other, in either order." Resolves verifier finding A-36. |
-| D-70 | Fixed: nine `tower_*` tables, PRD v1.5 → v1.6, D-01 to D-59 and later. |
+| D-67 | "The same result as applying them one after the other, in either order." Resolves verifier finding A-36. |
+| D-69 | Fixed: nine `tower_*` tables, PRD v1.5 → v1.6, D-01 to D-59 and later. |
