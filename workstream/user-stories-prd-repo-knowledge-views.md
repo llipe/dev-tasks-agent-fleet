@@ -423,7 +423,7 @@ So that I can read the guide while its scripts can't touch the panel.
 
 - **Unit Tests:** path normaliser table (`..`, `%2e%2e`, `..%2f`, double-encoded, `\`, NUL, absolute, empty segments); CSP builder snapshot; extension map.
 - **Integration Tests (L2):** route with fake reader and session: every status in AC1; headers on 200 and on each error; traversal makes no reader call.
-- **Edge-Case Matrix:** `index.html` at the root vs nested pages; uppercase extensions; file exactly 5 MB.
+- **Edge-Case Matrix:** `index.html` at the root vs nested pages; uppercase extensions; file exactly 5 MiB.
 - **Acceptance-Criteria Mapping:** AC1 → T-223-01…12; AC2 → T-223-13 (all statuses); AC3–AC5 → T-223-14…16.
 - **Execution Commands:** `pnpm run test:unit`.
 
@@ -453,7 +453,7 @@ So that the client never parses an unsupported or malformed graph.
 #### Acceptance Criteria
 
 - [ ] `GET /api/repositories/[id]/graph/[sha]` runs the same session, id and SHA checks as S-223 (spec §6.2).
-- [ ] It reads `docs/graph/graph.json` (≤ 15 MB, else `GRAPH_TOO_LARGE` with the byte count) and the optional `GRAPH_REPORT.md` (≤ 1 MB) (D-20).
+- [ ] It reads `docs/graph/graph.json` (≤ 15 MiB, else `GRAPH_TOO_LARGE` with the byte count) and the optional `GRAPH_REPORT.md` (≤ 1 MiB) (D-20).
 - [ ] It validates against `panel/lib/schema/graph-v1.schema.json` (spec §5.1). `schema_version ≠ 1` → `GRAPH_UNSUPPORTED {found, supported}`; a missing required field → `GRAPH_MALFORMED {path}` (FR-17, AC-8).
 - [ ] Success returns `{graph, report, sha, committedAt}`. Unknown extra fields are accepted.
 - [ ] Compression is enabled. `Cache-Control: private, max-age=300`.
@@ -464,7 +464,7 @@ So that the client never parses an unsupported or malformed graph.
 - **Unit Tests:** schema against the D-18 sample (valid), version 2 (unsupported), node without `community` (malformed), extra fields (valid).
 - **Integration Tests (L2):** route envelopes for each state.
 - **Edge-Case Matrix:** empty `nodes`; links to missing nodes (valid; the viewer drops them); report absent.
-- **Acceptance-Criteria Mapping:** AC1–AC5 → `graph-route.test.ts`, `graph-schema.test.ts`.
+- **Acceptance-Criteria Mapping:** AC1–AC6 → `graph-route.test.ts`, `graph-schema.test.ts`.
 - **Execution Commands:** `pnpm run test:unit`.
 
 #### Files to Create/Modify
@@ -508,7 +508,7 @@ So that a repository's guide, map and runs sit in one place.
 
 #### Testing Requirements
 
-- **Unit Tests (jsdom):** `Tabs` keyboard navigation and selection; `ArtifactState` variants; `RepositoryTable` link.
+- **Unit Tests (jsdom):** `Tabs` keyboard navigation and selection; `ArtifactState` variants; `RepositoryTable` link. Under `panel/tests/component/` (DF-06).
 - **Integration Tests:** page server component with fake queries: 404 cases; tab fallback.
 - **Manual/UI Testing:** navigate from Repositories to a repository; switch tabs; reload keeps the tab.
 - **Edge-Case Matrix:** repository with zero runs (empty state); 390 px (tabs scroll inside their container).
