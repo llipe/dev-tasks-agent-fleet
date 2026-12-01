@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -138,5 +138,30 @@ describe("panel-auth-check CLI — exit-code contract (release gate)", () => {
   it("is fail-closed: unreadable/garbage input exits non-zero", () => {
     expect(run(garbageInput).status).toBe(1);
     expect(run(join(dir, "does-not-exist.json")).status).toBe(1);
+  });
+});
+
+// S-227 verifier DR-4: the wrapper runs under `set -u`, and bash < 4.4 (macOS
+// 3.2) treats "${arr[@]}" of an EMPTY array as unbound, so the probe would
+// abort and block the release falsely. The parser cannot see shell expansion,
+// so this guards the wrapper's source: every array expansion is the safe
+// ${arr[@]+"${arr[@]}"} form.
+describe("verify-panel-auth.sh — array expansions are safe under set -u on old bash", () => {
+  const SCRIPT = fileURLToPath(new URL("../../../scripts/verify-panel-auth.sh", import.meta.url));
+  const source = readFileSync(SCRIPT, "utf8");
+
+  it("runs with set -u (the condition that makes a bare empty expansion fatal)", () => {
+    expect(source).toMatch(/^set -euo pipefail$/m);
+  });
+
+  it('never expands an array as a bare "${name[@]}"', () => {
+    const code = source
+      .split("\n")
+      .filter((l) => !l.trimStart().startsWith("#"))
+      .join("\n");
+    const bare = [...code.matchAll(/(\$\{(\w+)\[@\]\+)?"\$\{(\w+)\[@\]\}"/g)].filter((m) => !m[1]);
+    expect(bare.map((m) => m[0])).toEqual([]);
+    // The tower probe's optional curl arguments use the guarded form.
+    expect(code).toContain('${data[@]+"${data[@]}"}');
   });
 });

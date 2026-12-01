@@ -344,13 +344,16 @@ tower_probe() {
   local __out="$1" method="$2" path="$3" errfile="$4" code err
   local body_file="$TMP_DIR/tower_body"
   local json='{"error":"probe not run"}'
+  # Empty for the GET. Expanded below as ${data[@]+"${data[@]}"}: bash < 4.4
+  # (macOS ships 3.2) treats "${data[@]}" of an empty array as unbound under
+  # `set -u`, which would abort the probe and block the release falsely.
   local -a data=()
   if [[ "$method" == "POST" ]]; then
     data=(-H 'Content-Type: application/json' --data '{}')
   fi
   rm -f "$body_file"
   if code="$(curl -sS -o "$body_file" -w '%{http_code}' -X "$method" \
-      "${data[@]}" \
+      ${data[@]+"${data[@]}"} \
       --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
       "${BASE_URL}${path}" 2>"$errfile")"; then
     json="$(node -e '
