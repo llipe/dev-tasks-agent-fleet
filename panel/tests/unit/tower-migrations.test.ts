@@ -28,8 +28,20 @@ import { describe, expect, it } from "vitest";
 //     table, in a statement or in a function body;
 //   - dynamic SQL (EXECUTE) in a DO block, a function body or a prepared
 //     statement: its target cannot be read from the text, so it is refused
-//     whatever it names (verifier S-222 DR-5).
+//     whatever it names (verifier S-222 DR-5), with or without a space before
+//     its argument (`execute(...)`, S-224 #492 closing the DR-5 remainder).
 // Block comments are stripped like line comments before scanning (DR-5).
+//
+// pg_cron (S-224, #492): S-219's files may not reference the cron schema at
+// all, in any spelling (`cron.`, `"cron".`), so not even `unschedule`. A later
+// tower migration may call only `cron.schedule` and `cron.unschedule`, only on
+// a job named `tower-…`, and a scheduled command may only be
+// `$$select tower.<function>()$$`. Every other cron function (`alter_job`,
+// `schedule_in_database`, an unschedule by job id, ...) is refused, and so is
+// writing `cron.job` (by the DML rule: it is not a tower table). A quoted
+// schema or function name (`"cron".schedule(`) is recognised as a cron call
+// and refused, since only the unquoted forms above are allowed (verifier
+// S-224 DR-6).
 
 const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
 const SCHEMA_FILE = /^\d{14}_tower_schema\.sql$/;
@@ -104,7 +116,53 @@ function violations(sql: string, strict: boolean): string[] {
   }
   if (strict) {
     if (/\bdrop\s/.test(sql)) out.push("drops something");
-    if (/\bcron\.schedule\b/.test(sql)) out.push("schedules a cron job");
+    if ([...sql.matchAll(CRON_CALL())].some((m) => m[1] === "schedule")) {
+      out.push("schedules a cron job");
+    }
+    for (const m of sql.matchAll(CRON_CALL())) {
+      if (m[1] !== "schedule") out.push(`calls cron.${m[1]}`);
+    }
+    if (/"?\bcron"?\s*\.\s*"?job\b/.test(sql)) out.push("references cron.job");
+  } else {
+    out.push(...cronViolations(sql));
+  }
+  return out;
+}
+
+/**
+ * Any call of a cron function, schema and function name quoted or not
+ * (`cron.schedule(`, `"cron".alter_job(`, `cron."unschedule"(`); group 1 is
+ * the function name. A fresh RegExp per use, since it is global.
+ */
+const CRON_CALL = () => /"?\bcron"?\s*\.\s*"?([a-z0-9_]+)"?\s*\(/g;
+
+/** A string literal naming a tower job: `'tower-prune'`. */
+const TOWER_JOB = `'tower-[a-z0-9-]+'`;
+/** The only command a tower job may run: one call of a `tower.` function. */
+const TOWER_COMMAND = `\\$\\$\\s*select\\s+tower\\.[a-z0-9_]+\\(\\)\\s*;?\\s*\\$\\$`;
+
+/**
+ * S-224 (#492): pg_cron calls in a later tower migration. Allowed, exactly:
+ * `cron.schedule('tower-…', '<schedule>', $$select tower.f()$$)` and
+ * `cron.unschedule('tower-…')`. Anything else naming `cron.` as a function is
+ * refused.
+ */
+function cronViolations(sql: string): string[] {
+  const out: string[] = [];
+  const schedule = new RegExp(
+    `^cron\\.schedule\\s*\\(\\s*${TOWER_JOB}\\s*,\\s*'[0-9*/,\\- ]+'\\s*,\\s*${TOWER_COMMAND}\\s*\\)`,
+  );
+  const unschedule = new RegExp(`^cron\\.unschedule\\s*\\(\\s*${TOWER_JOB}\\s*\\)`);
+  for (const m of sql.matchAll(CRON_CALL())) {
+    const call = sql.slice(m.index);
+    const fn = m[1]!;
+    if (fn === "schedule") {
+      if (!schedule.test(call)) out.push("schedules a cron job that is not a tower job");
+    } else if (fn === "unschedule") {
+      if (!unschedule.test(call)) out.push("unschedules a cron job that is not a tower job");
+    } else {
+      out.push(`calls cron.${fn}`);
+    }
   }
   return out;
 }
@@ -209,7 +267,9 @@ function reachViolations(sql: string): string[] {
   // prepared statement; neither target can be read from the text. Trigger
   // `execute function|procedure` and `grant|revoke execute on` are not that.
   const outsideDo = sql.replace(/\bdo\s+(?:language\s+[a-z]+\s+)?(\$[a-z_]*\$)[\s\S]*?\1/g, " ");
-  if (/\bexecute\s+(?!(?:function|procedure|on)\b)/.test(outsideDo)) {
+  // `\b` rather than `\s+` after the keyword, so `execute(` and
+  // `execute'...'` are caught as well as `execute format(...)` (S-224).
+  if (/\bexecute\b(?!\s*(?:function|procedure|on)\b)/.test(outsideDo)) {
     out.push("runs dynamic SQL with EXECUTE");
   }
 
@@ -282,6 +342,38 @@ describe("the rule sets themselves (probe SQL)", () => {
              create view tower.v as select * from tower_issues i join public.tower_prds p on p.id = i.prd_id;
              do $$ begin perform 1; end $$;`),
     ).toEqual([]);
+  });
+
+  it("a later migration may schedule and unschedule a tower job that runs a tower function (S-224)", () => {
+    expect(
+      later(`do $$
+             begin
+               perform cron.unschedule('tower-prune')
+                where exists (select 1 from cron.job where jobname = 'tower-prune');
+             exception when others then
+               null;
+             end $$;
+             select cron.schedule('tower-prune', '37 3 * * *', $$select tower.prune()$$);`),
+    ).toEqual([]);
+  });
+
+  it("S-219's files may not schedule a cron job at all, even a tower one", () => {
+    expect(
+      strict("select cron.schedule('tower-prune', '37 3 * * *', $$select tower.prune()$$);"),
+    ).toContain("schedules a cron job");
+  });
+
+  it.each([
+    ["select cron.unschedule('tower-prune');", "calls cron.unschedule"],
+    ["select cron.alter_job(1, active => false);", "calls cron.alter_job"],
+    [`select "cron".unschedule('tower-prune');`, "calls cron.unschedule"],
+    [
+      `select "cron"."schedule"('tower-prune', '37 3 * * *', $$select tower.prune()$$);`,
+      "schedules a cron job",
+    ],
+    ["select 1 from cron.job;", "references cron.job"],
+  ])("S-219's files may not touch cron at all (verifier S-224 DR-6): %s", (sql, expected) => {
+    expect(strict(sql)).toContain(expected);
   });
 
   it("S-219's files still may not create a public function or drop anything", () => {
@@ -363,6 +455,63 @@ describe("the rule sets themselves (probe SQL)", () => {
       "runs dynamic SQL with EXECUTE",
     ],
     ["execute some_prepared_statement;", "runs dynamic SQL with EXECUTE"],
+    // S-224 (#492): the DR-5 remainder -- EXECUTE with no space before its
+    // argument, in a function body and in a DO block.
+    [
+      "create function tower.f() returns void language plpgsql as $$ begin execute('delete from runs'); end $$;",
+      "runs dynamic SQL with EXECUTE",
+    ],
+    [
+      "create function public.tower_x() returns void language plpgsql as $b$ begin execute'truncate runs'; end $b$;",
+      "runs dynamic SQL with EXECUTE",
+    ],
+    ["do $$ begin execute('drop table public.runs'); end $$;", "runs dynamic SQL in a do block"],
+    // S-224 (#492): pg_cron is limited to tower jobs running tower functions.
+    [
+      "select cron.schedule('webhook-prune-deliveries', '17 3 * * *', $$select webhook.prune_deliveries()$$);",
+      "schedules a cron job that is not a tower job",
+    ],
+    [
+      "select cron.schedule('tower-x', '0 * * * *', $$delete from public.runs$$);",
+      "schedules a cron job that is not a tower job",
+    ],
+    [
+      "select cron.schedule('tower-x', '0 * * * *', $$select tower.prune(); delete from runs$$);",
+      "schedules a cron job that is not a tower job",
+    ],
+    [
+      "select cron.schedule('tower-x', '0 * * * *', $$select public.reap_stale_runs()$$);",
+      "schedules a cron job that is not a tower job",
+    ],
+    [
+      "select cron.unschedule('scheduler-fire-due');",
+      "unschedules a cron job that is not a tower job",
+    ],
+    ["select cron.unschedule(7);", "unschedules a cron job that is not a tower job"],
+    ["select cron.alter_job(7, active => false);", "calls cron.alter_job"],
+    // Verifier S-224 DR-6: a quoted schema or function name is still cron.
+    [`select "cron".alter_job(7, active => false);`, "calls cron.alter_job"],
+    [
+      `select "cron".schedule('tower-prune', '37 3 * * *', $$select tower.prune()$$);`,
+      "schedules a cron job that is not a tower job",
+    ],
+    [
+      `select cron."schedule"('webhook-x', '0 * * * *', $$select public.reap_stale_runs()$$);`,
+      "schedules a cron job that is not a tower job",
+    ],
+    [
+      `select "cron".unschedule('scheduler-fire-due');`,
+      "unschedules a cron job that is not a tower job",
+    ],
+    [
+      "select cron.schedule_in_database('tower-x', '0 * * * *', $$select tower.prune()$$, 'postgres');",
+      "calls cron.schedule_in_database",
+    ],
+    [
+      "delete from cron.job where jobname = 'webhook-prune-deliveries';",
+      "deletes from non-tower table cron.job",
+    ],
+    ["update cron.job set active = false;", "updates non-tower table cron.job"],
     [
       "do language plpgsql $body$ begin execute format('alter table %I add x int', 'runs'); end $body$;",
       "runs dynamic SQL in a do block",

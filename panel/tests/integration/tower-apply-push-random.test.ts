@@ -65,6 +65,11 @@ function uuid(rand: Rand): string {
   const s = hex.join("");
   return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`;
 }
+/** Whether a push names issue `n`: an event for it, or a snapshot listing it. */
+function namesIssue(p: TowerPush, n: number): boolean {
+  if (p.kind === "event") return (p.event as { issue_number?: number }).issue_number === n;
+  return ((p.issues ?? []) as { number: number }[]).some((i) => i.number === n);
+}
 /** `n` pairwise distinct times (seconds after the base), in random order. */
 function distinctTimes(rand: Rand, n: number, from = 1000): number[] {
   const out: number[] = [];
@@ -710,13 +715,13 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
    * Pushes over 2 PRDs, 3 waves and 6 issues. Snapshots come from three
    * non-default branches and list a random subset of items, each with every
    * scalar (D-42: a scalar's newest value is only defined among the rows that
-   * report it). With `allKinds`, every event kind is generated too. Observed
-   * and sent times are pairwise distinct, so no tie decides anything (§8.2
-   * keeps the stored value on a tie, which is order-dependent by design).
+   * report it). With `allKinds`, every event kind is generated too. Without
+   * `ties`, observed and sent times are pairwise distinct, so no tie decides
+   * anything (§8.2 keeps the stored value on a tie, which is order-dependent by
+   * design). With `ties` (RT-03), times are drawn from a small grid, so equal
+   * observed and sent times are frequent and are NOT pairwise distinct.
    */
   function universe(rand: Rand, count: number, allKinds: boolean, ties = false): TowerPush[] {
-    // With `ties`, times come from a small grid, so equal observed and sent
-    // times are frequent (RT-03); otherwise they are pairwise distinct.
     const times = ties
       ? Array.from({ length: count * 12 }, () => 1000 + 30 * int(rand, count))
       : distinctTimes(rand, count * 12);
@@ -851,11 +856,16 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
     const delivered: TowerPush[] = [];
     let seq = 0;
     let frozen: { number: number; digest: string } | null = null;
+    // Deliveries after the freeze that named the frozen issue (S-224 carry-
+    // forward): proves the frozen-row check below is not vacuous.
+    let frozenTargeted = 0;
     type Seen = {
       rework: number;
       events: number;
       first: number | null;
       cells: Record<string, number>;
+      prs: number[];
+      waitingReported: boolean;
     };
     const before = new Map<number, Seen>();
 
@@ -868,6 +878,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
     for (const [step, p] of deliveries.entries()) {
       const where = `RT-03 seed ${SEED} delivery ${step}`;
       const duplicate = delivered.some((d) => d.push_id === p.push_id);
+      if (frozen !== null && namesIssue(p, frozen.number)) frozenTargeted++;
       const res = await apply(db, r, p);
       expect(res.outcome, where).toBe(duplicate ? "duplicate" : "accepted");
       delivered.push(p);
@@ -926,6 +937,8 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           events: j.event_count as number,
           first: t(j.first_observed_at),
           cells,
+          prs: (j.pull_requests as { number: number }[]).map((x) => x.number),
+          waitingReported: j.waiting_reported as boolean,
         };
         const prev = before.get(number);
         if (prev) {
@@ -944,6 +957,19 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
               time,
             );
           }
+          // Linked pull requests are merged by number and never removed (D-58,
+          // verifier DR-1): no number that was listed disappears.
+          expect(now.prs, `${where} #${number} pull_requests`).toEqual(
+            expect.arrayContaining(prev.prs),
+          );
+          // `waiting_seconds` itself is NOT monotonic: an earlier clear that
+          // arrives late shortens an interval (raise 0s, clear 600s, then a
+          // late clear at 300s gives 600 -> 300), by design (D-34; test plan
+          // RT-03 row). What never reverts is that waiting was reported, since
+          // the observation log only grows.
+          if (prev.waitingReported) {
+            expect(now.waitingReported, `${where} #${number} waiting_reported`).toBe(true);
+          }
         }
         before.set(number, now);
       }
@@ -951,6 +977,13 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
     expect(deliveries.length, `RT-03 seed ${SEED}: re-deliveries happened`).toBeGreaterThan(
       pushes.length,
     );
+    // The frozen-issue check is not vacuous: an issue was frozen, and at least
+    // one later delivery named it, so the walk tried to change it (D-59).
+    expect(frozen, `RT-03 seed ${SEED}: an issue was frozen`).not.toBeNull();
+    expect(
+      frozenTargeted,
+      `RT-03 seed ${SEED}: a later delivery named the frozen issue`,
+    ).toBeGreaterThan(0);
   });
 
   it("RT-01: 30 pushes in 12 shuffled orders leave the same cells and scalars, equal to the newest values", async () => {
