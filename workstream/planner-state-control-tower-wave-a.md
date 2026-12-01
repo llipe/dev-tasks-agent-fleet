@@ -8,7 +8,7 @@
 - Roadmap row: `prd-control-tower` — Wave A — Ingest (Not started)
 - Test plan: `workstream/test-plan-control-tower-wave-a.md` (v1.2); decision log `workstream/decisions-control-tower.md` (D-01–D-79; where a test case predates D-71–D-77, the decision governs)
 - Started: 2026-12-01
-- Last updated: 2026-12-01 (S-222 merged)
+- Last updated: 2026-12-01 (S-223 merged)
 
 ## Story Status
 
@@ -18,7 +18,7 @@
 | 2 | S-221 | #489 | ✅ Merged | #529 | story/S-221-ingestion-contract |
 | 3 | S-220 | #488 | ✅ Merged | #530 | story/S-220-token-lifecycle |
 | 4 | S-222 | #490 | ✅ Merged | #531 | story/S-222-apply-push |
-| 5 | S-223 | #491 | ⏳ Pending | — | — |
+| 5 | S-223 | #491 | ✅ Merged | #532 | story/S-223-ingest-endpoint |
 | 6 | S-224 | #492 | ⏳ Pending | — | — |
 | 7 | S-225 | #493 | ⏳ Pending | — | — |
 | 8 | S-226 | #494 | ⏳ Pending | — | — |
@@ -26,9 +26,9 @@
 
 ## Current Position
 
-- Next story: S-223 (#491)
-- Last merged PR: #531 (merge commit 842a3f6)
-- Integration branch HEAD: 842a3f6
+- Next story: S-224 (#492)
+- Last merged PR: #532 (merge commit 4e7fe47)
+- Integration branch HEAD: 4e7fe47
 
 ## Decisions Log
 
@@ -42,3 +42,5 @@
 - 2026-12-01: Carry-forward from S-220: S-222 must tighten `panel/tests/unit/tower-migrations.test.ts` to catch grants, triggers, views, DML and `do`-block SQL on non-tower objects (verifier D-7) and may add `public.tower_*` functions under the narrowed rules. S-226 must add a runtime test that an unauthenticated Server Action POST to `/tower` is refused (SN-09), map `rollback_failed` and `conflict` in the UI, and must not import tower actions into `(panel)/layout.tsx` or a dynamic-segment page (verifier D-4). OWNER DECISION PENDING: verifier S-220 D-4, pre-existing latent Major — `panel/proxy.ts` matcher skips image-extension paths, so Server Actions on dynamic pages may run without a session; not reproduced; outside this run; awaiting the owner on filing an issue.
 - 2026-12-01: S-222 merged via PR #531 at 8a5f744. First round (ecb71df): verifier High/Minor with a reproduced arrival-order bug in linked PRs (DR-1); qa-engineer coverage_gate FAIL (RT-03 missing, D-72 arrival order untested, helper privileges partial). Sent back; fixed with `tower.apply_merge_pull_requests`, RT-03, a D-72 permutation case, owner-only helper checks. Re-check: coverage_gate PASS; verifier High/Minor. CI 11/11 (panel job re-run once after a Supabase CLI download rate limit). memo: skipped(memo-unavailable).
 - 2026-12-01: Carry-forward from S-222 to S-224 (migration story): close the DR-5 remainder (`execute(` without a space in a function body passes `tower-migrations.test.ts`); in `tower-apply-push-random.test.ts`, RT-03 should also check the PR list only grows and assert the frozen-issue check is non-vacuous, and fix the stale `universe()` comment. To S-225: issue `models` is `[]` when no session ended (render as null); linked-PR elements carry `observed_at`. Spec write-backs for product-engineer: DR-2 (14 open decisions, note on D-62), DR-3 (omitted scalar on first insert is order-dependent), DR-6 (`pull_requests` merges by number).
+- 2026-12-01: S-223 merged via PR #532 at 6000d3a. coverage_gate PASS; verifier High/Minor (DR-1–DR-7 Intended → spec write-back). Verifier DR-8: `panel/AGENTS.md`, written by `next dev` (an agent-instruction file), was committed out of scope; planner had it removed before merge (6000d3a). The dev-server log also printed an instruction for agents (`next upgrade --agent=security`); not acted on. CI 11/11 (an unrelated E2E timing failure re-run once on abdbe67). memo: skipped(memo-unavailable).
+- 2026-12-01: Carry-forward from S-223 to S-227: test the 1 MiB cap with an honest `Content-Length` (1048576 read, 1048577 → 413 before any read) and run a real-server smoke test of the ingest endpoint (open sub-task 5.15); the release-gate probe requires the body `{ "status": "unauthorized" }`. OWNER DECISIONS PENDING: (1) file an issue for the proxy image-extension gap (S-220 D-4); (2) what to do with the `next dev`-generated `panel/AGENTS.md` (commit, `.gitignore`, or leave untracked).
