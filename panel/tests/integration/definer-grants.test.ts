@@ -51,7 +51,12 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — #357 SECURITY DEFINER gra
   it("finds the known SECURITY DEFINER functions (guards a vacuous pass)", async () => {
     const names = (await definerFunctions()).map((f) => f.fn);
     expect(names).toEqual(
-      expect.arrayContaining(["reap_stale_runs()", "scheduler_record_fire_failure(uuid,text)"]),
+      expect.arrayContaining([
+        "reap_stale_runs()",
+        "scheduler_record_fire_failure(uuid,text)",
+        // S-222 (#490, TC-222-35): the tower apply function is enumerated too.
+        "tower_apply_push(uuid,jsonb)",
+      ]),
     );
     expect(names.some((n) => n.startsWith("scheduler_preview_next_runs("))).toBe(true);
   });

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import {
+  applyTowerPush,
   findTowerTokenByPublicId,
   insertTowerToken,
   rotateTowerTokenAtomically,
@@ -14,7 +15,10 @@ import { verifyTowerToken } from "@/lib/tower/token";
 //    database outage (verifier D-2);
 //  - the token hash never appears in a thrown error or its `logDetail`, even
 //    when Postgres echoes the failing row in `details` (qa gap 3);
-//  - rotation is one RPC call to `public.tower_rotate_token` (S-220-AC-5).
+//  - rotation is one RPC call to `public.tower_rotate_token` (S-220-AC-5);
+//  - S-222 (#490): applying a push is one RPC call to `public.tower_apply_push`
+//    with the repository id as an argument (S-222-AC-10), never retried, and
+//    each outcome maps to one result.
 
 const ID = "3f9b1c2e-8a4d-4c6b-9e1f-2a3b4c5d6e7f";
 const HASH = createHash("sha256").update("a secret", "utf8").digest();
@@ -158,5 +162,62 @@ describe("rotateTowerTokenAtomically: one RPC (S-220-AC-5)", () => {
   it("an unknown outcome is an error, not a success", async () => {
     const { client } = clientWith(async () => json(200, { outcome: "maybe" }));
     await expect(rotateTowerTokenAtomically(client, ID, "abcdefghijkl", HASH)).rejects.toThrow();
+  });
+});
+
+describe("applyTowerPush: one RPC, repository id as an argument (S-222-AC-10)", () => {
+  const PUSH = {
+    contract_version: 1 as const,
+    push_id: "6f1c2a9e-4b7d-4c3e-9a51-000000000002",
+    repository: "llipe/riel",
+    kind: "snapshot" as const,
+    branch: "main",
+    is_default_branch: true,
+    sent_at: "2026-11-26T14:03:11Z",
+    prds: [],
+    issues: [],
+  };
+
+  it("posts the id and the push to /rpc/tower_apply_push once and maps accepted", async () => {
+    const { client, fetchSpy } = clientWith(async () =>
+      json(200, { outcome: "accepted", placed_events: 2, ignored_events: 1 }),
+    );
+    await expect(applyTowerPush(client, ID, PUSH)).resolves.toEqual({
+      outcome: "accepted",
+      placedEvents: 2,
+      ignoredEvents: 1,
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0]!;
+    expect(String(url)).toMatch(/\/rest\/v1\/rpc\/tower_apply_push$/);
+    expect(JSON.parse(String(init!.body))).toEqual({ p_repository_id: ID, p_push: PUSH });
+  });
+
+  it.each([
+    ["duplicate", { outcome: "duplicate" }],
+    ["unknown_repository", { outcome: "unknown_repository" }],
+  ])("maps outcome %s", async (outcome, expected) => {
+    const { client } = clientWith(async () =>
+      json(200, { outcome, placed_events: 0, ignored_events: 0 }),
+    );
+    await expect(applyTowerPush(client, ID, PUSH)).resolves.toEqual(expected);
+  });
+
+  it.each([
+    [{ outcome: "maybe" }],
+    [{ outcome: "accepted" }],
+    [{ outcome: "accepted", placed_events: "1", ignored_events: 0 }],
+    [null],
+  ])("an unexpected body %j is an error, not a success", async (body) => {
+    const { client } = clientWith(async () => json(200, body));
+    await expect(applyTowerPush(client, ID, PUSH)).rejects.toThrow();
+  });
+
+  it("a database error is thrown after one attempt, without the echoed row", async () => {
+    const { client, fetchSpy } = clientWith(async () => json(503, echoingError));
+    const err = await applyTowerPush(client, ID, PUSH).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String((err as { logDetail?: string }).logDetail)).not.toContain(HEX);
   });
 });

@@ -9,6 +9,7 @@
 | 1.2     | 2026-11-29 | Regenerated from stories v1.3 and spec v1.2 after the verifier Design Mode findings were resolved (D-32 to D-57). Each task now starts its tests from `workstream/test-plan-control-tower-wave-a.md`. | product-engineer |
 | 1.3     | 2026-11-30 | Regenerated from stories v1.4 and spec v1.3 after the second verifier round (D-58 to D-70): no snapshot removal, frozen final summaries, explicit block observations, stale-push refusal, numeric bounds. | product-engineer |
 | 1.4     | 2026-11-30 | Regenerated from stories v1.5 and spec v1.4 after the third verifier round (D-71 to D-79): retention parameter, non-owner blocks, hidden items, retention margin, number bounds, removed repository, PostgreSQL 15. | product-engineer |
+| 1.5     | 2026-12-01 | Task 4.0 (S-222) gains sub-tasks 4.23–4.30 for the planner's audit of PR #531: linked pull requests made order-independent (verifier DR-1), RT-03, D-72 arrival order, helper privileges (DR-4), migration-scan hardening (DR-5), DR-3 recorded as a spec gap. | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
 
@@ -35,9 +36,10 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - `panel/app/(panel)/tower/actions.ts`
 - `supabase/migrations/20261201121500_tower_rotate_token.sql` (S-220)
 - `panel/tests/unit/tower-token.test.ts`, `panel/tests/unit/tower-repository-save.test.ts`, `panel/tests/unit/tower-actions.test.ts`, `panel/tests/unit/tower-queries.test.ts`, `panel/tests/unit/tower-migrations.test.ts` (narrowed), `panel/tests/integration/tower-repository.test.ts` (S-220)
-- `supabase/migrations/<ts>_tower_apply_push.sql`
-- `panel/lib/tower/queries.ts` (the RPC call)
-- `panel/tests/integration/tower-apply-push.test.ts`
+- `supabase/migrations/20261201122000_tower_apply_push.sql` (S-222)
+- `panel/lib/tower/queries.ts` (the RPC call, `applyTowerPush`), `panel/tests/unit/tower-queries.test.ts` (extended)
+- `panel/tests/integration/tower-apply-push.test.ts`, `panel/tests/integration/tower-apply-push-random.test.ts` (RT-01, RT-02, RT-05, RT-09, RT-10), `panel/tests/integration/tower-apply-helpers.ts` (fixture-derived push builder)
+- `panel/tests/unit/tower-migrations.test.ts` (tightened in S-222: grants, triggers, views, DML, DO-block dynamic SQL)
 - `panel/lib/tower/ingest.ts`, `panel/app/api/tower/ingest/route.ts`
 - `panel/lib/auth/route-policy.ts`
 - `panel/tests/unit/tower-ingest.test.ts`, `panel/tests/unit/auth-route-policy.test.ts` (existing file, extended, D-56), `panel/tests/integration/tower-ingest.test.ts`
@@ -138,28 +140,36 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want every accepted push merged into one consistent picture, so that two lanes reporting from different branches never overwrite each other and nothing moves backward.
 
-  - [ ] 4.1 [supabase, panel] Write the integration cases from the fixtures (D-21, D-34, D-37, D-58, D-59, D-62, D-72)
-  - [ ] 4.2 [supabase, panel] Implement dedup and snapshot upsert with the merge rule
-  - [ ] 4.3 [supabase, panel] Implement events, placement, summaries and the change marker
-  - [ ] 4.4 [supabase, panel] Add the concurrency case
-  - [ ] 4.5 [supabase, panel] Migration: record rollback and impact notes in the PR (additive; drop the function)
-  - [ ] 4.6 [supabase, panel] Migration: apply locally with `supabase db reset` and verify (integration suite green). The live apply is task 10.0, after explicit owner confirmation
-  - [ ] 4.7 [supabase, panel] Verify Acceptance Criterion: A push whose `push_id` was already accepted for the repository returns `duplicate`, records a `duplicate` row and changes no tower data; a `push_id` seen only on a rejected row is applied normally (AC-6, D-33, D-35).
-  - [ ] 4.8 [supabase, panel] Verify Acceptance Criterion: For each result cell, a newer `observed_at` replaces the stored cell; an equal or older one does not.
-  - [ ] 4.9 [supabase, panel] Verify Acceptance Criterion: Two snapshots from different branches that disagree on a step leave the cell with the newer observation, whichever arrived last.
-  - [ ] 4.10 [supabase, panel] Verify Acceptance Criterion: No snapshot removes or hides an item, whatever its branch or age; an issue whose summary is final is skipped by snapshots and changes no cell, scalar, observation or summary (D-58, D-59).
-  - [ ] 4.11 [supabase, panel] Verify Acceptance Criterion: An event for an unknown issue is stored with `placed = false`, and is applied when a later snapshot contains that issue (AC-8). An event for an issue whose summary is final is not stored and counts in `ignored_events` (D-37). A replayed event (same `push_id`) is not inserted twice (D-36).
-  - [ ] 4.12 [supabase, panel] Verify Acceptance Criterion: Rework is recomputed from the observation log in `observed_at` order: a gate failure after a non-failure, an audit counted once when any of its observations has `drift_findings > 0` (D-62), a `changes_requested` review. The same pushes in any arrival order give the same count, and re-sending a failure does not increment it (AC-13, D-34, D-46).
-  - [ ] 4.13 [supabase, panel] Verify Acceptance Criterion: Waiting time is recomputed from the block observations in `observed_at` order: any snapshot reporting `blocked_on_owner` logs a raise; a default-branch snapshot logs a clear for each listed issue that does not; `block_cleared` closes it; a block not on the owner is logged under key `other` from events only and walked the same way, deriving `blocked` (D-72); a clear with no open interval is ignored; the result is the same whatever the arrival order; with no block ever reported, `waiting_reported` stays false (D-34, D-43, D-62, D-63).
-  - [ ] 4.14 [supabase, panel] Verify Acceptance Criterion: `content_observed_at`, omitted scalars, issue moves between waves, `first_observed_at`, issue and wave `shipped_at` (set and cleared), `event_count`, `workflow_agents`, issue and wave `tokens_total` and `models` follow spec §8.2–§8.3 (D-42, D-46, D-49).
-  - [ ] 4.15 [supabase, panel] Verify Acceptance Criterion: Each applied push sets the repository's `last_accepted_at`, `last_received_at` and `last_push_outcome`, sets `last_activity_at` on touched PRDs, and increments its change marker by one (D-35, D-57).
-  - [ ] 4.16 [supabase, panel] Verify Acceptance Criterion: The function is executable by `service_role` only, and receives the repository id as an argument, never from the payload.
-  - [ ] 4.17 [supabase, panel] Verify Acceptance Criterion: Two pushes for one repository applied concurrently both succeed and leave the same result as applying them one after the other, in either order (D-68).
-  - [ ] 4.18 [supabase, panel] Integration Tests: every AC above, against real Postgres, using the S-221 fixtures
-  - [ ] 4.19 [supabase, panel] Edge-Case Matrix: tie on `observed_at`; event before snapshot; snapshot with zero items; issue moved from one wave to another; issue with no PRD; block raised twice; cleared with none open; `passed` then newer `failed`; concurrent pushes
-  - [ ] 4.20 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-6, AC-8, AC-13 → named cases; story ACs → one case each in `tower-apply-push.test.ts`)
-  - [ ] 4.21 [supabase, panel] Run Tests: `supabase db reset`, `pnpm --filter panel run test:integration`
-  - [ ] 4.22 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 4.1 [supabase, panel] Write the integration cases from the fixtures (D-21, D-34, D-37, D-58, D-59, D-62, D-72)
+  - [x] 4.2 [supabase, panel] Implement dedup and snapshot upsert with the merge rule
+  - [x] 4.3 [supabase, panel] Implement events, placement, summaries and the change marker
+  - [x] 4.4 [supabase, panel] Add the concurrency case
+  - [x] 4.5 [supabase, panel] Migration: record rollback and impact notes in the PR (additive; drop the function)
+  - [x] 4.6 [supabase, panel] Migration: apply locally with `supabase db reset` and verify (integration suite green). The live apply is task 10.0, after explicit owner confirmation
+  - [x] 4.7 [supabase, panel] Verify Acceptance Criterion: A push whose `push_id` was already accepted for the repository returns `duplicate`, records a `duplicate` row and changes no tower data; a `push_id` seen only on a rejected row is applied normally (AC-6, D-33, D-35).
+  - [x] 4.8 [supabase, panel] Verify Acceptance Criterion: For each result cell, a newer `observed_at` replaces the stored cell; an equal or older one does not.
+  - [x] 4.9 [supabase, panel] Verify Acceptance Criterion: Two snapshots from different branches that disagree on a step leave the cell with the newer observation, whichever arrived last.
+  - [x] 4.10 [supabase, panel] Verify Acceptance Criterion: No snapshot removes or hides an item, whatever its branch or age; an issue whose summary is final is skipped by snapshots and changes no cell, scalar, observation or summary (D-58, D-59).
+  - [x] 4.11 [supabase, panel] Verify Acceptance Criterion: An event for an unknown issue is stored with `placed = false`, and is applied when a later snapshot contains that issue (AC-8). An event for an issue whose summary is final is not stored and counts in `ignored_events` (D-37). A replayed event (same `push_id`) is not inserted twice (D-36).
+  - [x] 4.12 [supabase, panel] Verify Acceptance Criterion: Rework is recomputed from the observation log in `observed_at` order: a gate failure after a non-failure, an audit counted once when any of its observations has `drift_findings > 0` (D-62), a `changes_requested` review. The same pushes in any arrival order give the same count, and re-sending a failure does not increment it (AC-13, D-34, D-46).
+  - [x] 4.13 [supabase, panel] Verify Acceptance Criterion: Waiting time is recomputed from the block observations in `observed_at` order: any snapshot reporting `blocked_on_owner` logs a raise; a default-branch snapshot logs a clear for each listed issue that does not; `block_cleared` closes it; a block not on the owner is logged under key `other` from events only and walked the same way, deriving `blocked` (D-72); a clear with no open interval is ignored; the result is the same whatever the arrival order; with no block ever reported, `waiting_reported` stays false (D-34, D-43, D-62, D-63).
+  - [x] 4.14 [supabase, panel] Verify Acceptance Criterion: `content_observed_at`, omitted scalars, issue moves between waves, `first_observed_at`, issue and wave `shipped_at` (set and cleared), `event_count`, `workflow_agents`, issue and wave `tokens_total` and `models` follow spec §8.2–§8.3 (D-42, D-46, D-49).
+  - [x] 4.15 [supabase, panel] Verify Acceptance Criterion: Each applied push sets the repository's `last_accepted_at`, `last_received_at` and `last_push_outcome`, sets `last_activity_at` on touched PRDs, and increments its change marker by one (D-35, D-57).
+  - [x] 4.16 [supabase, panel] Verify Acceptance Criterion: The function is executable by `service_role` only, and receives the repository id as an argument, never from the payload.
+  - [x] 4.17 [supabase, panel] Verify Acceptance Criterion: Two pushes for one repository applied concurrently both succeed and leave the same result as applying them one after the other, in either order (D-68).
+  - [x] 4.18 [supabase, panel] Integration Tests: every AC above, against real Postgres, using the S-221 fixtures
+  - [x] 4.19 [supabase, panel] Edge-Case Matrix: tie on `observed_at`; event before snapshot; snapshot with zero items; issue moved from one wave to another; issue with no PRD; block raised twice; cleared with none open; `passed` then newer `failed`; concurrent pushes
+  - [x] 4.20 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-6, AC-8, AC-13 → named cases; story ACs → one case each in `tower-apply-push.test.ts`)
+  - [x] 4.21 [supabase, panel] Run Tests: `supabase db reset`, `pnpm --filter panel run test:integration`
+  - [x] 4.22 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 4.23 [supabase, panel] Audit fixes (PR #531), test-first: write the failing cases for linked pull requests in every arrival order (verifier DR-1), non-owner blocks in every order (D-72), RT-03, helper privileges (DR-4) and the migration-scan probes (DR-5)
+  - [x] 4.24 [supabase, panel] Fix DR-1: merge linked pull requests by number, newest report wins, from snapshot lists and `pull_request_linked` alike, so the list depends on the set of reports and not on arrival order; add pull-request links to RT-09
+  - [x] 4.25 [panel] Implement RT-03 in `tower-apply-push-random.test.ts` (seed 222003, `TEST_SEED` overrides): ties on `observed_at` and re-deliveries; `rework_count` and `event_count` never fall, `first_observed_at` never rises, `seq` +1 per accepted push and +0 per duplicate
+  - [x] 4.26 [panel] D-72: non-owner blocks in every arrival order give the same `blocked` flag and wave `blocked_count`, and write the `other` observations; RT-09 includes non-owner blocks (A-40 exclusion removed)
+  - [x] 4.27 [panel] DR-4: TC-222-35 shows the `tower.apply_*` helpers are not executable by `service_role`, anon or authenticated (owner only); `definer-grants.test.ts` lists `tower_apply_push(uuid,jsonb)`
+  - [x] 4.28 [panel] DR-5: `tower-migrations.test.ts` strips block comments and refuses dynamic `EXECUTE` outside DO blocks too; proven with a temporary probe migration
+  - [x] 4.29 [repo root] Name DR-3 (an omitted scalar on first insert is order-dependent under spec §8.2; routed to `product-engineer`) in the PR's known limitations; no code change
+  - [x] 4.30 [supabase, panel] Re-run the local gates and CI on the new head
 
 - [ ] 5.0 Implement Story S-223: `POST /api/tower/ingest`: authenticate, cap, validate, apply — [#491](https://github.com/llipe/dev-tasks-agent-fleet/issues/491)
 
