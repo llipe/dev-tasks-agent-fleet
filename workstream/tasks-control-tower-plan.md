@@ -11,7 +11,7 @@
 | 1.4     | 2026-11-30 | Regenerated from stories v1.5 and spec v1.4 after the third verifier round (D-71 to D-79): retention parameter, non-owner blocks, hidden items, retention margin, number bounds, removed repository, PostgreSQL 15. | product-engineer |
 | 1.5     | 2026-12-01 | Task 4.0 (S-222) gains sub-tasks 4.23–4.30 for the planner's audit of PR #531: linked pull requests made order-independent (verifier DR-1), RT-03, D-72 arrival order, helper privileges (DR-4), migration-scan hardening (DR-5), DR-3 recorded as a spec gap. | developer |
 | 1.6     | 2026-12-01 | Task 5.0 (S-223): sub-task 5.4 corrected — the story needs a migration (`20261201123000_tower_ingest.sql`: `public.tower_ingest_context` for `push_retention_days` and the repository name, `public.tower_record_rejection` for atomic rejection records); Relevant Files updated. | developer |
-| 1.7     | 2026-12-01 | Task 6.0 (S-224): Relevant Files name the prune migration (`20261201124000_tower_prune.sql`), its suite, and the carry-forwards closed in this story (migration-scan `execute(` and pg_cron rules; RT-03 hardening). Test plan v1.3 amends the push-retention cases for D-74. | developer |
+| 1.7     | 2026-12-01 | Task 6.0 (S-224): Relevant Files name the prune migration (`20261201124000_tower_prune.sql`), its suite, and the carry-forwards closed in this story (migration-scan `execute(` and pg_cron rules; RT-03 hardening). Test plan v1.3 amends the push-retention cases for D-74. 6.5 was verified in CI (`supabase start` + `supabase db reset --local`, TC-224-09 against `cron.job`), since this environment has no Docker. | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
 
@@ -211,7 +211,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 6.2 [supabase, panel] Write `tower.prune()` in a new migration
   - [x] 6.3 [supabase, panel] Schedule the daily `tower-prune` job with `cron.schedule`
   - [x] 6.4 [supabase, panel] Migration: record rollback and impact notes in the PR (unschedule the job and drop the function; no data is restored by rollback)
-  - [ ] 6.5 [supabase, panel] Migration: apply locally with `supabase db reset` and verify (the job is listed in `cron.job`). The live apply is task 10.0, after explicit owner confirmation
+  - [x] 6.5 [supabase, panel] Migration: apply locally with `supabase db reset` and verify (the job is listed in `cron.job`). The live apply is task 10.0, after explicit owner confirmation
   - [x] 6.6 [supabase, panel] Verify Acceptance Criterion: Events and observations of an issue shipped more than `event_retention_days` ago are deleted and its `summary_final_at` is set; its summary columns are unchanged (AC-19).
   - [x] 6.7 [supabase, panel] Verify Acceptance Criterion: Events of an open issue, and of an issue shipped inside the window, are kept whatever their age.
   - [x] 6.8 [supabase, panel] Verify Acceptance Criterion: Wave-level events are pruned by their wave's `shipped_at`.
@@ -221,7 +221,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 6.12 [supabase, panel] Integration Tests: the five behaviors above with rows dated by fixture
   - [x] 6.13 [supabase, panel] Edge-Case Matrix: unplaced events of an issue that never appeared (kept for `unplaced_event_days`, then deleted, D-64); issue shipped exactly at the boundary; missing or non-numeric config value falls back to the default (D-67)
   - [x] 6.14 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-19 → `tower-prune.test.ts`)
-  - [ ] 6.15 [supabase, panel] Run Tests: `pnpm --filter panel run test:integration`
+  - [x] 6.15 [supabase, panel] Run Tests: `pnpm --filter panel run test:integration`
   - [x] 6.16 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 7.0 Implement Story S-225: Read contract version 1: module, endpoints, document — [#493](https://github.com/llipe/dev-tasks-agent-fleet/issues/493)
