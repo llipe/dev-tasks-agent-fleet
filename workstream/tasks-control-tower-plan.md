@@ -104,7 +104,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 2.16 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`
   - [x] 2.17 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
-- [ ] 3.0 Implement Story S-220: Tower token and repository lifecycle (register, rotate, revoke, remove, threshold) — [#488](https://github.com/llipe/dev-tasks-agent-fleet/issues/488)
+- [x] 3.0 Implement Story S-220: Tower token and repository lifecycle (register, rotate, revoke, remove, threshold) — [#488](https://github.com/llipe/dev-tasks-agent-fleet/issues/488)
 
   > Note: As the owner, I want to register a repository and manage its token and stale threshold, so that its CLI can report and a leaked token can be stopped without touching other repositories.
 
@@ -121,11 +121,11 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 3.11 [panel] Verify Acceptance Criterion: `setTowerStaleThreshold` accepts 1–720 or null and rejects anything else.
   - [x] 3.12 [panel] Verify Acceptance Criterion: No function logs the token or the header.
   - [x] 3.13 [panel] Unit Tests: token format, parse, hash, every negative variant, the dummy-compare path (spy on `timingSafeEqual`)
-  - [ ] 3.14 [panel] Integration Tests: register, duplicate, rotate, revoke, remove with cascade, threshold bounds, against real Postgres
+  - [x] 3.14 [panel] Integration Tests: register, duplicate, rotate, revoke, remove with cascade, threshold bounds, against real Postgres
   - [x] 3.15 [panel] Edge-Case Matrix: header with extra whitespace, wrong prefix, two dots, 10 KB header; rotate twice; revoke with no active token
   - [x] 3.16 [panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-5 → rotation integration case; each story AC → a named case)
-  - [ ] 3.17 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
-  - [ ] 3.18 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 3.17 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
+  - [x] 3.18 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 4.0 Implement Story S-222: `tower_apply_push`: merge, deduplicate, place events, summarize — [#490](https://github.com/llipe/dev-tasks-agent-fleet/issues/490)
 
