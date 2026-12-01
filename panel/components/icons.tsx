@@ -38,6 +38,7 @@ import {
   Warning,
   SkipForward,
   LockSimple,
+  Broadcast,
 } from "@phosphor-icons/react/ssr";
 import type { IconProps } from "@phosphor-icons/react";
 
@@ -71,4 +72,5 @@ export const CaretDownIcon = CaretDown; // disclosure open
 export const CaretRightIcon = CaretRight; // disclosure closed
 export const WebhooksIcon = WebhooksLogo; // Webhooks nav (S-176)
 export const CopyIcon = Copy; // copy URL / secret
-export const RotateIcon = ArrowsClockwise; // rotate signing secret
+export const RotateIcon = ArrowsClockwise; // rotate signing secret / tower token
+export const ControlTowerIcon = Broadcast; // Control Tower nav (S-226)
