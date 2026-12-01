@@ -46,7 +46,7 @@ It runs a headless `claude -p` subprocess only to reproduce, test, and fix. That
   - S-182 spike D-109–D-111 (D-109 superseded by D-110).
 - Spike report: [`workstream/spike-bug-fix-sandbox.md`](spike-bug-fix-sandbox.md) (S-182, verdict PASS on 2026-10-24)
 - Research: [`workstream/research-bug-fix-agent-spec-inputs-2026-10-18.md`](research-bug-fix-agent-spec-inputs-2026-10-18.md)
-- Technical guidelines: [`docs/technical-guidelines.md`](../docs/technical-guidelines.md) §6, §7, §8, §11, §13
+- Technical guidelines: [`docs/tech.md`](../docs/tech.md) §6, §7, §8, §11, §13
 - Webhook trigger: [`docs/requirements/prd-webhook-triggers.md`](../docs/requirements/prd-webhook-triggers.md) (merged in PR #398); routing at `panel/lib/domain/webhook-routing.ts`, resolution at `panel/lib/domain/webhook-resolve.ts`.
 - Sibling specs: [`specification-prd-security-analyst-agent.md`](specification-prd-security-analyst-agent.md), [`specification-prd-dependency-update-agent.md`](specification-prd-dependency-update-agent.md)
 

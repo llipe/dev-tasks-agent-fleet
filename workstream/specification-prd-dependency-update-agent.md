@@ -16,7 +16,7 @@ This specification describes how to build the `dependency-update` agent as defin
 |---|---|---|
 | PRD — Dependency Update Agent | `docs/requirements/prd-dependency-update-agent.md` | Requirements, decisions D16-D26, acceptance criteria |
 | PRD — Agent Fleet Panel v2 | `docs/requirements/prd-agent-fleet-panel-v2.md` | Parent: data model, inherited decisions D1-D15 |
-| Technical Guidelines | `docs/technical-guidelines.md` | Stack, conventions, integration patterns |
+| Technical Guidelines | `docs/tech.md` | Stack, conventions, integration patterns |
 | Schema DDL | `docs/reference/001_schema.sql` | Tables, enums, indexes, reaper |
 | Agent Reporter SDK | `docs/reference/agent_reporter.py` | Reporting contract |
 | Reference Implementation | `github.com/llipe/dep-update-agent/.../main.py` | Pipeline pattern source |

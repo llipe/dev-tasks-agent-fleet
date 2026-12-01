@@ -14,7 +14,7 @@ This spec implements PRD v1.0's four groups — Run History filtering/pagination
 ## 2. Reference Documents
 
 - PRD: [`docs/requirements/prd-agent-fleet-panel-v3-ui-depth.md`](../docs/requirements/prd-agent-fleet-panel-v3-ui-depth.md) v1.0 (FR1–FR18)
-- Technical Guidelines: `docs/technical-guidelines.md` §2 (Technology Stack — panel current-state row), §4 (API Design Standards — D1/D2), §5 (SD2/SA1 auth boundary), §7 (Data & DB — `repositories`/`v_runs`, PostgREST `max_rows`), §9 (Code Organization — the full panel artifact table), §11 (Testing Strategy — layer taxonomy + coverage_gate precedent), §12 (Code Quality — SD2 `no-restricted-imports`, inline route-segment config, Nocturne token discipline)
+- Technical Guidelines: `docs/tech.md` §2 (Technology Stack — panel current-state row), §4 (API Design Standards — D1/D2), §5 (SD2/SA1 auth boundary), §7 (Data & DB — `repositories`/`v_runs`, PostgREST `max_rows`), §9 (Code Organization — the full panel artifact table), §11 (Testing Strategy — layer taxonomy + coverage_gate precedent), §12 (Code Quality — SD2 `no-restricted-imports`, inline route-segment config, Nocturne token discipline)
 - Design contract: `/DESIGN.md` §4.1 (sidebar), §4.4 (Run History grid), §5.2 (Agent Run History), §5.3 (Run Detail), §6.1 (animations), §6.5 (keyboard shortcuts), §8.1 (status→visual mapping), §9 (responsive — now declined), §10 (icons)
 
 ## 3. Affected Repositories
@@ -27,7 +27,7 @@ No other repository is affected — the `dependency-update` agent and its `agent
 
 ## 4. System Architecture
 
-No new external integration and no change to the three-piece architecture (`docs/technical-guidelines.md` §1). This feature is entirely inside the existing "panel reads Supabase server-side with the service-role key" boundary (SD2), adding one new write shape.
+No new external integration and no change to the three-piece architecture (`docs/tech.md` §1). This feature is entirely inside the existing "panel reads Supabase server-side with the service-role key" boundary (SD2), adding one new write shape.
 
 ```mermaid
 flowchart LR
@@ -100,7 +100,7 @@ No versioning concern — this is an internal, non-consumer-facing action, same 
 
 ## 7. Authentication & Authorization Design
 
-No new authorization tier. `addRepository`/`archiveRepository` execute exactly where every other protected-route mutation does: behind the S-117 `middleware.ts` fail-closed gate (single authenticated operator, no roles/permissions matrix — this remains a single-operator personal tool per `product-context.md` §3). RLS stays deny-all (D11); both actions use the existing server-only service-role client (`createServerClient()`), never a new credential path. No change to `lib/auth/route-policy.ts` is needed — `/repositories` is not `/login` or `/api/auth/logout`, so it falls through to the default `ui` classification and is gated like `/agents/[slug]` or `/runs/[id]` today.
+No new authorization tier. `addRepository`/`archiveRepository` execute exactly where every other protected-route mutation does: behind the S-117 `middleware.ts` fail-closed gate (single authenticated operator, no roles/permissions matrix — this remains a single-operator personal tool per `product.md` §3). RLS stays deny-all (D11); both actions use the existing server-only service-role client (`createServerClient()`), never a new credential path. No change to `lib/auth/route-policy.ts` is needed — `/repositories` is not `/login` or `/api/auth/logout`, so it falls through to the default `ui` classification and is gated like `/agents/[slug]` or `/runs/[id]` today.
 
 ## 8. Business Logic Implementation
 
@@ -121,7 +121,7 @@ export function parseRunFilter(searchParams: URLSearchParams): RunFilter;   // t
 export function serializeRunFilter(filter: RunFilter): URLSearchParams;      // omits default values so the URL stays clean (?status=all is never written)
 ```
 
-**Pagination decision (resolves PRD Open Question — All-runs pagination, in part).** Rather than true keyset/cursor pagination, this spec uses **cumulative offset paging**: `page` means "show pages 1..page inclusive," and "Load more" is a plain `<Link href="?page=N+1">` (no client-side row accumulation, no new client state) that re-renders the server component with `.range(0, page * PAGE_SIZE - 1)`. This matches the existing codebase's exclusive use of `.range()`-based offset paging (`getAllRunsByAgentSlug`, `getRunEventsInRange`) and needs no new client-side list-merging logic. `PAGE_SIZE = 25`. Cost: a `page=40` load re-reads rows 0..999 every time rather than only the new page — acceptable given `product-context.md` §11's low-volume assumption; flagged in §17 as the thing to revisit if the assumption stops holding.
+**Pagination decision (resolves PRD Open Question — All-runs pagination, in part).** Rather than true keyset/cursor pagination, this spec uses **cumulative offset paging**: `page` means "show pages 1..page inclusive," and "Load more" is a plain `<Link href="?page=N+1">` (no client-side row accumulation, no new client state) that re-renders the server component with `.range(0, page * PAGE_SIZE - 1)`. This matches the existing codebase's exclusive use of `.range()`-based offset paging (`getAllRunsByAgentSlug`, `getRunEventsInRange`) and needs no new client-side list-merging logic. `PAGE_SIZE = 25`. Cost: a `page=40` load re-reads rows 0..999 every time rather than only the new page — acceptable given `product.md` §11's low-volume assumption; flagged in §17 as the thing to revisit if the assumption stops holding.
 
 **Query shape.** One new helper, `getFilteredRuns`, added to the existing `lib/supabase/queries.ts` (alongside `getAllRunsByAgentSlug`, not a new file):
 
@@ -148,7 +148,7 @@ Repository chips (FR2) reuse the **existing** `getEnabledRepositories(client)` h
 
 ### 8.2 Steps panel + log filtering (FR9–FR11)
 
-`lib/domain/run-detail.ts` (existing module, extended) gains `buildStepsPanel(steps: RunStepRow[], eventCountByStep: Record<string, number>): StepPanelRow[]`, mapping each step to `{ id, title, status, duration, eventCount }` — `status` feeds the existing `StatusDot`/step-status color mapping (no new color logic; `run_steps.status` is already a closed enum, not `effective_status` — steps do not have a reaper-computed "effective" state, they are directly written by the agent or the reaper's step-closure per `technical-guidelines.md` §8 "Reaper mirrors the agent's step-closure").
+`lib/domain/run-detail.ts` (existing module, extended) gains `buildStepsPanel(steps: RunStepRow[], eventCountByStep: Record<string, number>): StepPanelRow[]`, mapping each step to `{ id, title, status, duration, eventCount }` — `status` feeds the existing `StatusDot`/step-status color mapping (no new color logic; `run_steps.status` is already a closed enum, not `effective_status` — steps do not have a reaper-computed "effective" state, they are directly written by the agent or the reaper's step-closure per `tech.md` §8 "Reaper mirrors the agent's step-closure").
 
 Event counts per step: a new grouped helper `getEventCountsByStep(client, runId): Promise<Record<string, number>>` — one grouped read (`select step_id, count(*)` — actually PostgREST needs a `count` via a second lightweight query or a computed view; simplest compliant approach: reuse the already-loaded `run_events` window (`selectRecentWindow` output, already fetched for the log viewer) and count client-side in `buildStepsPanel`'s caller, since the log window is already bounded to 2000 events (SD11) — **no new DB read needed**. This is the resolved approach: **event counts are derived from the already-fetched event window, not a new query**, keeping FR9 read-cost at zero marginal DB round-trips.
 
@@ -171,7 +171,7 @@ export function applyLogFilter(lines: LogLine[], filter: LogFilterState): LogLin
 }
 ```
 
-reusing the `@keyframes spin` **already defined** in `styles/globals.css` (per `technical-guidelines.md` §9: "`styles/globals.css` (`pulse`/`spin`/`rise` keyframes...)") but never consumed until now — this is a one-file-plus-one-field fix, not a new animation.
+reusing the `@keyframes spin` **already defined** in `styles/globals.css` (per `tech.md` §9: "`styles/globals.css` (`pulse`/`spin`/`rise` keyframes...)") but never consumed until now — this is a one-file-plus-one-field fix, not a new animation.
 
 ### 8.4 Repository add / archive (FR15–FR17)
 
@@ -198,13 +198,13 @@ export async function getRepositories(
 ): Promise<RepositoryRow[]>; // FR15 list; defaults to excluding archived
 ```
 
-`getSingleInstallation(client): Promise<GithubInstallationRow>` (new, trivial — there is exactly one row per `product-context.md` §11 and `github_installations` is already read for the invoke path's repository resolution) resolves the installation the Add-repository form writes against, so the form has no installation picker (Assumption in PRD §15).
+`getSingleInstallation(client): Promise<GithubInstallationRow>` (new, trivial — there is exactly one row per `product.md` §11 and `github_installations` is already read for the invoke path's repository resolution) resolves the installation the Add-repository form writes against, so the form has no installation picker (Assumption in PRD §15).
 
 **Archive side-effect on the Invoke dialog (FR17 acceptance criterion).** The invoke dialog's repository selector already calls `getEnabledRepositories` (`is_enabled = true and archived_at is null`) — archiving a repository via `UPDATE repositories SET archived_at = now()` automatically removes it from that selector with **no code change to the invoke path**, because the existing filter already excludes archived rows. This is the one place FR17's acceptance criterion is satisfied by an existing query, not new code.
 
 ## 9. Integration Details
 
-No new third-party integration. FR16 explicitly does **not** call the GitHub API (PRD §8 Business Rule) — this is the one place this spec deliberately does *not* integrate with an existing external boundary (the GitHub App), consistent with `technical-guidelines.md` §8's note that "automatic repo sync from the GitHub App is backlog."
+No new third-party integration. FR16 explicitly does **not** call the GitHub API (PRD §8 Business Rule) — this is the one place this spec deliberately does *not* integrate with an existing external boundary (the GitHub App), consistent with `tech.md` §8's note that "automatic repo sync from the GitHub App is backlog."
 
 ## 10. User Interface & Client Behavior
 
@@ -221,7 +221,7 @@ Client-side validation on `AddRepositoryForm` mirrors `parseFullName` (fail fast
 
 ## 11. Performance & Scalability Approach
 
-- **Status-filter-on-a-view caveat (§8.1).** Filtering `v_runs.effective_status` has no index — acceptable at `product-context.md` §11 volume (few agents, non-continuous runs). If this becomes measurably slow, the exit path already exists in the codebase's own precedent: materialize `effective_status` cheaper (e.g., a partial index on `runs.status` combined with a narrower time-window default), not attempted here.
+- **Status-filter-on-a-view caveat (§8.1).** Filtering `v_runs.effective_status` has no index — acceptable at `product.md` §11 volume (few agents, non-continuous runs). If this becomes measurably slow, the exit path already exists in the codebase's own precedent: materialize `effective_status` cheaper (e.g., a partial index on `runs.status` combined with a narrower time-window default), not attempted here.
 - **Cumulative offset paging (§8.1)** re-reads from row 0 on every "Load more" — bounded by `page * PAGE_SIZE`, same cost class as the existing `getAllRunsByAgentSlug` unfiltered read it replaces.
 - **All Runs (FR13)** is the first unfiltered-by-default cross-agent read; existing indexes are `(agent_id, created_at desc)` and `(repository_id, created_at desc)` (§7 of the guidelines) — neither covers an agent-unscoped `created_at desc` scan optimally, but `v_runs` still resolves via the underlying `runs` table's primary sort direction reasonably at current row counts. Flagged, not fixed, per PRD Open Question §18.
 - **PR-link lookup (FR7)** is a new grouped `run_artifacts` read per page of run rows (bounded to `PAGE_SIZE` run ids), never N+1.
@@ -240,7 +240,7 @@ Extends the existing `lib/errors.ts` taxonomy (§6 above) rather than inventing 
 
 ## 14. Testing Strategy
 
-Following the established layer taxonomy (`technical-guidelines.md` §11) and the standing per-story precedent (a Layer 1 + Layer 2 + Layer 2.5 + E2E surface per story, `coverage_gate` PASS on every new pure module):
+Following the established layer taxonomy (`tech.md` §11) and the standing per-story precedent (a Layer 1 + Layer 2 + Layer 2.5 + E2E surface per story, `coverage_gate` PASS on every new pure module):
 
 | Layer | New coverage |
 |---|---|
@@ -270,5 +270,5 @@ Following the established layer taxonomy (`technical-guidelines.md` §11) and th
 
 1. **FR8 connection indicator — resolved here, further refined in v1.1, no sign-off blocking implementation.** The PRD left this open. This spec resolves it as **presentational only, no new Realtime subscription**: Run History and All Runs remain server-rendered, re-fetched lists (no live row insertion under a filter), so the indicator reflects whether the page's last server fetch succeeded, not a live socket state. This avoids the "filtered list + live insert" risk class the PRD explicitly flagged as a reason to *not* decide this without a spec pass. `verifier` (Design Mode) subsequently flagged that this resolution leaves no reachable "disconnected" trigger; §8.1 now states explicitly that **connected is the only state the indicator can render in v1** — not a gap to fill, the honest ceiling of this resolution. If the operator later wants genuinely live-updating filtered lists (or a real disconnected signal), that is a new PRD, not an extension of this one.
 2. **Status-filter-on-a-view performance (§11)** — no action needed now; flagged for the same future revisit as PRD Open Question §18's "All-runs pagination at scale."
-3. **Repository restore — SETTLED during S-148 delivery.** This spec did not add a restore action (an operator needs a direct DB `UPDATE ... SET archived_at = NULL`). That was confirmed acceptable for v1 (no restore UI shipped; recorded as an explicit, confirmed v1 limitation in `DESIGN.md` §5.6 and `docs/technical-guidelines.md` row 1.41), not an oversight.
+3. **Repository restore — SETTLED during S-148 delivery.** This spec did not add a restore action (an operator needs a direct DB `UPDATE ... SET archived_at = NULL`). That was confirmed acceptable for v1 (no restore UI shipped; recorded as an explicit, confirmed v1 limitation in `DESIGN.md` §5.6 and `docs/tech.md` row 1.41), not an oversight.
 4. **`/DESIGN.md` §5.6 authorship — SETTLED (did not happen as hoped).** The anticipated `ux-engineer` pass on the Repositories screen layout did **not** land before Story S-147 was implemented; per the story's own documented fallback instruction, `DESIGN.md` §5.6 was written as an explicit first-pass layout composed from existing primitives instead (flagged in-doc for a future design review, not silently improvised).

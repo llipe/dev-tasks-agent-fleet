@@ -62,7 +62,7 @@ The expected values are unchanged, so no assertion got weaker. The old literals 
 
 | Hit | Disposition |
 | --- | ----------- |
-| `docs/technical-guidelines.md:77` (changelog row 1.59) | History, left as is |
+| `docs/tech.md:77` (changelog row 1.59) | History, left as is |
 | `docs/runbooks/bug-fix-agent.md:44` (`… Got: v26.12.1` (run `fb717a51`, 2026-10-30)) | A quoted historical error message, not a current claim |
 | `workstream/spike-bug-fix-sandbox.md:45` | Dated spike record |
 | `workstream/fidelity-report-471.md` | History |

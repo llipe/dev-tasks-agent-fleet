@@ -33,7 +33,7 @@ Two corrections against the PRD, both sourced from direct codebase inspection (`
 | [`specification-prd-dependency-update-agent.md`](specification-prd-dependency-update-agent.md) | Sibling agent's **spec** — the structural and code-detail template this document follows section-for-section. |
 | [`research-security-analyst-agent-spec-inputs-2026-09-14.md`](archive/research-security-analyst-agent-spec-inputs-2026-09-14.md) | Codebase research this spec is grounded in. Every "reuse verbatim" claim below traces to a file:line citation there. |
 | [`ADR-006-long-step-keepalive-and-clock-invariant.md`](../docs/adr/ADR-006-long-step-keepalive-and-clock-invariant.md) | The heartbeat/clock-invariant mechanism this agent's §9 extends. |
-| [`technical-guidelines.md`](../docs/technical-guidelines.md) | Fleet-wide conventions (data model, integration/timeouts). |
+| [`tech.md`](../docs/tech.md) | Fleet-wide conventions (data model, integration/timeouts). |
 
 ---
 
@@ -167,7 +167,7 @@ No schema migration. Reuses `runs`, `run_steps`, `run_events`, `run_artifacts`, 
 
 `run_artifacts.type` values this agent produces: `audit_report` (metadata: findings grouped by `mechanical`/`manual`/`unscannable`, by tool, by severity, plus before/after counts in `fix` mode), `pull_request` (URL, title), `file` (raw per-tool scanner output, for debugging a classification dispute — PRD §9.1).
 
-> **Panel rendering (issue #241 / PR #243).** The panel's Run Detail page renders the `audit_report` metadata described above as a findings block (summary line + per-finding table; unknown shapes fall back to key/value). This section remains the authority on the artifact shape; see `DESIGN.md` §5.3 and `docs/technical-guidelines.md` §9 for the panel side.
+> **Panel rendering (issue #241 / PR #243).** The panel's Run Detail page renders the `audit_report` metadata described above as a findings block (summary line + per-finding table; unknown shapes fall back to key/value). This section remains the authority on the artifact shape; see `DESIGN.md` §5.3 and `docs/tech.md` §9 for the panel side.
 
 ### 5.2 Seed update (`supabase/seed.sql`)
 

@@ -92,7 +92,7 @@ Status: **Open-W** = write-back only (code already pins the value); **Open-D** =
 | R-28 | S-216 drift 2 | Story S-216 AC10 says `pipeline.py` changes only at imports and metric names. The key, footer and artifact wiring needed more. | Minor | Intended | Open-W | `product-engineer` (story wording) |
 | R-29 | DF-36 | PRD AC-17 says "comment" and the story says "prompt"; the tests cover both. | Minor | Intended | Open-W (story wording) | `product-engineer` |
 | R-30 | DF-37 | AC-14 at L2 uses `max_diff_lines` 2,000; the live check uses the rule's 20,000. | Minor | Intended | S-218 (SC-LIVE-16) | `infra-engineer` |
-| R-31 | S-216/S-217 docs | Foundation docs still carry the old names (`docs/product-context.md`, `docs/technical-guidelines.md`; no `docs/tech.md`). | Minor | Unintended | Open-W | `technical-writer` (propose `dev-tasks migrate docs`) |
+| R-31 | S-216/S-217 docs | Foundation docs still carry the old names (`docs/product.md`, `docs/tech.md`; no `docs/tech.md`). | Minor | Unintended | Open-W | `technical-writer` (propose `dev-tasks migrate docs`) |
 
 **Closed in the integrated tree (no action):** S-216 drift 1 code half (`f475527`), S-216 drift 3 (prompt wording, intended), S-216 drift 4 (selection on Bedrock: removed by S-217), S-216 drift 5 (ADR-010 addendum and technical guidelines updated), S-217 D5 (`18c17a7`), S-217 D7 (`5a10700`).
 

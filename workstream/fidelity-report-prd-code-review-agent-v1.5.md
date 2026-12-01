@@ -46,7 +46,7 @@ Every item below is **non-blocking** to PR readiness and issue completion. Routi
 | DR-08 | PRD AC-4 (`prd-code-review-agent.md:237`) still reads "full content of touched files … dropped largest-first". The spec glossary "expanded diff" (`specification-…:895`) still reads "full head content of touched files". Neither says code files only. AC-4 was already stale before this change (after D-61). | Minor | Unintended | PRD line 237; spec line 895 |
 | DR-09 | Decision numbering in the code-review log jumps from D-64 to D-67, and D-65/D-66 are not used anywhere in code-review artifacts. It may be intentional, for example to avoid clashing with bug-fix D-67, but nothing says so. | Minor | Undetermined | decisions log lines 70-71 |
 
-Checked and not stale: ADR-010 (no fill-order text), `docs/technical-guidelines.md` (no full-file or fill-order text; `docs/tech.md` is absent, old name in use), spec §8.8 context line (generic "full files" clauses, still correct), spec §16 R4, `render.py:789-797`, prompt notes `prompt.py:632`.
+Checked and not stale: ADR-010 (no fill-order text), `docs/tech.md` (no full-file or fill-order text; `docs/tech.md` is absent, old name in use), spec §8.8 context line (generic "full files" clauses, still correct), spec §16 R4, `render.py:789-797`, prompt notes `prompt.py:632`.
 
 ## 4. Edge-case, documentation, and vocabulary outcomes
 

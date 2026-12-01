@@ -110,7 +110,7 @@ All items are **advisory and non-blocking**.
 
 ### DF-471-08 — The foundation doc was updated under its old name
 - **Impact:** Minor · **Intent:** Intended
-- **Evidence:** `docs/technical-guidelines.md:77` (changelog 1.59). `docs/tech.md` does not exist, so writing to the old name avoided splitting the document. CLAUDE.md FR-45 says to write the new name and propose `dev-tasks migrate docs`. The same applies to `docs/product-context.md`.
+- **Evidence:** `docs/tech.md:77` (changelog 1.59). `docs/tech.md` does not exist, so writing to the old name avoided splitting the document. CLAUDE.md FR-45 says to write the new name and propose `dev-tasks migrate docs`. The same applies to `docs/product.md`.
 - **Recommendation:** `technical-writer` / the user: run `dev-tasks migrate docs` separately. No change in this PR.
 
 ### DF-471-09 — PR #472 metadata is stale

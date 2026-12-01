@@ -29,4 +29,4 @@ The context-selection call uses the Anthropic client from `model_adapter.make_cl
 
 - Requirements: [`docs/requirements/prd-code-review-agent.md`](../requirements/prd-code-review-agent.md) (v1.7, D-71, D-79)
 - Workstream: `workstream/specification-prd-code-review-agent.md` (v1.8), `workstream/decisions-code-review-agent.md`
-- Docs updated: [`docs/technical-guidelines.md`](../technical-guidelines.md) (§9, §11, §16, changelog 1.61), [`docs/product-context.md`](../product-context.md) (§5, changelog 1.9), [`docs/adr/ADR-010-code-review-agent-constraints.md`](ADR-010-code-review-agent-constraints.md) (addendum 2026-11-25), [`docs/runbooks/code-review-deployment.md`](../runbooks/code-review-deployment.md) (§1a step 3), [`README.md`](../../README.md) (ADR index)
+- Docs updated: [`docs/tech.md`](../tech.md) (§9, §11, §16, changelog 1.61), [`docs/product.md`](../product.md) (§5, changelog 1.9), [`docs/adr/ADR-010-code-review-agent-constraints.md`](ADR-010-code-review-agent-constraints.md) (addendum 2026-11-25), [`docs/runbooks/code-review-deployment.md`](../runbooks/code-review-deployment.md) (§1a step 3), [`README.md`](../../README.md) (ADR index)
