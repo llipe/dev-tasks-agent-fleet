@@ -266,14 +266,15 @@ const DAY_MS = 86_400_000;
  * cannot be encoded as UTF-8, so either would fail inside the apply function
  * (S-222) as a 500 instead of a 422 (verifier DR-1).
  */
-const UNSAFE_TEXT = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const NUL = String.fromCharCode(0);
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 const UNSAFE_TEXT_MESSAGE = "must not contain a NUL character or an unpaired UTF-16 surrogate";
 
 /** PostgreSQL `timestamptz` input refuses a UTC offset of 16 hours or more (DR-1). */
 const MAX_OFFSET_HOURS = 15;
 
 function isStorableText(value: string): boolean {
-  return !UNSAFE_TEXT.test(value);
+  return !value.includes(NUL) && !LONE_SURROGATE.test(value);
 }
 
 /**

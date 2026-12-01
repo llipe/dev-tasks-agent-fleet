@@ -37,7 +37,9 @@ const OPTS = { now: T, pushRetentionDays: 30 };
 const MIN = 60_000;
 
 /** NUL or an unpaired UTF-16 surrogate: text PostgreSQL refuses (DR-1). */
-const UNSAFE_TEXT = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const isUnsafeText = (text: string): boolean =>
+  text.includes(String.fromCharCode(0)) || LONE_SURROGATE.test(text);
 const DAY = 86_400_000;
 
 const fixtureNames = readdirSync(FIXTURE_DIR)
@@ -1153,8 +1155,8 @@ describe("PostgreSQL-safe values (S-221-AC-3, verifier DR-1)", () => {
   )("rejects %s in %s %j", (_label, name, path, expected, text) => {
     const result = expectRejectedAt(withValue(fixture(name), [...path], text), expected);
     for (const error of errorsOf(result)) {
-      expect(error.message).not.toMatch(UNSAFE_TEXT);
-      expect(error.path).not.toMatch(UNSAFE_TEXT);
+      expect(isUnsafeText(error.message)).toBe(false);
+      expect(isUnsafeText(error.path)).toBe(false);
       expect(error.message).not.toContain("abcd");
     }
   });
@@ -1182,7 +1184,7 @@ describe("PostgreSQL-safe values (S-221-AC-3, verifier DR-1)", () => {
     const push = expectAccepted(withValue(snap, ["issues", 0, "title"], "Ship it 🚀"));
     expect(push.kind === "snapshot" && push.issues[0].title).toBe("Ship it 🚀");
     const ignored = expectAccepted(withValue(snap, ["issues", 0, "x_future"], "a\u0000\uD800"));
-    expect(JSON.stringify(ignored)).not.toMatch(UNSAFE_TEXT);
+    expect(isUnsafeText(JSON.stringify(ignored))).toBe(false);
   });
 
   const TIMESTAMP_PLACES: Array<[string, PathPart[], string]> = [
@@ -1374,8 +1376,8 @@ describe("RT-07 randomized mutations", () => {
           expect(error.message, context).not.toContain("98765432123");
           expect(error.path.length, context).toBeLessThanOrEqual(200);
           expect(error.path, context).not.toContain("MARKER");
-          expect(error.message, context).not.toMatch(UNSAFE_TEXT);
-          expect(error.path, context).not.toMatch(UNSAFE_TEXT);
+          expect(isUnsafeText(error.message), context).toBe(false);
+          expect(isUnsafeText(error.path), context).toBe(false);
         }
       }
       if (mustStayValid) expect(result.ok, context).toBe(true);
