@@ -1,0 +1,193 @@
+/**
+ * S-220 (#488) — Control Tower lifecycle queries (spec §5.1, §6.3, §7).
+ *
+ * PostgREST through the service-role client (the tower tables are RLS
+ * deny-all, D-22). Each helper is one request, so each is one statement. The
+ * schema is the final authority: the name pattern, the threshold range, the
+ * public-id alphabet, the 32-byte hash and the one-active-token index are all
+ * CHECKs or indexes of `20261201120000_tower_schema.sql`.
+ *
+ * Errors become a `DatabaseError` built from the Postgres code and message
+ * only. The `details` field is dropped on purpose: for a failed insert it can
+ * echo the row, and a token row holds the secret's hash.
+ *
+ * Later stories add the `tower_apply_push` RPC call (S-222) and the read
+ * queries (S-225) to this file.
+ */
+
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { DatabaseError } from "@/lib/supabase/errors";
+import type { TowerLifecycleStore } from "@/lib/domain/tower-repository-save";
+import {
+  TOWER_LAST_USED_INTERVAL_MS,
+  type TowerTokenLookupRow,
+  type VerifyTowerTokenDeps,
+} from "@/lib/tower/token";
+
+const UNIQUE_VIOLATION = "23505";
+const FOREIGN_KEY_VIOLATION = "23503";
+const ONE_ACTIVE_INDEX = "uq_tower_tokens_one_active";
+
+interface PgError {
+  code?: string;
+  message?: string;
+}
+
+function dbError(operation: string, error: PgError | null | undefined): DatabaseError {
+  return new DatabaseError(operation, error ? { code: error.code, message: error.message } : undefined);
+}
+
+/** PostgREST sends `bytea` as `\x` + hex in both directions. */
+const toBytea = (b: Uint8Array) => `\\x${Buffer.from(b).toString("hex")}`;
+function fromBytea(v: unknown): Buffer {
+  return typeof v === "string" && v.startsWith("\\x") ? Buffer.from(v.slice(2), "hex") : Buffer.alloc(0);
+}
+
+export async function insertTowerRepository(
+  client: SupabaseClient,
+  fullName: string,
+): Promise<{ id: string } | "duplicate"> {
+  const r = await client.from("tower_repositories").insert({ full_name: fullName }).select("id").single();
+  if (r.error) {
+    if (r.error.code === UNIQUE_VIOLATION) return "duplicate";
+    throw dbError("insertTowerRepository", r.error);
+  }
+  return { id: (r.data as { id: string }).id };
+}
+
+export async function insertTowerChangeMarker(client: SupabaseClient, repositoryId: string): Promise<void> {
+  const r = await client.from("tower_change_markers").insert({ repository_id: repositoryId });
+  if (r.error) throw dbError("insertTowerChangeMarker", r.error);
+}
+
+export async function insertTowerToken(
+  client: SupabaseClient,
+  repositoryId: string,
+  publicId: string,
+  secretHash: Uint8Array,
+): Promise<"ok" | "not_found" | "active_exists"> {
+  const r = await client.from("tower_tokens").insert({
+    repository_id: repositoryId,
+    public_id: publicId,
+    secret_hash: toBytea(secretHash),
+  });
+  if (r.error) {
+    if (r.error.code === FOREIGN_KEY_VIOLATION) return "not_found";
+    if (r.error.code === UNIQUE_VIOLATION && (r.error.message ?? "").includes(ONE_ACTIVE_INDEX)) {
+      return "active_exists";
+    }
+    throw dbError("insertTowerToken", r.error);
+  }
+  return "ok";
+}
+
+/** Revoke the repository's active token, if any; returns how many rows were revoked (0 or 1). */
+export async function revokeActiveTowerToken(
+  client: SupabaseClient,
+  repositoryId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const r = await client
+    .from("tower_tokens")
+    .update({ revoked_at: now.toISOString() })
+    .eq("repository_id", repositoryId)
+    .is("revoked_at", null)
+    .select("id");
+  if (r.error) throw dbError("revokeActiveTowerToken", r.error);
+  return (r.data ?? []).length;
+}
+
+export async function towerRepositoryExists(client: SupabaseClient, repositoryId: string): Promise<boolean> {
+  const r = await client.from("tower_repositories").select("id").eq("id", repositoryId).maybeSingle();
+  if (r.error) throw dbError("towerRepositoryExists", r.error);
+  return r.data !== null;
+}
+
+/** Everything under the repository cascades (spec §5.1). */
+export async function deleteTowerRepository(client: SupabaseClient, repositoryId: string): Promise<boolean> {
+  const r = await client.from("tower_repositories").delete().eq("id", repositoryId).select("id");
+  if (r.error) throw dbError("deleteTowerRepository", r.error);
+  return (r.data ?? []).length > 0;
+}
+
+export async function setTowerStaleThresholdHours(
+  client: SupabaseClient,
+  repositoryId: string,
+  hours: number | null,
+): Promise<boolean> {
+  const r = await client
+    .from("tower_repositories")
+    .update({ stale_threshold_hours: hours })
+    .eq("id", repositoryId)
+    .select("id");
+  if (r.error) throw dbError("setTowerStaleThresholdHours", r.error);
+  return (r.data ?? []).length > 0;
+}
+
+/** The token row for a public id, with its hash, or null. Server-side only. */
+export async function findTowerTokenByPublicId(
+  client: SupabaseClient,
+  publicId: string,
+): Promise<TowerTokenLookupRow | null> {
+  const r = await client
+    .from("tower_tokens")
+    .select("id, repository_id, secret_hash, revoked_at, last_used_at")
+    .eq("public_id", publicId)
+    .maybeSingle();
+  if (r.error) throw dbError("findTowerTokenByPublicId", r.error);
+  if (!r.data) return null;
+  const row = r.data as {
+    id: string;
+    repository_id: string;
+    secret_hash: unknown;
+    revoked_at: string | null;
+    last_used_at: string | null;
+  };
+  return {
+    tokenId: row.id,
+    repositoryId: row.repository_id,
+    secretHash: fromBytea(row.secret_hash),
+    revokedAt: row.revoked_at,
+    lastUsedAt: row.last_used_at,
+  };
+}
+
+/**
+ * Set `last_used_at` unless it was set less than a minute ago. The condition is
+ * in the statement, so concurrent verifications write it once (spec §7).
+ */
+export async function touchTowerTokenLastUsed(
+  client: SupabaseClient,
+  tokenId: string,
+  now: Date,
+): Promise<void> {
+  const cutoff = new Date(now.getTime() - TOWER_LAST_USED_INTERVAL_MS).toISOString();
+  const r = await client
+    .from("tower_tokens")
+    .update({ last_used_at: now.toISOString() })
+    .eq("id", tokenId)
+    .or(`last_used_at.is.null,last_used_at.lte."${cutoff}"`);
+  if (r.error) throw dbError("touchTowerTokenLastUsed", r.error);
+}
+
+/** The store the `/tower` Server Actions use. */
+export function towerLifecycleStore(client: SupabaseClient): TowerLifecycleStore {
+  return {
+    insertRepository: (fullName) => insertTowerRepository(client, fullName),
+    insertChangeMarker: (id) => insertTowerChangeMarker(client, id),
+    insertToken: (id, publicId, hash) => insertTowerToken(client, id, publicId, hash),
+    revokeActiveToken: (id) => revokeActiveTowerToken(client, id),
+    repositoryExists: (id) => towerRepositoryExists(client, id),
+    deleteRepository: (id) => deleteTowerRepository(client, id),
+    setStaleThreshold: (id, hours) => setTowerStaleThresholdHours(client, id, hours),
+  };
+}
+
+/** The lookup and `last_used_at` writer `verifyTowerToken` needs (used by S-223's route). */
+export function towerTokenVerifyDeps(client: SupabaseClient): VerifyTowerTokenDeps {
+  return {
+    lookup: (publicId) => findTowerTokenByPublicId(client, publicId),
+    touch: (tokenId, now) => touchTowerTokenLastUsed(client, tokenId, now),
+  };
+}
