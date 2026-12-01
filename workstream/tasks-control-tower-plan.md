@@ -105,7 +105,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 2.16 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`
   - [x] 2.17 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
-- [ ] 3.0 Implement Story S-220: Tower token and repository lifecycle (register, rotate, revoke, remove, threshold) — [#488](https://github.com/llipe/dev-tasks-agent-fleet/issues/488)
+- [x] 3.0 Implement Story S-220: Tower token and repository lifecycle (register, rotate, revoke, remove, threshold) — [#488](https://github.com/llipe/dev-tasks-agent-fleet/issues/488)
 
   > Note: As the owner, I want to register a repository and manage its token and stale threshold, so that its CLI can report and a leaked token can be stopped without touching other repositories.
 
@@ -132,7 +132,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 3.21 [panel] The token lookup is not retried (`.retry(false)`), so a database outage fails fast (verifier D-2); test that a failing lookup errors after one attempt
   - [x] 3.22 [panel] The token hash (hex) never appears in a thrown error or `logDetail`; register and rotate results have exactly their documented keys (qa gap 3)
   - [x] 3.23 [panel] A failed cleanup delete after a failed register returns `rollback_failed`, not swallowed (verifier D-6)
-  - [ ] 3.24 [panel] Re-run tests and quality gates (`test`, `lint`, `format:check`, `typecheck`, `audit`); integration tests in CI
+  - [x] 3.24 [panel] Re-run tests and quality gates (`test`, `lint`, `format:check`, `typecheck`, `audit`); integration tests in CI
 
 - [ ] 4.0 Implement Story S-222: `tower_apply_push`: merge, deduplicate, place events, summarize — [#490](https://github.com/llipe/dev-tasks-agent-fleet/issues/490)
 
