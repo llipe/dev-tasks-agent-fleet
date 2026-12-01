@@ -110,20 +110,20 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   - [x] 3.1 [panel] Unit tests for `token.ts`, then the module (D-11, D-23, D-50, D-54, D-55)
   - [x] 3.2 [panel] Integration tests for the lifecycle, then `tower-repository-save.ts` and the queries
-  - [ ] 3.3 [panel] Server Actions returning typed results
+  - [x] 3.3 [panel] Server Actions returning typed results
   - [x] 3.4 [panel] Migration: none — uses S-219's tables unchanged
-  - [ ] 3.5 [panel] Verify Acceptance Criterion: `generateTowerToken()` returns `twr_<12 characters of a-z2-7>.<43 base64url>` (D-55) and the SHA-256 hash of the secret; the plain token is returned to the caller once and is not stored.
-  - [ ] 3.6 [panel] Verify Acceptance Criterion: `verifyTowerToken(header)` returns the repository id for a valid active token, and the same negative result for a missing header, a malformed header, an unknown id, a wrong secret and a revoked token.
-  - [ ] 3.7 [panel] Verify Acceptance Criterion: The comparison uses `timingSafeEqual`; for a well-formed token an unknown id still performs one comparison against a dummy hash and a revoked token is compared before it is refused; a malformed header, or a scheme other than case-sensitive `Bearer`, is refused without a database call (D-54, D-55).
-  - [ ] 3.8 [panel] Verify Acceptance Criterion: `registerTowerRepository` creates the repository, its token and its change marker, and returns the plain token; an uppercase name is normalized to lowercase; a duplicate (after normalization) returns `already_registered`; an invalid name returns `invalid_name` (D-50).
-  - [ ] 3.9 [panel] Verify Acceptance Criterion: `rotateTowerToken` revokes the old token and issues a new one atomically; the old one no longer verifies (AC-5).
-  - [ ] 3.10 [panel] Verify Acceptance Criterion: `revokeTowerToken` leaves the repository with no active token and is a no-op `ok` when none is active; rotating after a revoke issues a new token (D-51); `removeTowerRepository` deletes the repository and everything under it.
-  - [ ] 3.11 [panel] Verify Acceptance Criterion: `setTowerStaleThreshold` accepts 1–720 or null and rejects anything else.
-  - [ ] 3.12 [panel] Verify Acceptance Criterion: No function logs the token or the header.
-  - [ ] 3.13 [panel] Unit Tests: token format, parse, hash, every negative variant, the dummy-compare path (spy on `timingSafeEqual`)
+  - [x] 3.5 [panel] Verify Acceptance Criterion: `generateTowerToken()` returns `twr_<12 characters of a-z2-7>.<43 base64url>` (D-55) and the SHA-256 hash of the secret; the plain token is returned to the caller once and is not stored.
+  - [x] 3.6 [panel] Verify Acceptance Criterion: `verifyTowerToken(header)` returns the repository id for a valid active token, and the same negative result for a missing header, a malformed header, an unknown id, a wrong secret and a revoked token.
+  - [x] 3.7 [panel] Verify Acceptance Criterion: The comparison uses `timingSafeEqual`; for a well-formed token an unknown id still performs one comparison against a dummy hash and a revoked token is compared before it is refused; a malformed header, or a scheme other than case-sensitive `Bearer`, is refused without a database call (D-54, D-55).
+  - [x] 3.8 [panel] Verify Acceptance Criterion: `registerTowerRepository` creates the repository, its token and its change marker, and returns the plain token; an uppercase name is normalized to lowercase; a duplicate (after normalization) returns `already_registered`; an invalid name returns `invalid_name` (D-50).
+  - [x] 3.9 [panel] Verify Acceptance Criterion: `rotateTowerToken` revokes the old token and issues a new one atomically; the old one no longer verifies (AC-5).
+  - [x] 3.10 [panel] Verify Acceptance Criterion: `revokeTowerToken` leaves the repository with no active token and is a no-op `ok` when none is active; rotating after a revoke issues a new token (D-51); `removeTowerRepository` deletes the repository and everything under it.
+  - [x] 3.11 [panel] Verify Acceptance Criterion: `setTowerStaleThreshold` accepts 1–720 or null and rejects anything else.
+  - [x] 3.12 [panel] Verify Acceptance Criterion: No function logs the token or the header.
+  - [x] 3.13 [panel] Unit Tests: token format, parse, hash, every negative variant, the dummy-compare path (spy on `timingSafeEqual`)
   - [ ] 3.14 [panel] Integration Tests: register, duplicate, rotate, revoke, remove with cascade, threshold bounds, against real Postgres
-  - [ ] 3.15 [panel] Edge-Case Matrix: header with extra whitespace, wrong prefix, two dots, 10 KB header; rotate twice; revoke with no active token
-  - [ ] 3.16 [panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-5 → rotation integration case; each story AC → a named case)
+  - [x] 3.15 [panel] Edge-Case Matrix: header with extra whitespace, wrong prefix, two dots, 10 KB header; rotate twice; revoke with no active token
+  - [x] 3.16 [panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-5 → rotation integration case; each story AC → a named case)
   - [ ] 3.17 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
   - [ ] 3.18 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 

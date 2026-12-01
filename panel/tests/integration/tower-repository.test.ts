@@ -486,8 +486,16 @@ describe.skipIf(!probe.available)(
 
       it("TC-220-22: with the database unreachable, every call is typed and leaks nothing", async () => {
         const { id, token } = await register("s220/riel");
-        const dead = createClient("http://127.0.0.1:1", localRestConfig().serviceKey || "x", {
+        // Every request fails at once, as with the database down: a closed port
+        // can take longer than the test timeout to give up.
+        const { url, serviceKey } = localRestConfig();
+        const dead = createClient(url, serviceKey || "x", {
           auth: { persistSession: false },
+          global: {
+            fetch: async () => {
+              throw new TypeError("fetch failed");
+            },
+          },
         });
         const deadStore = towerLifecycleStore(dead);
         const results = [
@@ -511,7 +519,7 @@ describe.skipIf(!probe.available)(
         expect(all).not.toContain(secretOf(token));
         // The real database was not changed by the failed calls.
         await expect(verify(token)).resolves.toMatchObject({ ok: true, repositoryId: id });
-      });
+      }, 30_000);
     });
   },
 );
