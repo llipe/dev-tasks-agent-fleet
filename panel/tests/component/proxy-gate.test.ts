@@ -236,7 +236,10 @@ describe("middleware matcher — static assets are not gated (edge case)", () =>
   // The matcher decides whether the middleware runs AT ALL. A static asset must
   // be excluded so the gate never fires on it. We assert the exported matcher
   // regex directly (the runtime uses it to decide invocation).
-  const pattern = config.matcher[0];
+  // S-225: the static-asset entry is the LAST one (the first gates `/api/**`
+  // whatever its suffix). The full matcher set, compiled the way Next compiles
+  // it, is pinned by tests/unit/proxy-matcher.test.ts.
+  const pattern = config.matcher[config.matcher.length - 1];
   const re = new RegExp(`^${pattern}$`);
 
   it("excludes _next/static, _next/image, favicon, and image assets", () => {
