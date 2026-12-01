@@ -6,6 +6,8 @@ import {
   checkProtectedRedirect,
   checkSignupRejected,
   checkSseUnauthorized,
+  checkTowerIngestRejected,
+  checkTowerReadRejected,
   checkWebhookRejected,
   evaluateAuthGate,
   extractSecretNames,
@@ -34,6 +36,12 @@ const SSE_OK = { status: 401 };
 const SIGNUP_OK = { rejected: true, message: "Signups not allowed for this instance" };
 const INTERNAL_OK = { status: 401 };
 const WEBHOOK_OK = { status: 401 };
+// S-227 (D-26, D-40): the ingest handler's own 401 body, and the login gate's
+// 401 JSON for an `/api/**` read with no session.
+const TOWER_INGEST_OK = { status: 401, body: '{"status":"unauthorized"}' };
+const TOWER_READ_OK = { status: 401, body: '{"error":"UNAUTHORIZED"}' };
+/** The login gate's body: a 401 the ingest probe must NOT accept (D-40). */
+const LOGIN_GATE_BODY = '{"error":"UNAUTHORIZED"}';
 
 /** A fully correct deployment: every check passes. */
 const GATE_INPUT_OK = {
@@ -43,6 +51,8 @@ const GATE_INPUT_OK = {
   signupProbe: SIGNUP_OK,
   internalProbe: INTERNAL_OK,
   webhookProbe: WEBHOOK_OK,
+  towerIngestProbe: TOWER_INGEST_OK,
+  towerReadProbe: TOWER_READ_OK,
 };
 
 describe("checkEnvNames — auth env var NAMES present (names only, never values)", () => {
@@ -420,8 +430,8 @@ describe("evaluateAuthGate — the release-gate verdict (both directions)", () =
   it("is fail-closed on an EMPTY object (no probes collected at all)", () => {
     const v = evaluateAuthGate({});
     expect(v.pass).toBe(false);
-    // All six checks should contribute a reason.
-    expect(v.reasons.length).toBe(6);
+    // All eight checks should contribute a reason.
+    expect(v.reasons.length).toBe(8);
   });
 
   it("reports EVERY failing reason, not just the first (multiple violations)", () => {
@@ -432,8 +442,176 @@ describe("evaluateAuthGate — the release-gate verdict (both directions)", () =
       signupProbe: { rejected: false },
       internalProbe: { status: 200 },
       webhookProbe: { status: 202 },
+      towerIngestProbe: { status: 202, body: '{"status":"accepted"}' },
+      towerReadProbe: { status: 200, body: "[]" },
     });
     expect(v.pass).toBe(false);
-    expect(v.reasons.length).toBe(6);
+    expect(v.reasons.length).toBe(8);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// S-227 (#495) — the two Control Tower probes (spec §12, D-26, D-40, ADR-007).
+// Test plan §3.9: TC-227-04, -05, -06, -12.
+// ---------------------------------------------------------------------------
+
+/** Every non-401 status TC-227-05 names, plus a missing one. */
+const NOT_401: Array<number | null> = [200, 202, 302, 403, 404, 500, 503, null];
+
+describe("checkTowerIngestRejected — POST /api/tower/ingest with no token (D-40)", () => {
+  it("TC-227-04: passes on 401 with the handler's exact body", () => {
+    expect(checkTowerIngestRejected(TOWER_INGEST_OK)).toEqual({ ok: true, reason: null });
+  });
+
+  it("passes when the handler's body arrives with surrounding whitespace", () => {
+    expect(
+      checkTowerIngestRejected({ status: 401, body: ' { "status": "unauthorized" }\n' }).ok,
+    ).toBe(true);
+  });
+
+  it("TC-227-05: fails on every other status, naming the ingest probe", () => {
+    for (const status of NOT_401) {
+      const r = checkTowerIngestRejected({ status, body: '{"status":"unauthorized"}' });
+      expect(r.ok, String(status)).toBe(false);
+      expect(r.reason, String(status)).toMatch(/tower ingest probe/i);
+    }
+  });
+
+  it("TC-227-05: a timeout, a missing probe or garbage fails closed", () => {
+    for (const probe of [{ error: "timeout" }, undefined, null, {}, "401", 401]) {
+      const r = checkTowerIngestRejected(probe);
+      expect(r.ok, JSON.stringify(probe)).toBe(false);
+      expect(r.reason).toMatch(/tower ingest probe/i);
+    }
+  });
+
+  it("TC-227-12: a 401 with the login gate's body fails — the route is behind the login gate (D-40)", () => {
+    const r = checkTowerIngestRejected({ status: 401, body: LOGIN_GATE_BODY });
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/tower ingest probe/i);
+    expect(r.reason).toMatch(/login gate/i);
+  });
+
+  it("TC-227-12: a 401 with an empty, wrong, extended or non-JSON body fails", () => {
+    for (const body of [
+      "",
+      '{"status":"forbidden"}',
+      '{"status":"unauthorized","extra":1}',
+      '{"status":"UNAUTHORIZED"}',
+      '["unauthorized"]',
+      '"unauthorized"',
+      "<html>401</html>",
+      "{not json",
+      undefined,
+    ]) {
+      const r = checkTowerIngestRejected({ status: 401, body });
+      expect(r.ok, String(body)).toBe(false);
+      expect(r.reason).toMatch(/tower ingest probe/i);
+    }
+  });
+
+  it("never echoes the response body in its reason", () => {
+    const r = checkTowerIngestRejected({ status: 401, body: '{"status":"QQMARKERQQ"}' });
+    expect(r.reason).not.toContain("QQMARKERQQ");
+  });
+});
+
+describe("checkTowerReadRejected — GET /api/tower/repositories with no session (D-26)", () => {
+  it("TC-227-04: passes on 401 with a JSON object body", () => {
+    expect(checkTowerReadRejected(TOWER_READ_OK)).toEqual({ ok: true, reason: null });
+    expect(checkTowerReadRejected({ status: 401, body: '{"error":"unauthorized"}' }).ok).toBe(true);
+  });
+
+  it("TC-227-05: fails on every other status, naming the read probe", () => {
+    for (const status of NOT_401) {
+      const r = checkTowerReadRejected({ status, body: LOGIN_GATE_BODY });
+      expect(r.ok, String(status)).toBe(false);
+      expect(r.reason, String(status)).toMatch(/tower read probe/i);
+    }
+  });
+
+  it("TC-227-05: a 302 (a page-style redirect) fails: an /api/** path must answer 401 JSON (C7)", () => {
+    const r = checkTowerReadRejected({ status: 302, body: "" });
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/302/);
+  });
+
+  it("TC-227-05: a 200 is reported as an anonymous read", () => {
+    const r = checkTowerReadRejected({ status: 200, body: '{"repositories":[]}' });
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/anonymous/i);
+  });
+
+  it("TC-227-05: a timeout, a missing probe or garbage fails closed", () => {
+    for (const probe of [{ error: "timeout" }, undefined, null, {}, "401"]) {
+      const r = checkTowerReadRejected(probe);
+      expect(r.ok, JSON.stringify(probe)).toBe(false);
+      expect(r.reason).toMatch(/tower read probe/i);
+    }
+  });
+
+  it("a 401 whose body is not a JSON object fails (spec §13: read endpoints answer JSON)", () => {
+    for (const body of ["", "<html>401</html>", "[]", "null", '"x"', "{not json", undefined]) {
+      expect(checkTowerReadRejected({ status: 401, body }).ok, String(body)).toBe(false);
+    }
+  });
+});
+
+describe("evaluateAuthGate — the two tower probes together (TC-227-06)", () => {
+  const ingestFails = { status: 401, body: LOGIN_GATE_BODY };
+  const readFails = { status: 302, body: "" };
+
+  it("both pass: the gate passes", () => {
+    const v = evaluateAuthGate(GATE_INPUT_OK);
+    expect(v.pass).toBe(true);
+    expect(v.checks.towerIngestRejected.ok).toBe(true);
+    expect(v.checks.towerReadRejected.ok).toBe(true);
+  });
+
+  it("only the ingest probe fails: one reason, naming it", () => {
+    const v = evaluateAuthGate({ ...GATE_INPUT_OK, towerIngestProbe: ingestFails });
+    expect(v.pass).toBe(false);
+    expect(v.reasons).toHaveLength(1);
+    expect(v.reasons[0]).toMatch(/tower ingest probe/i);
+  });
+
+  it("only the read probe fails: one reason, naming it", () => {
+    const v = evaluateAuthGate({ ...GATE_INPUT_OK, towerReadProbe: readFails });
+    expect(v.pass).toBe(false);
+    expect(v.reasons).toHaveLength(1);
+    expect(v.reasons[0]).toMatch(/tower read probe/i);
+  });
+
+  it("both fail: two reasons", () => {
+    const v = evaluateAuthGate({
+      ...GATE_INPUT_OK,
+      towerIngestProbe: ingestFails,
+      towerReadProbe: readFails,
+    });
+    expect(v.pass).toBe(false);
+    expect(v.reasons).toHaveLength(2);
+    expect(v.reasons.join(" ")).toMatch(/tower ingest probe/i);
+    expect(v.reasons.join(" ")).toMatch(/tower read probe/i);
+  });
+
+  it("TC-227-05: a missing tower probe field fails closed with one reason", () => {
+    for (const field of ["towerIngestProbe", "towerReadProbe"] as const) {
+      const input: Record<string, unknown> = { ...GATE_INPUT_OK };
+      delete input[field];
+      const v = evaluateAuthGate(input);
+      expect(v.pass, field).toBe(false);
+      expect(v.reasons, field).toHaveLength(1);
+    }
+  });
+
+  it("TC-227-05 / 9.13: a timeout or a 5xx on either probe fails the gate", () => {
+    for (const probe of [
+      { error: "curl: (28) Operation timed out" },
+      { status: 500 },
+      { status: 503 },
+    ]) {
+      expect(evaluateAuthGate({ ...GATE_INPUT_OK, towerIngestProbe: probe }).pass).toBe(false);
+      expect(evaluateAuthGate({ ...GATE_INPUT_OK, towerReadProbe: probe }).pass).toBe(false);
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +33,8 @@ const OK = {
   signupProbe: { rejected: true },
   internalProbe: { status: 401 },
   webhookProbe: { status: 401 },
+  towerIngestProbe: { status: 401, body: '{"status":"unauthorized"}' },
+  towerReadProbe: { status: 401, body: '{"error":"UNAUTHORIZED"}' },
 };
 
 beforeAll(() => {
@@ -107,8 +109,59 @@ describe("panel-auth-check CLI — exit-code contract (release gate)", () => {
     expect(r.stderr).toMatch(/WEBHOOK_PROBE_TOKEN/);
   });
 
+  // TC-227-02 (S-227, D-40): each tower violation exits 1 with a reason naming its probe.
+  it.each([
+    [
+      "the ingest probe answers 200",
+      { towerIngestProbe: { status: 200, body: "{}" } },
+      /tower ingest probe/i,
+    ],
+    [
+      "the read probe answers 302",
+      { towerReadProbe: { status: 302, body: "" } },
+      /tower read probe/i,
+    ],
+    [
+      "the ingest probe answers 401 with the login gate's body",
+      { towerIngestProbe: { status: 401, body: '{"error":"UNAUTHORIZED"}' } },
+      /tower ingest probe/i,
+    ],
+  ])("TC-227-02: exits 1 when %s", (label, over, reason) => {
+    const p = join(dir, `tower-${label.replace(/\W+/g, "-")}.json`);
+    writeFileSync(p, JSON.stringify({ ...OK, ...over }));
+    const r = run(p);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/BLOCKED/i);
+    expect(r.stderr).toMatch(reason);
+  });
+
   it("is fail-closed: unreadable/garbage input exits non-zero", () => {
     expect(run(garbageInput).status).toBe(1);
     expect(run(join(dir, "does-not-exist.json")).status).toBe(1);
+  });
+});
+
+// S-227 verifier DR-4: the wrapper runs under `set -u`, and bash < 4.4 (macOS
+// 3.2) treats "${arr[@]}" of an EMPTY array as unbound, so the probe would
+// abort and block the release falsely. The parser cannot see shell expansion,
+// so this guards the wrapper's source: every array expansion is the safe
+// ${arr[@]+"${arr[@]}"} form.
+describe("verify-panel-auth.sh — array expansions are safe under set -u on old bash", () => {
+  const SCRIPT = fileURLToPath(new URL("../../../scripts/verify-panel-auth.sh", import.meta.url));
+  const source = readFileSync(SCRIPT, "utf8");
+
+  it("runs with set -u (the condition that makes a bare empty expansion fatal)", () => {
+    expect(source).toMatch(/^set -euo pipefail$/m);
+  });
+
+  it('never expands an array as a bare "${name[@]}"', () => {
+    const code = source
+      .split("\n")
+      .filter((l) => !l.trimStart().startsWith("#"))
+      .join("\n");
+    const bare = [...code.matchAll(/(\$\{(\w+)\[@\]\+)?"\$\{(\w+)\[@\]\}"/g)].filter((m) => !m[1]);
+    expect(bare.map((m) => m[0])).toEqual([]);
+    // The tower probe's optional curl arguments use the guarded form.
+    expect(code).toContain('${data[@]+"${data[@]}"}');
   });
 });

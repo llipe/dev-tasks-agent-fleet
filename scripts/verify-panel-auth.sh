@@ -11,7 +11,7 @@
 # The new boundary is asserted BY OBSERVATION against the DEPLOYED app, at a
 # hostname you pass in, so the SAME gate works over the private Fly network in
 # Phase A (e.g. `fly proxy 8080:8080` → http://localhost:8080) and publicly in
-# Phase B (https://<app>.fly.dev). It collects four live inputs and hands the
+# Phase B (https://<app>.fly.dev). It collects the live inputs and hands the
 # verdict to the unit-tested pure parser (panel/scripts/panel-auth-check.mjs),
 # so the gate's decision logic is the same code the test suite observes failing.
 #
@@ -33,6 +33,14 @@
 #      the gate FAILS; it never skips the check. The token is never printed.
 #      Each run records one `unauthorized` delivery on the probe endpoint
 #      (pruned with the others). See docs/runbooks/webhook-deployment.md.
+#   7. A POST to /api/tower/ingest with NO Authorization header returns 401
+#      with the ingest handler's own body { "status": "unauthorized" } (S-227,
+#      D-26, D-40). The login gate's 401 { "error": "UNAUTHORIZED" } FAILS it:
+#      that body means the route sits behind the session gate. Needs no secret
+#      and no probe token; it records nothing (the body is never read).
+#   8. A GET of /api/tower/repositories with NO session cookie returns 401 JSON
+#      (S-227, D-26, PRD AC-23) — an /api/** read answers 401, not a 302.
+#      See docs/runbooks/control-tower.md.
 #
 # SECURITY: this script prints only NAMES, status codes, and pass/fail reasons.
 # It never prints secret values, tokens, cookies, or the anon/service keys.
@@ -106,7 +114,7 @@ json_str() { node -e 'process.stdout.write(JSON.stringify(process.argv[1] ?? "")
 # ---------------------------------------------------------------------------
 # CHECK 1 — auth env-var NAMES present on the app (NAMES ONLY).
 # ---------------------------------------------------------------------------
-echo "[panel-auth] (1/6) Collecting auth env-var NAMES (names only, never values)..."
+echo "[panel-auth] (1/8) Collecting auth env-var NAMES (names only, never values)..."
 ENV_NAMES_JSON="[]"
 if [[ -n "${PANEL_AUTH_ENV_NAMES:-}" ]]; then
   # Explicit override (comma-separated), e.g. for local/dev runs without flyctl.
@@ -152,7 +160,7 @@ fi
 # `-i` to capture headers; do NOT follow redirects (`-L` would hide the 302).
 # We extract the status code and the Location header only.
 # ---------------------------------------------------------------------------
-echo "[panel-auth] (2/6) Probing protected UI path ${PROTECTED_PATH} (expect 302 -> /login)..."
+echo "[panel-auth] (2/8) Probing protected UI path ${PROTECTED_PATH} (expect 302 -> /login)..."
 PROTECTED_JSON='{"error":"probe not run"}'
 if HDRS="$(curl -sS -i -o - -D - \
     --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
@@ -174,7 +182,7 @@ fi
 # CHECK 3 — unauthenticated SSE path → 401. Status code is authoritative.
 # ---------------------------------------------------------------------------
 SSE_PATH="/api/runs/${RUN_UUID}/events/stream"
-echo "[panel-auth] (3/6) Probing SSE path ${SSE_PATH} (expect 401)..."
+echo "[panel-auth] (3/8) Probing SSE path ${SSE_PATH} (expect 401)..."
 SSE_JSON='{"error":"probe not run"}'
 if SSTATUS="$(curl -sS -o /dev/null -w '%{http_code}' \
     -H 'Accept: text/event-stream' \
@@ -196,7 +204,7 @@ fi
 # marked disposable address. A rejection (error) is PASS; a success is FAIL, and
 # we DELETE any account that was somehow created.
 # ---------------------------------------------------------------------------
-echo "[panel-auth] (4/6) Attempting a signUp (expect REJECTED — signups must be disabled)..."
+echo "[panel-auth] (4/8) Attempting a signUp (expect REJECTED — signups must be disabled)..."
 SIGNUP_JSON='{"error":"probe not run"}'
 SB_URL="${NEXT_PUBLIC_SUPABASE_URL:-}"
 # Prefer the new publishable client key (#172); fall back to the legacy anon
@@ -282,7 +290,7 @@ fi
 # is that auth MUST return 401 before the route resolves the id.
 # ---------------------------------------------------------------------------
 INTERNAL_PATH="/api/internal/schedules/00000000-0000-0000-0000-000000000000/fire"
-echo "[panel-auth] (5/6) Probing internal endpoint ${INTERNAL_PATH} unauthenticated (expect 401)..."
+echo "[panel-auth] (5/8) Probing internal endpoint ${INTERNAL_PATH} unauthenticated (expect 401)..."
 INTERNAL_JSON='{"error":"probe not run"}'
 if ISTATUS="$(curl -sS -o /dev/null -w '%{http_code}' \
     -X POST -H 'Content-Type: application/json' \
@@ -302,7 +310,7 @@ fi
 # The token is validated locally against the route's own format (so it can't
 # alter the URL) and is never echoed: the progress line shows a placeholder.
 # ---------------------------------------------------------------------------
-echo "[panel-auth] (6/6) Probing /api/webhooks/<WEBHOOK_PROBE_TOKEN> with an unsigned delivery (expect 401)..."
+echo "[panel-auth] (6/8) Probing /api/webhooks/<WEBHOOK_PROBE_TOKEN> with an unsigned delivery (expect 401)..."
 WEBHOOK_JSON='{"error":"probe not run"}'
 PROBE_TOKEN="${WEBHOOK_PROBE_TOKEN:-}"
 if [[ -z "$PROBE_TOKEN" ]]; then
@@ -325,11 +333,56 @@ else
 fi
 unset PROBE_TOKEN
 
+# ---------------------------------------------------------------------------
+# CHECKS 7 and 8 — the Control Tower probes (S-227, spec §12, D-26, D-40).
+# `tower_probe <out-var> <method> <path> <errfile>` sends ONE request with no
+# Authorization header and no cookie, captures the status and at most 4 KiB of
+# the body, and stores { status, body } (or { error }) as JSON. The body is
+# handed to the parser, which judges it; it is never printed.
+# ---------------------------------------------------------------------------
+tower_probe() {
+  local __out="$1" method="$2" path="$3" errfile="$4" code err
+  local body_file="$TMP_DIR/tower_body"
+  local json='{"error":"probe not run"}'
+  # Empty for the GET. Expanded below as ${data[@]+"${data[@]}"}: bash < 4.4
+  # (macOS ships 3.2) treats "${data[@]}" of an empty array as unbound under
+  # `set -u`, which would abort the probe and block the release falsely.
+  local -a data=()
+  if [[ "$method" == "POST" ]]; then
+    data=(-H 'Content-Type: application/json' --data '{}')
+  fi
+  rm -f "$body_file"
+  if code="$(curl -sS -o "$body_file" -w '%{http_code}' -X "$method" \
+      ${data[@]+"${data[@]}"} \
+      --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
+      "${BASE_URL}${path}" 2>"$errfile")"; then
+    json="$(node -e '
+      const fs = require("fs");
+      const status = Number.parseInt(process.argv[1] || "", 10);
+      let body = "";
+      try { body = fs.readFileSync(process.argv[2], "utf8").slice(0, 4096); } catch { body = ""; }
+      process.stdout.write(JSON.stringify({ status: Number.isInteger(status) ? status : null, body }));
+    ' "$code" "$body_file")"
+  else
+    err="$(tr -d '\n' < "$errfile" | head -c 200)"
+    json="{\"error\":$(json_str "curl: ${err:-request failed/timeout}")}"
+  fi
+  printf -v "$__out" '%s' "$json"
+}
+
+echo "[panel-auth] (7/8) Probing POST /api/tower/ingest with no token (expect 401 {\"status\":\"unauthorized\"})..."
+TOWER_INGEST_JSON='{"error":"probe not run"}'
+tower_probe TOWER_INGEST_JSON POST "/api/tower/ingest" "$TMP_DIR/tierr"
+
+echo "[panel-auth] (8/8) Probing GET /api/tower/repositories with no session (expect 401 JSON)..."
+TOWER_READ_JSON='{"error":"probe not run"}'
+tower_probe TOWER_READ_JSON GET "/api/tower/repositories" "$TMP_DIR/trerr"
+
 # --- Assemble the gate input and hand it to the pure parser ----------------
 node -e '
-  const [envNames, protectedProbe, sseProbe, signupProbe, internalProbe, webhookProbe] = process.argv.slice(1).map((a) => JSON.parse(a));
-  process.stdout.write(JSON.stringify({ envNames, protectedProbe, sseProbe, signupProbe, internalProbe, webhookProbe }));
-' "$ENV_NAMES_JSON" "$PROTECTED_JSON" "$SSE_JSON" "$SIGNUP_JSON" "$INTERNAL_JSON" "$WEBHOOK_JSON" > "$INPUT_JSON"
+  const [envNames, protectedProbe, sseProbe, signupProbe, internalProbe, webhookProbe, towerIngestProbe, towerReadProbe] = process.argv.slice(1).map((a) => JSON.parse(a));
+  process.stdout.write(JSON.stringify({ envNames, protectedProbe, sseProbe, signupProbe, internalProbe, webhookProbe, towerIngestProbe, towerReadProbe }));
+' "$ENV_NAMES_JSON" "$PROTECTED_JSON" "$SSE_JSON" "$SIGNUP_JSON" "$INTERNAL_JSON" "$WEBHOOK_JSON" "$TOWER_INGEST_JSON" "$TOWER_READ_JSON" > "$INPUT_JSON"
 
 # The parser exits 0 (boundary holds) or 1 (any failure). `set -e` would abort
 # before we can echo, so capture the code.

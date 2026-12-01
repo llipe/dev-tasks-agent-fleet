@@ -53,12 +53,64 @@ async function closeReveal(page: Page) {
   await expect(reveal).toBeHidden();
 }
 
-/** A response's body, or null when it cannot be read within 5 seconds (or at all). */
-async function bodyOf(res: Response): Promise<string | null> {
-  return Promise.race([
-    res.text().catch(() => null),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), 5_000)),
-  ]);
+/** A response body read through the browser, or why it could not be read. */
+type BrowserBody = { text: string; unreadable?: undefined } | { text: null; unreadable: string };
+
+/**
+ * A response's body as Chromium still holds it, within 5 seconds. A body that
+ * cannot be read is never treated as clean: the result carries the reason (the
+ * CDP rejection's first line, or the timeout), so a failing assertion names it.
+ * A body React has already consumed may be gone from Chromium's buffer, so
+ * anything that MUST be read is captured on the Node side instead
+ * (`captureActions`).
+ */
+async function bodyOf(res: Response): Promise<BrowserBody> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<BrowserBody>((resolve) => {
+    timer = setTimeout(() => resolve({ text: null, unreadable: "timed out after 5 s" }), 5_000);
+  });
+  const read = res.text().then(
+    (text): BrowserBody => ({ text }),
+    (e: unknown): BrowserBody => ({
+      text: null,
+      unreadable: `rejected: ${(e instanceof Error ? e.message : String(e)).split("\n")[0]}`,
+    }),
+  );
+  try {
+    return await Promise.race([read, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Capture every Server Action response to `/tower` on the Node side. A POST
+ * carrying `next-action` is fetched by Playwright, its body stored, and the
+ * same response handed to the page, so the positive controls never depend on
+ * Chromium still holding a streamed body React has consumed (S-227 fix of the
+ * SC-01 flake). Every other request goes on untouched. Returns the bodies in
+ * order; register it before the actions run.
+ */
+async function captureActions(page: Page): Promise<string[]> {
+  const bodies: string[] = [];
+  await page.route(
+    (url) => url.pathname === "/tower",
+    async (route) => {
+      const req = route.request();
+      if (req.method() !== "POST" || !req.headers()["next-action"]) return route.fallback();
+      const resp = await route.fetch();
+      const body = await resp.text();
+      bodies.push(body);
+      // The fetched body is already decoded: drop the encoding and length headers.
+      const headers = Object.fromEntries(
+        Object.entries(resp.headers()).filter(
+          ([k]) => k !== "content-encoding" && k !== "content-length",
+        ),
+      );
+      await route.fulfill({ status: resp.status(), headers, body });
+    },
+  );
+  return bodies;
 }
 
 async function push(request: APIRequestContext, token: string, repository = NAME) {
@@ -89,6 +141,7 @@ test.describe("tower — repositories, registration and the show-once token", ()
   }) => {
     // Bounded body reads (5 s each) can add up; give this scenario room.
     test.setTimeout(60_000);
+    const actions = await captureActions(page);
     await page.goto("/tower");
     await expect(page.getByRole("heading", { level: 1, name: "Control Tower" })).toBeVisible();
 
@@ -100,7 +153,7 @@ test.describe("tower — repositories, registration and the show-once token", ()
       url: string;
       afterClose: boolean;
       document: boolean;
-      body: string | null;
+      body: BrowserBody;
     }>[] = [];
     page.on("response", (res) => {
       const afterClose = closed;
@@ -114,10 +167,6 @@ test.describe("tower — repositories, registration and the show-once token", ()
         })),
       );
     });
-    const actionResponse = page.waitForResponse(
-      (r) => r.request().method() === "POST" && !!r.request().headers()["next-action"],
-    );
-
     // SC-01: the token once, with the CLI line that contains it.
     const token = await register(page, NAME);
     expect(token).toMatch(TOKEN);
@@ -127,8 +176,10 @@ test.describe("tower — repositories, registration and the show-once token", ()
     expect(line).toContain(token);
     const secret = token.split(".")[1]!;
     // Positive control: the register action's own response carries the token,
-    // so the capture below would see it if any later response did.
-    expect(await bodyOf(await actionResponse)).toContain(secret);
+    // so the capture below would see it if any later response did. Read on the
+    // Node side (`captureActions`), never from Chromium's buffer.
+    expect(actions).toHaveLength(1);
+    expect(actions[0]).toContain(secret);
 
     await closeReveal(page);
     closed = true;
@@ -140,8 +191,8 @@ test.describe("tower — repositories, registration and the show-once token", ()
     const reloaded = await page.reload();
     expect(reloaded).not.toBeNull();
     const reloadedBody = await bodyOf(reloaded!);
-    expect(reloadedBody).toContain(NAME);
-    expect(reloadedBody).not.toContain(secret);
+    expect(reloadedBody.text, reloadedBody.unreadable).toContain(NAME);
+    expect(reloadedBody.text).not.toContain(secret);
     await expect(row(page, NAME)).toBeVisible();
     await page.goto("/webhooks");
     await page.goBack();
@@ -164,8 +215,15 @@ test.describe("tower — repositories, registration and the show-once token", ()
     expect(after.some((r) => r.document && new URL(r.url).pathname === "/tower")).toBe(true);
     for (const r of after) {
       expect(r.url).not.toContain(secret);
-      if (r.body !== null) expect(r.body, r.url).not.toContain(secret);
+      if (r.body.text !== null) expect(r.body.text, r.url).not.toContain(secret);
+      else
+        test.info().annotations.push({
+          type: "unreadable body",
+          description: `${r.url}: ${r.body.unreadable}`,
+        });
     }
+    // No Server Action ran after the reveal closed, so none could re-send it.
+    expect(actions).toHaveLength(1);
 
     // The empty state before any push names the next CLI step (S-226-AC-7).
     await expect(row(page, NAME).getByText(/no accepted push yet/i)).toBeVisible();
@@ -217,8 +275,10 @@ test.describe("tower — repositories, registration and the show-once token", ()
   });
 
   test("SC-05: rotate, revoke and remove, each after a confirmation", async ({ page, request }) => {
+    const actions = await captureActions(page);
     await page.goto("/tower");
     const t1 = await register(page, NAME);
+    expect(actions.at(-1)).toContain(t1.split(".")[1]!);
     await closeReveal(page);
 
     await row(page, NAME)
@@ -229,6 +289,10 @@ test.describe("tower — repositories, registration and the show-once token", ()
     const t2 = await reveal.getByLabel(/^token$/i).inputValue();
     expect(t2).toMatch(TOKEN);
     expect(t2).not.toBe(t1);
+    // Positive control: the rotate action's own response carries the new token
+    // (read on the Node side), and not the old one.
+    expect(actions.at(-1)).toContain(t2.split(".")[1]!);
+    expect(actions.at(-1)).not.toContain(t1.split(".")[1]!);
     await closeReveal(page);
     await page.reload();
     expect(await page.content()).not.toContain(t2);
