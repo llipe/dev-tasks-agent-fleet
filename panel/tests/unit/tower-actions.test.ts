@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { classifyRoute } from "@/lib/auth/route-policy";
@@ -55,6 +56,31 @@ describe("tower Server Actions", () => {
     expect(classifyRoute("/tower")).toBe("ui");
   });
 
+  it("TC-226-13: /tower and anything under it are `ui` routes", () => {
+    expect(classifyRoute("/tower")).toBe("ui");
+    expect(classifyRoute("/tower/anything")).toBe("ui");
+  });
+
+  it("S-220 D-4: tower actions are imported only from static /tower route files", () => {
+    // The proxy matcher skips image-extension paths, so a Server Action owned by
+    // a dynamic-segment page or the shared layout could be reached ungated.
+    // Keep every importer of the actions module inside the static `/tower` route
+    // or `components/tower/`, which only the `/tower` page renders.
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const allowed = /^(app\/\(panel\)\/tower\/[^[\]]*|components\/tower\/[^/]+)$/;
+    const actionImporters = importersOf(
+      root,
+      /from\s+["'][^"']*tower\/actions["']/,
+      "app/(panel)/tower/actions.ts",
+    );
+    expect(actionImporters.length).toBeGreaterThan(0);
+    for (const f of actionImporters) expect(f, f).toMatch(allowed);
+    // components/tower/ is rendered only by static /tower route files.
+    const componentImporters = importersOf(root, /from\s+["']@\/components\/tower\//, "");
+    expect(componentImporters).toContain("app/(panel)/tower/page.tsx");
+    for (const f of componentImporters) expect(f, f).toMatch(allowed);
+  });
+
   it("registerTowerRepository returns the plain token once, through the service-role store", async () => {
     const r = await actions.registerTowerRepository("Llipe/Riel");
     expect(r).toMatchObject({ ok: true, repositoryId: ID, fullName: "llipe/riel" });
@@ -94,3 +120,21 @@ describe("tower Server Actions", () => {
     for (const fn of Object.values(store)) expect(fn).not.toHaveBeenCalled();
   });
 });
+
+/** Every source file under app/ and components/ whose source matches `pattern` (path relative to panel/). */
+function importersOf(root: string, pattern: RegExp, skip: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      const rel = relative(root, p).split("\\").join("/");
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(ts|tsx)$/.test(name) && rel !== skip && pattern.test(readFileSync(p, "utf8"))) {
+        out.push(rel);
+      }
+    }
+  };
+  walk(join(root, "app"));
+  walk(join(root, "components"));
+  return out.sort();
+}
