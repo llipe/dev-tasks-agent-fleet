@@ -73,7 +73,16 @@ function distinctTimes(rand: Rand, n: number, from = 1000): number[] {
 }
 
 const GATES = ["quality_gates", "coverage_gate"] as const;
-const STEPS = ["plan", "test_design", "build", "quality_gates", "coverage_gate", "fidelity_audit", "merged", "shipped"] as const;
+const STEPS = [
+  "plan",
+  "test_design",
+  "build",
+  "quality_gates",
+  "coverage_gate",
+  "fidelity_audit",
+  "merged",
+  "shipped",
+] as const;
 const STAGES = ["refine", "spec", "stories", "publish", "plan", "build", "audit", "ship"] as const;
 const RESULTS = ["passed", "failed", "in_progress", "pending"] as const;
 /** Gate results for RT-09, failures weighted so repeated failures occur at every seed. */
@@ -124,7 +133,14 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
       const times = new Map(ISSUES.map((n) => [n, distinctTimes(rand, 12)]));
       const nextTime = (n: number) => times.get(n)!.pop()!;
 
-      pushes.push(snapshot({ pushId: uuid(rand), sentAt: 1, branch: "f0", issues: ISSUES.map((n) => ({ number: n })) }));
+      pushes.push(
+        snapshot({
+          pushId: uuid(rand),
+          sentAt: 1,
+          branch: "f0",
+          issues: ISSUES.map((n) => ({ number: n })),
+        }),
+      );
 
       // Two audit snapshots (non-default, no block state).
       const firstAudit = new Map<number, number>();
@@ -137,7 +153,9 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           log.push({ issue: n, kind: "step", key: "fidelity_audit", value: "passed", t: a, drift });
           return { number: n, drift_findings: drift, steps: { fidelity_audit: cell("passed", a) } };
         });
-        pushes.push(snapshot({ pushId: uuid(rand), sentAt: 2, branch: `audit${s}`, issues: entries }));
+        pushes.push(
+          snapshot({ pushId: uuid(rand), sentAt: 2, branch: `audit${s}`, issues: entries }),
+        );
       }
 
       // Six snapshots with one cell per issue and block state.
@@ -149,8 +167,17 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           const result = key === "plan" ? "passed" : pick(rand, GATE_RESULTS);
           log.push({ issue: n, kind: "step", key, value: result, t: c, drift: null });
           const blocked = rand() < 0.5;
-          if (blocked) log.push({ issue: n, kind: "block", key: "owner", value: "raised", t: c, drift: null });
-          else if (isDefault) log.push({ issue: n, kind: "block", key: "owner", value: "cleared", t: c, drift: null });
+          if (blocked)
+            log.push({ issue: n, kind: "block", key: "owner", value: "raised", t: c, drift: null });
+          else if (isDefault)
+            log.push({
+              issue: n,
+              kind: "block",
+              key: "owner",
+              value: "cleared",
+              t: c,
+              drift: null,
+            });
           return {
             number: n,
             steps: { [key]: cell(result, c) },
@@ -158,7 +185,13 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           };
         });
         pushes.push(
-          snapshot({ pushId: uuid(rand), sentAt: 3, isDefault, branch: isDefault ? "main" : `f${s}`, issues: entries }),
+          snapshot({
+            pushId: uuid(rand),
+            sentAt: 3,
+            isDefault,
+            branch: isDefault ? "main" : `f${s}`,
+            issues: entries,
+          }),
         );
       }
 
@@ -172,17 +205,59 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
             const step = pick(rand, GATES);
             const result = pick(rand, GATE_RESULTS);
             log.push({ issue: n, kind: "step", key: step, value: result, t: time, drift: null });
-            pushes.push(event("step_result", time, { issue_number: n, step, result, evidence: undefined }, { pushId: id }));
+            pushes.push(
+              event(
+                "step_result",
+                time,
+                { issue_number: n, step, result, evidence: undefined },
+                { pushId: id },
+              ),
+            );
           } else if (kind === "review") {
             const review = `r${int(rand, 3)}`;
-            log.push({ issue: n, kind: "review", key: review, value: "changes_requested", t: time, drift: null });
-            pushes.push(event("changes_requested", time, { issue_number: n, review_id: review }, { pushId: id }));
+            log.push({
+              issue: n,
+              kind: "review",
+              key: review,
+              value: "changes_requested",
+              t: time,
+              drift: null,
+            });
+            pushes.push(
+              event(
+                "changes_requested",
+                time,
+                { issue_number: n, review_id: review },
+                { pushId: id },
+              ),
+            );
           } else if (kind === "raise") {
-            log.push({ issue: n, kind: "block", key: "owner", value: "raised", t: time, drift: null });
+            log.push({
+              issue: n,
+              kind: "block",
+              key: "owner",
+              value: "raised",
+              t: time,
+              drift: null,
+            });
             pushes.push(event("block_raised", time, { issue_number: n }, { pushId: id }));
           } else {
-            log.push({ issue: n, kind: "block", key: "owner", value: "cleared", t: time, drift: null });
-            log.push({ issue: n, kind: "block", key: "other", value: "cleared", t: time, drift: null });
+            log.push({
+              issue: n,
+              kind: "block",
+              key: "owner",
+              value: "cleared",
+              t: time,
+              drift: null,
+            });
+            log.push({
+              issue: n,
+              kind: "block",
+              key: "other",
+              value: "cleared",
+              t: time,
+              drift: null,
+            });
             pushes.push(event("block_cleared", time, { issue_number: n }, { pushId: id }));
           }
         }
@@ -215,7 +290,9 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
 
       const blocks = obs
         .filter((o) => o.kind === "block" && o.key === "owner")
-        .sort((a, b) => a.t - b.t || (a.value === "cleared" ? 1 : 0) - (b.value === "cleared" ? 1 : 0));
+        .sort(
+          (a, b) => a.t - b.t || (a.value === "cleared" ? 1 : 0) - (b.value === "cleared" ? 1 : 0),
+        );
       let open: number | null = null;
       let waiting = 0;
       for (const b of blocks) {
@@ -249,7 +326,10 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           const got = {
             rework_count: row.rework_count,
             waiting_seconds: row.waiting_seconds,
-            waiting_since: row.blocked_on_owner_since === null ? null : (t(row.blocked_on_owner_since)! - t(at(0))!) / 1000,
+            waiting_since:
+              row.blocked_on_owner_since === null
+                ? null
+                : (t(row.blocked_on_owner_since)! - t(at(0))!) / 1000,
             waiting_reported: row.waiting_reported,
           };
           const label = `RT-09 seed ${SEED} delivery ${iteration} issue ${n}`;
@@ -278,20 +358,34 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
       const issues = new Set<number>();
       const hidden = new Map<string, string>(); // "issue:n" | "wave:p/k" | "prd:p"
       const frozen = new Map<number, string>(); // number -> row digest
-      const events = new Map<string, { issue: number | null; wave: string | null; placed: boolean }>();
+      const events = new Map<
+        string,
+        { issue: number | null; wave: string | null; placed: boolean }
+      >();
       const issueWave = new Map<number, string>();
 
       const WAVES = ["p1/A", "p1/B", "p2/A", "p2/B"];
       const prdEntry = (slug: string, keys: string[], sec: number) => ({
         slug,
         title: `PRD ${slug}`,
-        waves: keys.map((k) => ({ key: k, name: k, stages: { build: cell(pick(rand, RESULTS), sec) } })),
+        waves: keys.map((k) => ({
+          key: k,
+          name: k,
+          stages: { build: cell(pick(rand, RESULTS), sec) },
+        })),
       });
       const issueEntry = (n: number, sec: number) => {
         const [p, k] = issueWave.get(n)!.split("/");
-        return { number: n, title: `#${n} at ${sec}`, prd_slug: p, wave_key: k, steps: { [pick(rand, STEPS)]: cell(pick(rand, RESULTS), sec) } };
+        return {
+          number: n,
+          title: `#${n} at ${sec}`,
+          prd_slug: p,
+          wave_key: k,
+          steps: { [pick(rand, STEPS)]: cell(pick(rand, RESULTS), sec) },
+        };
       };
-      for (let n = 1; n <= 16; n++) issueWave.set(n, pick(rand, n <= 12 ? WAVES : [...WAVES, "p3/X"]));
+      for (let n = 1; n <= 16; n++)
+        issueWave.set(n, pick(rand, n <= 12 ? WAVES : [...WAVES, "p3/X"]));
 
       // Baseline: 2 PRDs, 4 waves, 12 issues; issues 1-6 shipped.
       const base = nextTime();
@@ -334,10 +428,15 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
         expect(got.rows.map((x) => x.k).sort(), where).toEqual(expectedKeys);
         for (const row of got.rows) {
           const want = hidden.get(row.k) ?? null;
-          expect(row.hidden_at === null ? null : t(row.hidden_at), `${where} ${row.k}`).toBe(want === null ? null : t(want));
+          expect(row.hidden_at === null ? null : t(row.hidden_at), `${where} ${row.k}`).toBe(
+            want === null ? null : t(want),
+          );
         }
         for (const [n, digest] of frozen) {
-          const d = await db.query(`select to_jsonb(i) as d from tower_issues i where repository_id = $1 and number = $2`, [r, n]);
+          const d = await db.query(
+            `select to_jsonb(i) as d from tower_issues i where repository_id = $1 and number = $2`,
+            [r, n],
+          );
           expect(JSON.stringify(d.rows[0].d), `${where} frozen #${n}`).toBe(digest);
           const logRows = await db.query(
             `select (select count(*) from tower_observations where issue_id = i.id)::int as o,
@@ -354,7 +453,9 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
         const gotEvents = Object.fromEntries(ev.rows.map((x) => [x.push_id, x.placed]));
         const wantEvents = Object.fromEntries([...events].map(([id, e]) => [id, e.placed]));
         expect(gotEvents, `${where} placed`).toEqual(wantEvents);
-        const m = await db.query(`select seq from tower_change_markers where repository_id = $1`, [r]);
+        const m = await db.query(`select seq from tower_change_markers where repository_id = $1`, [
+          r,
+        ]);
         expect(Number(m.rows[0].seq), `${where} seq`).toBe(seq);
       }
 
@@ -371,7 +472,10 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           ]);
           const [kind, id] = k.split(":") as [string, string];
           if (kind === "prd") {
-            await db.query(`update tower_prds set hidden_at = $3 where repository_id = $1 and slug = $2`, [r, id, HIDDEN_AT]);
+            await db.query(
+              `update tower_prds set hidden_at = $3 where repository_id = $1 and slug = $2`,
+              [r, id, HIDDEN_AT],
+            );
           } else if (kind === "wave") {
             const [p, w] = id.split("/");
             await db.query(
@@ -379,10 +483,16 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
               [r, p, w, HIDDEN_AT],
             );
           } else {
-            await db.query(`update tower_issues set hidden_at = $3 where repository_id = $1 and number = $2`, [r, Number(id), HIDDEN_AT]);
+            await db.query(
+              `update tower_issues set hidden_at = $3 where repository_id = $1 and number = $2`,
+              [r, Number(id), HIDDEN_AT],
+            );
             // Hiding by hand changes the row; a frozen issue's digest is re-taken.
             if (frozen.has(Number(id))) {
-              const d = await db.query(`select to_jsonb(i) as d from tower_issues i where repository_id = $1 and number = $2`, [r, Number(id)]);
+              const d = await db.query(
+                `select to_jsonb(i) as d from tower_issues i where repository_id = $1 and number = $2`,
+                [r, Number(id)],
+              );
               frozen.set(Number(id), JSON.stringify(d.rows[0].d));
             }
           }
@@ -400,10 +510,19 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
               `delete from tower_observations where issue_id = (select id from tower_issues where repository_id = $1 and number = $2)`,
               [r, n],
             );
-            await db.query(`delete from tower_events where repository_id = $1 and issue_number = $2`, [r, n]);
-            await db.query(`update tower_issues set summary_final_at = $3 where repository_id = $1 and number = $2`, [r, n, HIDDEN_AT]);
+            await db.query(
+              `delete from tower_events where repository_id = $1 and issue_number = $2`,
+              [r, n],
+            );
+            await db.query(
+              `update tower_issues set summary_final_at = $3 where repository_id = $1 and number = $2`,
+              [r, n, HIDDEN_AT],
+            );
             for (const [id, e] of events) if (e.issue === n) events.delete(id);
-            const d = await db.query(`select to_jsonb(i) as d from tower_issues i where repository_id = $1 and number = $2`, [r, n]);
+            const d = await db.query(
+              `select to_jsonb(i) as d from tower_issues i where repository_id = $1 and number = $2`,
+              [r, n],
+            );
             frozen.set(n, JSON.stringify(d.rows[0].d));
           }
         }
@@ -413,7 +532,9 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
         if (rand() < 0.5) {
           const isDefault = rand() < 0.5;
           const sec = nextTime();
-          const listedPrds = ["p1", "p2", "p3"].filter((p) => (p === "p3" ? rand() < 0.2 : rand() < 0.6));
+          const listedPrds = ["p1", "p2", "p3"].filter((p) =>
+            p === "p3" ? rand() < 0.2 : rand() < 0.6,
+          );
           const listedIssues = Array.from({ length: 16 }, (_, i) => i + 1).filter((n) =>
             n <= 12 ? rand() < 0.5 : rand() < 0.15,
           );
@@ -448,12 +569,17 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           let placedNow = 0;
           for (const e of events.values()) {
             if (e.placed) continue;
-            if ((e.issue !== null && issues.has(e.issue) && !frozen.has(e.issue)) || (e.wave !== null && waves.has(e.wave))) {
+            if (
+              (e.issue !== null && issues.has(e.issue) && !frozen.has(e.issue)) ||
+              (e.wave !== null && waves.has(e.wave))
+            ) {
               e.placed = true;
               placedNow++;
             }
           }
-          expect(res.placed_events, `RT-10 seed ${SEED} step ${step} placed_events`).toBe(placedNow);
+          expect(res.placed_events, `RT-10 seed ${SEED} step ${step} placed_events`).toBe(
+            placedNow,
+          );
           seq++;
           await check(step, "snapshot");
         } else {
@@ -461,15 +587,38 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           if (rand() < 0.25) {
             const wave = pick(rand, [...WAVES, "p3/X"]);
             const [p, k] = wave.split("/");
-            const res = await apply(db, r, event("stage_result", sec, { prd_slug: p, wave_key: k, stage: pick(rand, STAGES), result: pick(rand, RESULTS) }, { pushId: id }));
+            const res = await apply(
+              db,
+              r,
+              event(
+                "stage_result",
+                sec,
+                {
+                  prd_slug: p,
+                  wave_key: k,
+                  stage: pick(rand, STAGES),
+                  result: pick(rand, RESULTS),
+                },
+                { pushId: id },
+              ),
+            );
             events.set(id, { issue: null, wave, placed: waves.has(wave) });
             expect(res.placed_events).toBe(waves.has(wave) ? 1 : 0);
           } else {
             const n = 1 + int(rand, 16);
-            const kind = pick(rand, ["step_result", "block_raised", "changes_requested", "pull_request_linked"] as const);
+            const kind = pick(rand, [
+              "step_result",
+              "block_raised",
+              "changes_requested",
+              "pull_request_linked",
+            ] as const);
             const res = await apply(db, r, event(kind, sec, { issue_number: n }, { pushId: id }));
             if (frozen.has(n)) {
-              expect(res, `RT-10 seed ${SEED} step ${step} frozen event`).toEqual({ outcome: "accepted", placed_events: 0, ignored_events: 1 });
+              expect(res, `RT-10 seed ${SEED} step ${step} frozen event`).toEqual({
+                outcome: "accepted",
+                placed_events: 0,
+                ignored_events: 1,
+              });
             } else {
               events.set(id, { issue: n, wave: null, placed: issues.has(n) });
               expect(res.placed_events).toBe(issues.has(n) ? 1 : 0);
@@ -479,7 +628,10 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           await check(step, "event");
         }
       }
-      expect(frozen.size + hidden.size, `RT-10 seed ${SEED}: the walk froze or hid something`).toBeGreaterThan(0);
+      expect(
+        frozen.size + hidden.size,
+        `RT-10 seed ${SEED}: the walk froze or hid something`,
+      ).toBeGreaterThan(0);
     });
   });
 
@@ -496,7 +648,11 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
   function universe(rand: Rand, count: number, allKinds: boolean): TowerPush[] {
     const times = distinctTimes(rand, count * 12);
     const next = () => times.pop()!;
-    const WAVES: [string, string][] = [["a", "W1"], ["a", "W2"], ["b", "W1"]];
+    const WAVES: [string, string][] = [
+      ["a", "W1"],
+      ["a", "W2"],
+      ["b", "W1"],
+    ];
     const ISSUE_WAVE: [string, string][] = [0, 1, 2, 0, 1, 2].map((i) => WAVES[i]!);
     const out: TowerPush[] = [];
     for (let i = 0; i < count; i++) {
@@ -518,7 +674,9 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
                 scope: `s${int(rand, 9)}`,
                 position: int(rand, 5),
                 stages: Object.fromEntries(
-                  shuffle(rand, STAGES).slice(0, 1 + int(rand, 2)).map((s) => [s, cell(pick(rand, RESULTS), next())]),
+                  shuffle(rand, STAGES)
+                    .slice(0, 1 + int(rand, 2))
+                    .map((s) => [s, cell(pick(rand, RESULTS), next())]),
                 ),
               })),
           }));
@@ -533,11 +691,18 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
               prd_slug: move[0],
               wave_key: move[1],
               subtasks: { done, total: done + int(rand, 3) },
-              coverage_gate: { value: pick(rand, ["PASS", "FAIL", "SKIPPED"] as const), reason: null },
+              coverage_gate: {
+                value: pick(rand, ["PASS", "FAIL", "SKIPPED"] as const),
+                reason: null,
+              },
               drift_findings: int(rand, 3),
-              pull_requests: [{ number: 100 + int(rand, 5), url: "https://x/pr", state: "open", base: "main" }],
+              pull_requests: [
+                { number: 100 + int(rand, 5), url: "https://x/pr", state: "open", base: "main" },
+              ],
               steps: Object.fromEntries(
-                shuffle(rand, STEPS).slice(0, 1 + int(rand, 3)).map((s) => [s, cell(pick(rand, RESULTS), next())]),
+                shuffle(rand, STEPS)
+                  .slice(0, 1 + int(rand, 3))
+                  .map((s) => [s, cell(pick(rand, RESULTS), next())]),
               ),
             };
           });
@@ -547,7 +712,15 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
         const n = 1 + int(rand, 6);
         const branch = `b${int(rand, 3)}`;
         const kinds = allKinds
-          ? (["step_result", "stage_result", "block_raised", "block_cleared", "changes_requested", "session_ended", "session_ended_wave"] as const)
+          ? ([
+              "step_result",
+              "stage_result",
+              "block_raised",
+              "block_cleared",
+              "changes_requested",
+              "session_ended",
+              "session_ended_wave",
+            ] as const)
           : (["step_result", "stage_result"] as const);
         const kind = pick(rand, kinds);
         const [p, w] = pick(rand, WAVES);
@@ -557,9 +730,24 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
             : kind === "stage_result"
               ? { prd_slug: p, wave_key: w, stage: pick(rand, STAGES), result: pick(rand, RESULTS) }
               : kind === "session_ended_wave"
-                ? { prd_slug: p, wave_key: w, usage: { model: `m${int(rand, 3)}`, input_tokens: int(rand, 100), output_tokens: int(rand, 10) } }
+                ? {
+                    prd_slug: p,
+                    wave_key: w,
+                    usage: {
+                      model: `m${int(rand, 3)}`,
+                      input_tokens: int(rand, 100),
+                      output_tokens: int(rand, 10),
+                    },
+                  }
                 : kind === "session_ended"
-                  ? { issue_number: n, usage: { model: `m${int(rand, 3)}`, input_tokens: int(rand, 100), output_tokens: int(rand, 10) } }
+                  ? {
+                      issue_number: n,
+                      usage: {
+                        model: `m${int(rand, 3)}`,
+                        input_tokens: int(rand, 100),
+                        output_tokens: int(rand, 10),
+                      },
+                    }
                   : kind === "changes_requested"
                     ? { issue_number: n, review_id: `r${int(rand, 4)}` }
                     : kind === "block_raised"
@@ -589,36 +777,58 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
 
     // Oracle: each cell is the report with the greatest observed_at; each
     // issue scalar comes from the row with the greatest content time.
-    const cells = new Map<string, { result: string; observed_at: string; branch: string; t: number }>();
+    const cells = new Map<
+      string,
+      { result: string; observed_at: string; branch: string; t: number }
+    >();
     const scalars = new Map<number, { title: string; c: number }>();
     const offer = (k: string, c: Json, branch: string) => {
       const time = Date.parse(c.observed_at as string);
       const cur = cells.get(k);
-      if (!cur || time > cur.t) cells.set(k, { result: c.result as string, observed_at: c.observed_at as string, branch, t: time });
+      if (!cur || time > cur.t)
+        cells.set(k, {
+          result: c.result as string,
+          observed_at: c.observed_at as string,
+          branch,
+          t: time,
+        });
     };
     for (const p of pushes) {
       if (p.kind === "snapshot") {
-        for (const prd of p.prds) for (const w of prd.waves ?? []) for (const [s, c] of Object.entries(w.stages ?? {})) offer(`w:${prd.slug}/${w.key}:${s}`, c as unknown as Json, p.branch);
+        for (const prd of p.prds)
+          for (const w of prd.waves ?? [])
+            for (const [s, c] of Object.entries(w.stages ?? {}))
+              offer(`w:${prd.slug}/${w.key}:${s}`, c as unknown as Json, p.branch);
         for (const i of p.issues) {
           const steps = Object.values(i.steps ?? {}).map((c) => Date.parse(c!.observed_at));
           const c = Math.max(Date.parse(p.sent_at), ...steps);
           const cur = scalars.get(i.number);
           if (!cur || c > cur.c) scalars.set(i.number, { title: i.title as string, c });
-          for (const [s, cl] of Object.entries(i.steps ?? {})) offer(`i:${i.number}:${s}`, cl as unknown as Json, p.branch);
+          for (const [s, cl] of Object.entries(i.steps ?? {}))
+            offer(`i:${i.number}:${s}`, cl as unknown as Json, p.branch);
         }
       } else if (p.event.kind === "step_result") {
         offer(`i:${p.event.issue_number}:${p.event.step}`, p.event as unknown as Json, p.branch);
       } else if (p.event.kind === "stage_result") {
-        offer(`w:${p.event.prd_slug}/${p.event.wave_key}:${p.event.stage}`, p.event as unknown as Json, p.branch);
+        offer(
+          `w:${p.event.prd_slug}/${p.event.wave_key}:${p.event.stage}`,
+          p.event as unknown as Json,
+          p.branch,
+        );
       }
     }
     const s0 = states[0]!;
     const known = new Set((s0.issues as Json[]).map((i) => i.number as number));
     for (const i of s0.issues as Json[]) {
-      expect(i.title, `RT-01 seed ${SEED} #${i.number} title`).toBe(scalars.get(i.number as number)!.title);
+      expect(i.title, `RT-01 seed ${SEED} #${i.number} title`).toBe(
+        scalars.get(i.number as number)!.title,
+      );
       for (const [s, c] of Object.entries(i.steps as Record<string, Json>)) {
         const want = cells.get(`i:${i.number}:${s}`)!;
-        expect({ result: c.result, observed_at: c.observed_at, branch: c.branch }, `RT-01 seed ${SEED} #${i.number}.${s}`).toEqual({
+        expect(
+          { result: c.result, observed_at: c.observed_at, branch: c.branch },
+          `RT-01 seed ${SEED} #${i.number}.${s}`,
+        ).toEqual({
           result: want.result,
           observed_at: want.observed_at,
           branch: want.branch,
@@ -628,7 +838,10 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
     for (const w of s0.waves as Json[]) {
       for (const [s, c] of Object.entries(w.stages as Record<string, Json>)) {
         const want = cells.get(`w:${w.prd}/${w.key}:${s}`)!;
-        expect({ result: c.result, observed_at: c.observed_at }, `RT-01 seed ${SEED} ${w.prd}/${w.key}.${s}`).toEqual({
+        expect(
+          { result: c.result, observed_at: c.observed_at },
+          `RT-01 seed ${SEED} ${w.prd}/${w.key}.${s}`,
+        ).toEqual({
           result: want.result,
           observed_at: want.observed_at,
         });
@@ -674,10 +887,15 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
       }
       seen.add(p.push_id);
     }
-    expect(await comparableState(db, r2), `RT-02 seed ${SEED}`).toEqual(await comparableState(db, r1));
+    expect(await comparableState(db, r2), `RT-02 seed ${SEED}`).toEqual(
+      await comparableState(db, r1),
+    );
     const m = await db.query(`select seq from tower_change_markers where repository_id = $1`, [r2]);
     expect(Number(m.rows[0].seq)).toBe(pushes.length);
-    const dup = await db.query(`select count(*)::int as n from tower_pushes where repository_id = $1 and outcome = 'duplicate'`, [r2]);
+    const dup = await db.query(
+      `select count(*)::int as n from tower_pushes where repository_id = $1 and outcome = 'duplicate'`,
+      [r2],
+    );
     expect(dup.rows[0].n).toBe(redeliveries);
   });
 
@@ -692,14 +910,31 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
     try {
       for (let i = 0; i < 15; i++) {
         const [a, b] = [pushes[2 * i]!, pushes[2 * i + 1]!];
-        const seqBefore = Number((await db.query(`select seq from tower_change_markers where repository_id = $1`, [concurrent])).rows[0].seq);
+        const seqBefore = Number(
+          (
+            await db.query(`select seq from tower_change_markers where repository_id = $1`, [
+              concurrent,
+            ])
+          ).rows[0].seq,
+        );
         const out = await Promise.all([apply(c1, concurrent, a), apply(c2, concurrent, b)]);
-        expect(out.map((x) => x.outcome), `RT-05 seed ${SEED} pair ${i}`).toEqual(["accepted", "accepted"]);
-        const seqAfter = Number((await db.query(`select seq from tower_change_markers where repository_id = $1`, [concurrent])).rows[0].seq);
+        expect(
+          out.map((x) => x.outcome),
+          `RT-05 seed ${SEED} pair ${i}`,
+        ).toEqual(["accepted", "accepted"]);
+        const seqAfter = Number(
+          (
+            await db.query(`select seq from tower_change_markers where repository_id = $1`, [
+              concurrent,
+            ])
+          ).rows[0].seq,
+        );
         expect(seqAfter - seqBefore).toBe(2);
         await apply(db, sequential, a);
         await apply(db, sequential, b);
-        expect(await comparableState(db, concurrent), `RT-05 seed ${SEED} pair ${i}`).toEqual(await comparableState(db, sequential));
+        expect(await comparableState(db, concurrent), `RT-05 seed ${SEED} pair ${i}`).toEqual(
+          await comparableState(db, sequential),
+        );
       }
     } finally {
       await Promise.all([c1.end(), c2.end()]);

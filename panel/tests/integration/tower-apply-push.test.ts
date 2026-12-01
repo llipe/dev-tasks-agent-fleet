@@ -60,8 +60,6 @@ let db: Client;
 let n = 0;
 const repo = () => createRepo(db, `${++n}`);
 
-const H = 3600; // seconds in an hour, for readable offsets
-
 /** Rows the repository owns, per table (`tower_pushes` included). */
 async function rowCounts(repoId: string): Promise<Record<string, number>> {
   const r = await db.query<Record<string, number>>(
@@ -303,8 +301,13 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
         .outcome,
     ).toBe("accepted");
     expect(
-      (await apply(db, a, snapshot({ pushId: id, sentAt: 11 * 86_400, issues: [issue(1, { title: "Other" })] })))
-        .outcome,
+      (
+        await apply(
+          db,
+          a,
+          snapshot({ pushId: id, sentAt: 11 * 86_400, issues: [issue(1, { title: "Other" })] }),
+        )
+      ).outcome,
     ).toBe("duplicate");
     expect((await issueRow(db, a, 1))!.title).toBe("First");
   });
@@ -444,19 +447,37 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     await apply(
       db,
       r,
-      snapshot({ issues: [issue(1, { steps: { build: { result: "passed", observed_at: "2026-11-05T10:00:00Z" } } })] }),
+      snapshot({
+        issues: [
+          issue(1, { steps: { build: { result: "passed", observed_at: "2026-11-05T10:00:00Z" } } }),
+        ],
+      }),
     );
     await apply(
       db,
       r,
-      snapshot({ issues: [issue(1, { steps: { build: { result: "failed", observed_at: "2026-11-05T11:30:00+02:00" } } })] }),
+      snapshot({
+        issues: [
+          issue(1, {
+            steps: { build: { result: "failed", observed_at: "2026-11-05T11:30:00+02:00" } },
+          }),
+        ],
+      }),
     );
     expect((await issueRow(db, r, 1))!.steps.build).toMatchObject({ result: "passed" });
     // And "09:30-02:00" (11:30Z, newer) wins although it sorts first as text.
     await apply(
       db,
       r,
-      snapshot({ issues: [issue(1, { steps: { build: { result: "skipped", reason: "x", observed_at: "2026-11-05T09:30:00-02:00" } } })] }),
+      snapshot({
+        issues: [
+          issue(1, {
+            steps: {
+              build: { result: "skipped", reason: "x", observed_at: "2026-11-05T09:30:00-02:00" },
+            },
+          }),
+        ],
+      }),
     );
     expect((await issueRow(db, r, 1))!.steps.build).toMatchObject({ result: "skipped" });
   });
@@ -464,9 +485,15 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
   // ---- S-222-AC-3: branches that disagree --------------------------------
 
   const qgFailedX = () =>
-    snapshot({ branch: "x", issues: [issue(1, { steps: { quality_gates: cell("failed", 100) } })] });
+    snapshot({
+      branch: "x",
+      issues: [issue(1, { steps: { quality_gates: cell("failed", 100) } })],
+    });
   const qgPassedY = () =>
-    snapshot({ branch: "y", issues: [issue(1, { steps: { quality_gates: cell("passed", 200) } })] });
+    snapshot({
+      branch: "y",
+      issues: [issue(1, { steps: { quality_gates: cell("passed", 200) } })],
+    });
 
   it("TC-222-08: X then Y leaves the newer observation from Y", async () => {
     const r = await repo();
@@ -517,11 +544,21 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
       issue(1, { prd_slug: "ops", wave_key: "W", steps: { build: cell("passed", 100) } }),
       issue(2, { prd_slug: "ops", wave_key: "W", steps: { plan: cell("passed", 90) } }),
     ];
-    await apply(db, r, snapshot({ isDefault: true, branch: "main", sentAt: 1000, prds: [prd()], issues: full }));
+    await apply(
+      db,
+      r,
+      snapshot({ isDefault: true, branch: "main", sentAt: 1000, prds: [prd()], issues: full }),
+    );
     const two = (await issueRow(db, r, 2))!;
     const counts = await rowCounts(r);
     const pushes = [
-      snapshot({ isDefault: true, branch: "main", sentAt: 2000, prds: [prd()], issues: [issue(1, { prd_slug: "ops", wave_key: "W" })] }),
+      snapshot({
+        isDefault: true,
+        branch: "main",
+        sentAt: 2000,
+        prds: [prd()],
+        issues: [issue(1, { prd_slug: "ops", wave_key: "W" })],
+      }),
       snapshot({ isDefault: true, branch: "main", sentAt: 3000 }),
       snapshot({ isDefault: false, branch: "feature", sentAt: 4000 }),
     ];
@@ -545,9 +582,19 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
 
   it("TC-222-55: hidden_at set by hand is never set or cleared by a push (D-58, D-60)", async () => {
     const r = await repo();
-    await apply(db, r, snapshot({ prds: [prd(["W", "W2"])], issues: [issue(3, { title: "Old", prd_slug: "ops", wave_key: "W2" })] }));
+    await apply(
+      db,
+      r,
+      snapshot({
+        prds: [prd(["W", "W2"])],
+        issues: [issue(3, { title: "Old", prd_slug: "ops", wave_key: "W2" })],
+      }),
+    );
     const h = at(5 * 86_400);
-    await db.query(`update tower_issues set hidden_at = $2 where repository_id = $1 and number = 3`, [r, h]);
+    await db.query(
+      `update tower_issues set hidden_at = $2 where repository_id = $1 and number = 3`,
+      [r, h],
+    );
     await db.query(
       `update tower_waves set hidden_at = $2 where key = 'W2' and prd_id = (select id from tower_prds where repository_id = $1)`,
       [r, h],
@@ -557,12 +604,21 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
         sentAt,
         isDefault,
         branch: isDefault ? "main" : "f",
-        prds: [{ slug: "ops", waves: [{ key: "W2", name: title, stages: { build: cell("passed", sentAt) } }] }],
+        prds: [
+          {
+            slug: "ops",
+            waves: [{ key: "W2", name: title, stages: { build: cell("passed", sentAt) } }],
+          },
+        ],
         issues: [issue(3, { title, steps: { build: cell("passed", sentAt) } })],
       });
     await apply(db, r, withBoth(11 * 86_400, true, "New"));
     await apply(db, r, withBoth(12 * 86_400, false, "Newer"));
-    await apply(db, r, snapshot({ isDefault: true, branch: "main", sentAt: 13 * 86_400, prds: [prd(["W"])] }));
+    await apply(
+      db,
+      r,
+      snapshot({ isDefault: true, branch: "main", sentAt: 13 * 86_400, prds: [prd(["W"])] }),
+    );
     const i3 = (await issueRow(db, r, 3))!;
     expect(i3.title).toBe("Newer");
     expect(i3.steps.build).toMatchObject({ observed_at: at(12 * 86_400) });
@@ -574,9 +630,26 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
 
   it("TC-222-56: a snapshot skips a final issue entirely and still applies the rest (D-59)", async () => {
     const r = await repo();
-    await apply(db, r, snapshot({ prds: [prd()], issues: [issue(5, { title: "Five", prd_slug: "ops", wave_key: "W", steps: { shipped: cell("passed", 100) } })] }));
+    await apply(
+      db,
+      r,
+      snapshot({
+        prds: [prd()],
+        issues: [
+          issue(5, {
+            title: "Five",
+            prd_slug: "ops",
+            wave_key: "W",
+            steps: { shipped: cell("passed", 100) },
+          }),
+        ],
+      }),
+    );
     const digest = await freeze(r, 5);
-    for (const [isDefault, sentAt] of [[true, 20_000], [false, 30_000]] as const) {
+    for (const [isDefault, sentAt] of [
+      [true, 20_000],
+      [false, 30_000],
+    ] as const) {
       const res = await apply(
         db,
         r,
@@ -608,14 +681,24 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
 
   it("TC-222-57: every push kind leaves a final issue frozen, in either order (D-37, D-59)", async () => {
     const [a, b] = [await repo(), await repo()];
-    const setup = snapshot({ sentAt: 1, prds: [prd()], issues: [issue(5, { prd_slug: "ops", wave_key: "W", steps: { shipped: cell("passed", 50) } })] });
+    const setup = snapshot({
+      sentAt: 1,
+      prds: [prd()],
+      issues: [
+        issue(5, { prd_slug: "ops", wave_key: "W", steps: { shipped: cell("passed", 50) } }),
+      ],
+    });
     const digests: string[] = [];
     for (const r of [a, b]) {
       await apply(db, r, setup);
       digests.push(await freeze(r, 5));
     }
     const pushes: TowerPush[] = [
-      snapshot({ sentAt: 20_000, prds: [prd()], issues: [issue(5, { title: "Late", steps: { build: cell("failed", 20_000) } })] }),
+      snapshot({
+        sentAt: 20_000,
+        prds: [prd()],
+        issues: [issue(5, { title: "Late", steps: { build: cell("failed", 20_000) } })],
+      }),
       event("step_result", 20_100, { issue_number: 5 }),
       event("block_raised", 20_200, { issue_number: 5 }),
       event("block_cleared", 20_300, { issue_number: 5 }),
@@ -662,8 +745,18 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     );
     const digest = await freeze(r, 4);
     expect(
-      (await apply(db, r, snapshot({ isDefault: true, branch: "main", sentAt: 50_000, issues: [issue(4, { steps: { quality_gates: cell("failed", 50_000) } })] })))
-        .outcome,
+      (
+        await apply(
+          db,
+          r,
+          snapshot({
+            isDefault: true,
+            branch: "main",
+            sentAt: 50_000,
+            issues: [issue(4, { steps: { quality_gates: cell("failed", 50_000) } })],
+          }),
+        )
+      ).outcome,
     ).toBe("accepted");
     expect(await frozenDigest(r, 4)).toBe(digest);
     expect(await observations(r, 4)).toEqual([]);
@@ -673,13 +766,25 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
 
   it("TC-222-16: an event for an unknown issue is held, then placed by the snapshot that adds the issue", async () => {
     const r = await repo();
-    const E = event("step_result", 100, { issue_number: 912, step: "quality_gates", result: "passed" });
-    expect(await apply(db, r, E)).toEqual({ outcome: "accepted", placed_events: 0, ignored_events: 0 });
+    const E = event("step_result", 100, {
+      issue_number: 912,
+      step: "quality_gates",
+      result: "passed",
+    });
+    expect(await apply(db, r, E)).toEqual({
+      outcome: "accepted",
+      placed_events: 0,
+      ignored_events: 0,
+    });
     let ev = await db.query(`select placed from tower_events where repository_id = $1`, [r]);
     expect(ev.rows).toEqual([{ placed: false }]);
     expect(await issueRow(db, r, 912)).toBeNull();
     expect(
-      await apply(db, r, snapshot({ issues: [issue(912, { steps: { build: cell("passed", 90) } })] })),
+      await apply(
+        db,
+        r,
+        snapshot({ issues: [issue(912, { steps: { build: cell("passed", 90) } })] }),
+      ),
     ).toEqual({ outcome: "accepted", placed_events: 1, ignored_events: 0 });
     ev = await db.query(`select placed from tower_events where repository_id = $1`, [r]);
     expect(ev.rows).toEqual([{ placed: true }]);
@@ -703,20 +808,44 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
       [10, 200],
     ] as const) {
       const r = await repo();
-      await apply(db, r, event("step_result", 200, { issue_number: 912, step: "build", result: "failed" }));
-      await apply(db, r, event("step_result", 100, { issue_number: 912, step: "build", result: "in_progress" }));
-      await apply(db, r, snapshot({ issues: [issue(912, { steps: { build: cell("passed", snapAt) } })] }));
+      await apply(
+        db,
+        r,
+        event("step_result", 200, { issue_number: 912, step: "build", result: "failed" }),
+      );
+      await apply(
+        db,
+        r,
+        event("step_result", 100, { issue_number: 912, step: "build", result: "in_progress" }),
+      );
+      await apply(
+        db,
+        r,
+        snapshot({ issues: [issue(912, { steps: { build: cell("passed", snapAt) } })] }),
+      );
       const row = (await issueRow(db, r, 912))!;
       expect(t(row.steps.build!.observed_at)).toBe(ms(expected));
       expect(row.event_count).toBe(2);
-      const ev = await db.query(`select bool_and(placed) as all from tower_events where repository_id = $1`, [r]);
+      const ev = await db.query(
+        `select bool_and(placed) as all from tower_events where repository_id = $1`,
+        [r],
+      );
       expect(ev.rows[0].all).toBe(true);
     }
   });
 
   it("TC-222-19: a held stage result and a held wave session end are placed when the wave appears (D-46)", async () => {
     const r = await repo();
-    await apply(db, r, event("stage_result", 100, { prd_slug: "ops", wave_key: "W", stage: "audit", result: "passed" }));
+    await apply(
+      db,
+      r,
+      event("stage_result", 100, {
+        prd_slug: "ops",
+        wave_key: "W",
+        stage: "audit",
+        result: "passed",
+      }),
+    );
     const usage = { model: "m", input_tokens: 40, output_tokens: 2 };
     await apply(db, r, event("session_ended_wave", 110, { prd_slug: "ops", wave_key: "W", usage }));
     expect((await apply(db, r, snapshot({ prds: [prd()] }))).placed_events).toBe(2);
@@ -736,7 +865,9 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
       placed_events: 0,
       ignored_events: 1,
     });
-    expect((await apply(db, r, event("session_ended", 110, { issue_number: 5 }))).ignored_events).toBe(1);
+    expect(
+      (await apply(db, r, event("session_ended", 110, { issue_number: 5 }))).ignored_events,
+    ).toBe(1);
     const after = await rowCounts(r);
     expect([after.events, after.observations]).toEqual([before.events, before.observations]);
     expect(await frozenDigest(r, 5)).toBe(digest);
@@ -748,8 +879,15 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     const E = event("changes_requested", 100);
     await apply(db, r, E);
     // The push record is pruned (D-74); the event row still identifies the push.
-    await db.query(`delete from tower_pushes where repository_id = $1 and push_id = $2`, [r, E.push_id]);
-    expect(await apply(db, r, E)).toEqual({ outcome: "accepted", placed_events: 0, ignored_events: 0 });
+    await db.query(`delete from tower_pushes where repository_id = $1 and push_id = $2`, [
+      r,
+      E.push_id,
+    ]);
+    expect(await apply(db, r, E)).toEqual({
+      outcome: "accepted",
+      placed_events: 0,
+      ignored_events: 0,
+    });
     expect((await rowCounts(r)).events).toBe(1);
     expect(await issueRow(db, r, 912)).toMatchObject({ event_count: 1, rework_count: 1 });
   });
@@ -757,9 +895,27 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
   // ---- S-222-AC-6 (PRD AC-13): rework ------------------------------------
 
   async function reworkIssue(r: string) {
-    await apply(db, r, snapshot({ sentAt: 10, issues: [issue(1, { steps: { quality_gates: cell("in_progress", 10) } })] }));
-    await apply(db, r, event("step_result", 100, { issue_number: 1, step: "quality_gates", result: "failed" }));
-    await apply(db, r, snapshot({ sentAt: 200, issues: [issue(1, { drift_findings: 2, steps: { fidelity_audit: cell("passed", 200) } })] }));
+    await apply(
+      db,
+      r,
+      snapshot({
+        sentAt: 10,
+        issues: [issue(1, { steps: { quality_gates: cell("in_progress", 10) } })],
+      }),
+    );
+    await apply(
+      db,
+      r,
+      event("step_result", 100, { issue_number: 1, step: "quality_gates", result: "failed" }),
+    );
+    await apply(
+      db,
+      r,
+      snapshot({
+        sentAt: 200,
+        issues: [issue(1, { drift_findings: 2, steps: { fidelity_audit: cell("passed", 200) } })],
+      }),
+    );
   }
 
   it("TC-222-20: one gate failure and one snapshot audit with drift make 2 (PRD AC-13)", async () => {
@@ -772,16 +928,29 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     const r = await repo();
     await reworkIssue(r);
     await apply(db, r, event("changes_requested", 300, { issue_number: 1, review_id: "r1" }));
-    await apply(db, r, event("step_result", 400, { issue_number: 1, step: "coverage_gate", result: "failed" }));
+    await apply(
+      db,
+      r,
+      event("step_result", 400, { issue_number: 1, step: "coverage_gate", result: "failed" }),
+    );
     expect((await issueRow(db, r, 1))!.rework_count).toBe(4);
     const obs = (await rowCounts(r)).observations;
     await applyAll(db, r, [
       event("step_result", 100, { issue_number: 1, step: "quality_gates", result: "failed" }),
-      snapshot({ sentAt: 100, issues: [issue(1, { steps: { quality_gates: cell("failed", 100) } })] }),
-      snapshot({ sentAt: 200, issues: [issue(1, { drift_findings: 2, steps: { fidelity_audit: cell("passed", 200) } })] }),
+      snapshot({
+        sentAt: 100,
+        issues: [issue(1, { steps: { quality_gates: cell("failed", 100) } })],
+      }),
+      snapshot({
+        sentAt: 200,
+        issues: [issue(1, { drift_findings: 2, steps: { fidelity_audit: cell("passed", 200) } })],
+      }),
       event("changes_requested", 300, { issue_number: 1, review_id: "r1" }),
       event("step_result", 400, { issue_number: 1, step: "coverage_gate", result: "failed" }),
-      snapshot({ sentAt: 400, issues: [issue(1, { steps: { coverage_gate: cell("failed", 400) } })] }),
+      snapshot({
+        sentAt: 400,
+        issues: [issue(1, { steps: { coverage_gate: cell("failed", 400) } })],
+      }),
     ]);
     const row = (await issueRow(db, r, 1))!;
     expect(row.rework_count).toBe(4);
@@ -793,7 +962,12 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     const [r1, r2] = [await repo(), await repo()];
     const gate = (sec: number, result: string) =>
       event("step_result", sec, { issue_number: 1, step: "quality_gates", result });
-    const [f1, p2, f3, f4] = [gate(100, "failed"), gate(200, "in_progress"), gate(300, "failed"), gate(400, "failed")];
+    const [f1, p2, f3, f4] = [
+      gate(100, "failed"),
+      gate(200, "in_progress"),
+      gate(300, "failed"),
+      gate(400, "failed"),
+    ];
     for (const r of [r1, r2]) await knownIssues(r, [1]);
     await applyAll(db, r1, [f1, p2, f3, f4]);
     await applyAll(db, r2, [f3, f1, f4, p2]);
@@ -808,7 +982,10 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     await knownIssues(r, [1]);
     await applyAll(db, r, [
       event("step_result", 100, { issue_number: 1, step: "build", result: "failed" }),
-      snapshot({ sentAt: 200, issues: [issue(1, { drift_findings: 0, steps: { fidelity_audit: cell("passed", 200) } })] }),
+      snapshot({
+        sentAt: 200,
+        issues: [issue(1, { drift_findings: 0, steps: { fidelity_audit: cell("passed", 200) } })],
+      }),
       event("step_result", 300, { issue_number: 1, step: "quality_gates", result: "passed" }),
       event("step_result", 400, { issue_number: 1, step: "quality_gates", result: "passed" }),
     ]);
@@ -818,7 +995,12 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
   it("TC-222-60: each audit, by its observed_at, counts once when any of its observations has drift (D-62)", async () => {
     const r = await repo();
     const audit = (num: number, sec: number, drift: number) =>
-      snapshot({ sentAt: sec, issues: [issue(num, { drift_findings: drift, steps: { fidelity_audit: cell("passed", sec) } })] });
+      snapshot({
+        sentAt: sec,
+        issues: [
+          issue(num, { drift_findings: drift, steps: { fidelity_audit: cell("passed", sec) } }),
+        ],
+      });
     await applyAll(db, r, [audit(1, 200, 1), audit(1, 300, 0), audit(2, 200, 1), audit(2, 300, 2)]);
     expect((await issueRow(db, r, 1))!.rework_count).toBe(1);
     expect((await issueRow(db, r, 2))!.rework_count).toBe(2);
@@ -826,19 +1008,37 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
 
   it("TC-222-47: an audit failure reported by event is not audit rework (D-46)", async () => {
     const r = await repo();
-    await apply(db, r, snapshot({ sentAt: 100, issues: [issue(1, { drift_findings: 3, steps: { fidelity_audit: cell("passed", 100) } })] }));
+    await apply(
+      db,
+      r,
+      snapshot({
+        sentAt: 100,
+        issues: [issue(1, { drift_findings: 3, steps: { fidelity_audit: cell("passed", 100) } })],
+      }),
+    );
     const before = (await issueRow(db, r, 1))!.rework_count;
-    await apply(db, r, event("step_result", 500, { issue_number: 1, step: "fidelity_audit", result: "failed" }));
+    await apply(
+      db,
+      r,
+      event("step_result", 500, { issue_number: 1, step: "fidelity_audit", result: "failed" }),
+    );
     expect((await issueRow(db, r, 1))!.rework_count).toBe(before);
   });
 
   it("TC-222-53: one audit reported with drift 0 and 2 is two observations and one rework, in either order", async () => {
     const r = await repo();
     const audit = (num: number, drift: number, sentAt: number) =>
-      snapshot({ sentAt, issues: [issue(num, { drift_findings: drift, steps: { fidelity_audit: cell("passed", 200) } })] });
+      snapshot({
+        sentAt,
+        issues: [
+          issue(num, { drift_findings: drift, steps: { fidelity_audit: cell("passed", 200) } }),
+        ],
+      });
     await applyAll(db, r, [audit(1, 0, 300), audit(1, 2, 400), audit(2, 2, 300), audit(2, 0, 400)]);
     for (const num of [1, 2]) {
-      expect((await observations(r, num)).filter((o) => o.key === "fidelity_audit")).toHaveLength(2);
+      expect((await observations(r, num)).filter((o) => o.key === "fidelity_audit")).toHaveLength(
+        2,
+      );
       expect((await issueRow(db, r, num))!.rework_count).toBe(1);
     }
   });
@@ -900,7 +1100,12 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
         isDefault: true,
         branch: "main",
         sentAt: 900,
-        issues: [issue(912, { steps: { build: cell("passed", 1000) }, blocked_on_owner: { since: at(500), note: null } })],
+        issues: [
+          issue(912, {
+            steps: { build: cell("passed", 1000) },
+            blocked_on_owner: { since: at(500), note: null },
+          }),
+        ],
       }),
     );
     await apply(db, ra, event("block_cleared", 1300));
@@ -931,7 +1136,10 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     await apply(db, r, p.nonDefault);
     expect(t((await issueRow(db, r, 9))!.blocked_on_owner_since)).toBe(ms(100));
     await apply(db, r, p.defaultSnap);
-    expect(await issueRow(db, r, 9)).toMatchObject({ waiting_seconds: 500, blocked_on_owner_since: null });
+    expect(await issueRow(db, r, 9)).toMatchObject({
+      waiting_seconds: 500,
+      blocked_on_owner_since: null,
+    });
   });
 
   it("TC-222-49: the same three pushes, the default snapshot first, give the same answer (D-62)", async () => {
@@ -949,7 +1157,11 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     const r = await repo();
     await knownIssues(r, [912]);
     await apply(db, r, event("block_raised", 1000, { on_owner: false }));
-    await apply(db, r, snapshot({ isDefault: true, branch: "main", sentAt: 2000, issues: [issue(912)] }));
+    await apply(
+      db,
+      r,
+      snapshot({ isDefault: true, branch: "main", sentAt: 2000, issues: [issue(912)] }),
+    );
     expect(await issueRow(db, r, 912)).toMatchObject({ blocked: true, waiting_reported: false });
     expect(await blockedCount(r, "ops", "W")).toBe(1);
     await apply(db, r, event("block_cleared", 3000));
@@ -975,7 +1187,9 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
       }),
     );
     const blocks = async (num: number) =>
-      (await observations(r, num)).filter((o) => o.kind === "block").map((o) => [o.value, o.observed_at]);
+      (await observations(r, num))
+        .filter((o) => o.kind === "block")
+        .map((o) => [o.value, o.observed_at]);
     expect(await blocks(1)).toEqual([["raised", ms(110)]]);
     expect(await blocks(2)).toEqual([["cleared", ms(120)]]);
     expect(await blocks(3)).toEqual([]);
@@ -1003,7 +1217,12 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     const pushes = () => {
       const blocked = { since: at(1), note: null };
       return [
-        snapshot({ isDefault: false, branch: "f", sentAt: 100, issues: [issue(9, { blocked_on_owner: blocked })] }),
+        snapshot({
+          isDefault: false,
+          branch: "f",
+          sentAt: 100,
+          issues: [issue(9, { blocked_on_owner: blocked })],
+        }),
         snapshot({ isDefault: true, branch: "main", sentAt: 200, issues: [issue(9)] }),
         event("block_raised", 300, { issue_number: 9 }),
         event("block_cleared", 450, { issue_number: 9 }),
@@ -1018,7 +1237,11 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     for (const order of orders) {
       const r = await repo();
       const p = pushes();
-      await applyAll(db, r, order.map((i) => p[i]!));
+      await applyAll(
+        db,
+        r,
+        order.map((i) => p[i]!),
+      );
       expect(await issueRow(db, r, 9), `order ${order.join(",")}`).toMatchObject({
         waiting_seconds: 100 + 150,
         blocked_on_owner_since: null,
@@ -1031,9 +1254,20 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
 
   it("TC-222-29: first_observed_at is the earliest observation, even from a late event", async () => {
     const r = await repo();
-    await apply(db, r, snapshot({ sentAt: 10, issues: [issue(1, { steps: { plan: cell("passed", 300), build: cell("passed", 500) } })] }));
+    await apply(
+      db,
+      r,
+      snapshot({
+        sentAt: 10,
+        issues: [issue(1, { steps: { plan: cell("passed", 300), build: cell("passed", 500) } })],
+      }),
+    );
     expect(t((await issueRow(db, r, 1))!.first_observed_at)).toBe(ms(300));
-    await apply(db, r, event("step_result", 100, { issue_number: 1, step: "test_design", result: "passed" }));
+    await apply(
+      db,
+      r,
+      event("step_result", 100, { issue_number: 1, step: "test_design", result: "passed" }),
+    );
     expect(t((await issueRow(db, r, 1))!.first_observed_at)).toBe(ms(100));
   });
 
@@ -1071,38 +1305,98 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
 
   it("TC-222-52: content_observed_at decides scalars; an omitted scalar keeps its value (D-42)", async () => {
     const r = await repo();
-    await apply(db, r, snapshot({ sentAt: 1000, issues: [issue(1, { title: "A", subtasks: { done: 3, total: 7 }, drift_findings: 2 })] }));
+    await apply(
+      db,
+      r,
+      snapshot({
+        sentAt: 1000,
+        issues: [issue(1, { title: "A", subtasks: { done: 3, total: 7 }, drift_findings: 2 })],
+      }),
+    );
     // (a) cells 1100 and 1300, sent_at 1200: content time 1300.
     await apply(
       db,
       r,
-      snapshot({ sentAt: 1200, issues: [issue(1, { title: "B", steps: { plan: cell("passed", 1100), build: cell("passed", 1300) } })] }),
+      snapshot({
+        sentAt: 1200,
+        issues: [
+          issue(1, {
+            title: "B",
+            steps: { plan: cell("passed", 1100), build: cell("passed", 1300) },
+          }),
+        ],
+      }),
     );
     let row = (await issueRow(db, r, 1))!;
     expect(t(row.content_observed_at)).toBe(ms(1300));
-    expect(row).toMatchObject({ title: "B", subtasks_done: 3, subtasks_total: 7, drift_findings: 2 });
+    expect(row).toMatchObject({
+      title: "B",
+      subtasks_done: 3,
+      subtasks_total: 7,
+      drift_findings: 2,
+    });
     // Cells 1100 only, sent_at 1400: content time 1400.
-    await apply(db, r, snapshot({ sentAt: 1400, issues: [issue(1, { steps: { plan: cell("passed", 1100) } })] }));
+    await apply(
+      db,
+      r,
+      snapshot({ sentAt: 1400, issues: [issue(1, { steps: { plan: cell("passed", 1100) } })] }),
+    );
     expect(t((await issueRow(db, r, 1))!.content_observed_at)).toBe(ms(1400));
     // (b) everything older than the stored content time: title stays.
-    await apply(db, r, snapshot({ sentAt: 1350, issues: [issue(1, { title: "C", steps: { plan: cell("passed", 1050) } })] }));
+    await apply(
+      db,
+      r,
+      snapshot({
+        sentAt: 1350,
+        issues: [issue(1, { title: "C", steps: { plan: cell("passed", 1050) } })],
+      }),
+    );
     row = (await issueRow(db, r, 1))!;
     expect(row.title).toBe("B");
     expect(t(row.content_observed_at)).toBe(ms(1400));
     // An explicit null clears; it is not "omitted".
-    await apply(db, r, snapshot({ sentAt: 1500, issues: [issue(1, { subtasks: null, drift_findings: null })] }));
-    expect(await issueRow(db, r, 1)).toMatchObject({ subtasks_done: null, subtasks_total: null, drift_findings: null, title: "B" });
+    await apply(
+      db,
+      r,
+      snapshot({ sentAt: 1500, issues: [issue(1, { subtasks: null, drift_findings: null })] }),
+    );
+    expect(await issueRow(db, r, 1)).toMatchObject({
+      subtasks_done: null,
+      subtasks_total: null,
+      drift_findings: null,
+      title: "B",
+    });
   });
 
   it("EC-26: an issue moved by a newer snapshot stays moved when an older one arrives (D-42)", async () => {
     const r = await repo();
-    await apply(db, r, snapshot({ sentAt: 100, prds: [prd(["A", "B"])], issues: [issue(5, { prd_slug: "ops", wave_key: "A" })] }));
-    await apply(db, r, snapshot({ sentAt: 300, issues: [issue(5, { prd_slug: "ops", wave_key: "B" })] }));
-    await apply(db, r, snapshot({ sentAt: 200, issues: [issue(5, { prd_slug: "ops", wave_key: "A" })] }));
+    await apply(
+      db,
+      r,
+      snapshot({
+        sentAt: 100,
+        prds: [prd(["A", "B"])],
+        issues: [issue(5, { prd_slug: "ops", wave_key: "A" })],
+      }),
+    );
+    await apply(
+      db,
+      r,
+      snapshot({ sentAt: 300, issues: [issue(5, { prd_slug: "ops", wave_key: "B" })] }),
+    );
+    await apply(
+      db,
+      r,
+      snapshot({ sentAt: 200, issues: [issue(5, { prd_slug: "ops", wave_key: "A" })] }),
+    );
     expect((await issueRow(db, r, 5))!.wave_key).toBe("B");
     expect((await rowCounts(r)).issues).toBe(1);
     // Moving to no PRD and no wave is a scalar change like any other.
-    await apply(db, r, snapshot({ sentAt: 400, issues: [issue(5, { prd_slug: null, wave_key: null })] }));
+    await apply(
+      db,
+      r,
+      snapshot({ sentAt: 400, issues: [issue(5, { prd_slug: null, wave_key: null })] }),
+    );
     expect(await issueRow(db, r, 5)).toMatchObject({ prd_slug: null, wave_key: null });
   });
 
@@ -1127,28 +1421,68 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     const r = await repo();
     await knownIssues(r, [912], "Wave A");
     expect(await issueRow(db, r, 912)).toMatchObject({ tokens_total: null, models: [] });
-    const use = (model: string, i: number, o: number) => ({ model, input_tokens: i, output_tokens: o });
+    const use = (model: string, i: number, o: number) => ({
+      model,
+      input_tokens: i,
+      output_tokens: o,
+    });
     await apply(db, r, event("session_ended", 100, { usage: use("m1", 10, 1) }));
     await apply(db, r, event("session_ended", 200, { usage: use("m2", 20, 2) }));
     const before = (await issueRow(db, r, 912))!;
     expect(before).toMatchObject({ tokens_total: 33, models: ["m1", "m2"] });
-    await apply(db, r, event("session_ended_wave", 300, { prd_slug: "ops", wave_key: "Wave A", usage: use("m3", 7, 3) }));
+    await apply(
+      db,
+      r,
+      event("session_ended_wave", 300, {
+        prd_slug: "ops",
+        wave_key: "Wave A",
+        usage: use("m3", 7, 3),
+      }),
+    );
     expect(await issueRow(db, r, 912)).toEqual(before);
-    expect(await waveRow(db, r, "ops", "Wave A")).toMatchObject({ tokens_total: 10, models: ["m3"] });
+    expect(await waveRow(db, r, "ops", "Wave A")).toMatchObject({
+      tokens_total: 10,
+      models: ["m3"],
+    });
   });
 
   it("pull_request_linked adds or updates by number; a newer snapshot list replaces older links", async () => {
     const r = await repo();
-    const pr = (number: number, state: string) => ({ number, url: `https://x/${number}`, state, base: "main" });
-    await apply(db, r, snapshot({ sentAt: 100, issues: [issue(1, { pull_requests: [pr(10, "open")] })] }));
-    await apply(db, r, event("pull_request_linked", 200, { issue_number: 1, pull_request: pr(10, "merged") }));
-    await apply(db, r, event("pull_request_linked", 210, { issue_number: 1, pull_request: pr(11, "open") }));
+    const pr = (number: number, state: string) => ({
+      number,
+      url: `https://x/${number}`,
+      state,
+      base: "main",
+    });
+    await apply(
+      db,
+      r,
+      snapshot({ sentAt: 100, issues: [issue(1, { pull_requests: [pr(10, "open")] })] }),
+    );
+    await apply(
+      db,
+      r,
+      event("pull_request_linked", 200, { issue_number: 1, pull_request: pr(10, "merged") }),
+    );
+    await apply(
+      db,
+      r,
+      event("pull_request_linked", 210, { issue_number: 1, pull_request: pr(11, "open") }),
+    );
     expect((await issueRow(db, r, 1))!.pull_requests).toEqual([pr(10, "merged"), pr(11, "open")]);
     // An older snapshot list arriving late does not undo newer links.
-    await apply(db, r, snapshot({ sentAt: 150, issues: [issue(1, { pull_requests: [pr(10, "open")] })] }));
+    await apply(
+      db,
+      r,
+      snapshot({ sentAt: 150, issues: [issue(1, { pull_requests: [pr(10, "open")] })] }),
+    );
     expect((await issueRow(db, r, 1))!.pull_requests).toEqual([pr(10, "merged"), pr(11, "open")]);
     // A newer snapshot list is the truth at its time.
-    await apply(db, r, snapshot({ sentAt: 300, issues: [issue(1, { pull_requests: [pr(12, "open")] })] }));
+    await apply(
+      db,
+      r,
+      snapshot({ sentAt: 300, issues: [issue(1, { pull_requests: [pr(12, "open")] })] }),
+    );
     expect((await issueRow(db, r, 1))!.pull_requests).toEqual([pr(12, "open")]);
   });
 
@@ -1156,10 +1490,22 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
 
   it("TC-222-33: each accepted push sets the repository times, touches its PRDs and bumps the marker once (D-35, D-57)", async () => {
     const r = await repo();
-    await apply(db, r, snapshot({ sentAt: 1, prds: [prd(), { slug: "q" }], issues: [issue(1, { prd_slug: "ops", wave_key: "W" })] }));
+    await apply(
+      db,
+      r,
+      snapshot({
+        sentAt: 1,
+        prds: [prd(), { slug: "q" }],
+        issues: [issue(1, { prd_slug: "ops", wave_key: "W" })],
+      }),
+    );
     const q = async (slug: string) =>
-      (await db.query(`select last_activity_at from tower_prds where repository_id = $1 and slug = $2`, [r, slug])).rows[0]
-        .last_activity_at as Date;
+      (
+        await db.query(
+          `select last_activity_at from tower_prds where repository_id = $1 and slug = $2`,
+          [r, slug],
+        )
+      ).rows[0].last_activity_at as Date;
     const qBefore = await q("q");
     const seq = (await repoRow(r)).seq;
     // A year-old sent_at: received times are still the database clock.
@@ -1188,8 +1534,8 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     await apply(db, a, P);
     const aAfter = await repoRow(a);
     const activity = async () =>
-      (await db.query(`select last_activity_at from tower_prds where repository_id = $1`, [a])).rows[0]
-        .last_activity_at as Date;
+      (await db.query(`select last_activity_at from tower_prds where repository_id = $1`, [a]))
+        .rows[0].last_activity_at as Date;
     const act = await activity();
     await apply(db, a, P);
     const aDup = await repoRow(a);
@@ -1222,22 +1568,38 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     expect(helpers.rows.filter((h) => h.exposed)).toEqual([]);
   });
 
-  it.skipIf(!ANON_KEY)("TC-222-35: the anon key is refused through PostgREST and writes nothing", async () => {
-    const r = await repo();
-    const anon = createClient(localRestConfig().url, ANON_KEY, { auth: { persistSession: false } });
-    const { error } = await anon.rpc("tower_apply_push", { p_repository_id: r, p_push: snapshot() });
-    expect(error).not.toBeNull();
-    expect((await rowCounts(r)).pushes).toBe(0);
-  });
+  it.skipIf(!ANON_KEY)(
+    "TC-222-35: the anon key is refused through PostgREST and writes nothing",
+    async () => {
+      const r = await repo();
+      const anon = createClient(localRestConfig().url, ANON_KEY, {
+        auth: { persistSession: false },
+      });
+      const { error } = await anon.rpc("tower_apply_push", {
+        p_repository_id: r,
+        p_push: snapshot(),
+      });
+      expect(error).not.toBeNull();
+      expect((await rowCounts(r)).pushes).toBe(0);
+    },
+  );
 
   it("TC-222-36: everything is written under the id argument, whatever the payload names", async () => {
     const [a, b] = [await repo(), await repo()];
-    const bName = (await db.query(`select full_name from tower_repositories where id = $1`, [b])).rows[0].full_name;
+    const bName = (await db.query(`select full_name from tower_repositories where id = $1`, [b]))
+      .rows[0].full_name;
     const bBefore = await repoRow(b);
     const p = snapshot({ prds: [prd()], issues: [issue(1, { prd_slug: "ops", wave_key: "W" })] });
     (p as { repository: string }).repository = bName;
     expect((await apply(db, a, p)).outcome).toBe("accepted");
-    expect(await rowCounts(b)).toEqual({ pushes: 0, prds: 0, waves: 0, issues: 0, events: 0, observations: 0 });
+    expect(await rowCounts(b)).toEqual({
+      pushes: 0,
+      prds: 0,
+      waves: 0,
+      issues: 0,
+      events: 0,
+      observations: 0,
+    });
     expect(await repoRow(b)).toEqual(bBefore);
     expect((await rowCounts(a)).issues).toBe(1);
   });
@@ -1249,17 +1611,35 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
       placed_events: 0,
       ignored_events: 0,
     });
-    expect(await rowCounts(ghost)).toEqual({ pushes: 0, prds: 0, waves: 0, issues: 0, events: 0, observations: 0 });
+    expect(await rowCounts(ghost)).toEqual({
+      pushes: 0,
+      prds: 0,
+      waves: 0,
+      issues: 0,
+      events: 0,
+      observations: 0,
+    });
   });
 
-  it.skipIf(!SERVICE_KEY)("applyTowerPush calls the RPC as service_role and maps each outcome", async () => {
-    const client = createClient(localRestConfig().url, SERVICE_KEY, { auth: { persistSession: false } });
-    const r = await repo();
-    const p = snapshot({ issues: [issue(1)] });
-    expect(await applyTowerPush(client, r, p)).toEqual({ outcome: "accepted", placedEvents: 0, ignoredEvents: 0 });
-    expect(await applyTowerPush(client, r, p)).toEqual({ outcome: "duplicate" });
-    expect(await applyTowerPush(client, randomUUID(), p)).toEqual({ outcome: "unknown_repository" });
-  });
+  it.skipIf(!SERVICE_KEY)(
+    "applyTowerPush calls the RPC as service_role and maps each outcome",
+    async () => {
+      const client = createClient(localRestConfig().url, SERVICE_KEY, {
+        auth: { persistSession: false },
+      });
+      const r = await repo();
+      const p = snapshot({ issues: [issue(1)] });
+      expect(await applyTowerPush(client, r, p)).toEqual({
+        outcome: "accepted",
+        placedEvents: 0,
+        ignoredEvents: 0,
+      });
+      expect(await applyTowerPush(client, r, p)).toEqual({ outcome: "duplicate" });
+      expect(await applyTowerPush(client, randomUUID(), p)).toEqual({
+        outcome: "unknown_repository",
+      });
+    },
+  );
 
   // ---- S-222-AC-11: concurrency (D-68) ------------------------------------
 
@@ -1274,11 +1654,36 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
   }
 
   it("TC-222-38: two snapshots applied together equal the two applied one after the other, in either order", async () => {
-    const p1 = snapshot({ sentAt: 100, prds: [prd()], issues: [issue(1, { title: "one", prd_slug: "ops", wave_key: "W", steps: { quality_gates: cell("failed", 90), build: cell("passed", 95) } })] });
-    const p2 = snapshot({ sentAt: 200, branch: "other", issues: [issue(1, { title: "two", prd_slug: "ops", wave_key: "W", steps: { quality_gates: cell("passed", 150), build: cell("failed", 80) }, blocked_on_owner: { since: at(150), note: null } })] });
+    const p1 = snapshot({
+      sentAt: 100,
+      prds: [prd()],
+      issues: [
+        issue(1, {
+          title: "one",
+          prd_slug: "ops",
+          wave_key: "W",
+          steps: { quality_gates: cell("failed", 90), build: cell("passed", 95) },
+        }),
+      ],
+    });
+    const p2 = snapshot({
+      sentAt: 200,
+      branch: "other",
+      issues: [
+        issue(1, {
+          title: "two",
+          prd_slug: "ops",
+          wave_key: "W",
+          steps: { quality_gates: cell("passed", 150), build: cell("failed", 80) },
+          blocked_on_owner: { since: at(150), note: null },
+        }),
+      ],
+    });
     const r = await repo();
     const seq = (await repoRow(r)).seq;
-    const results = await withClients(2, ([c1, c2]) => Promise.all([apply(c1!, r, p1), apply(c2!, r, p2)]));
+    const results = await withClients(2, ([c1, c2]) =>
+      Promise.all([apply(c1!, r, p1), apply(c2!, r, p2)]),
+    );
     expect(results.map((x) => x.outcome)).toEqual(["accepted", "accepted"]);
     expect((await repoRow(r)).seq).toBe(seq + 2);
     const [s1, s2] = [await repo(), await repo()];
@@ -1295,7 +1700,10 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
         const r = await repo();
         const p = snapshot({ issues: [issue(1)] });
         const out = await Promise.all([apply(c1!, r, p), apply(c2!, r, p)]);
-        expect(out.map((x) => x.outcome).sort(), `repetition ${i}`).toEqual(["accepted", "duplicate"]);
+        expect(out.map((x) => x.outcome).sort(), `repetition ${i}`).toEqual([
+          "accepted",
+          "duplicate",
+        ]);
         expect((await repoRow(r)).seq).toBe(1);
         expect(await pushOutcomes(r)).toEqual({ accepted: 1, duplicate: 1 });
       }
@@ -1326,7 +1734,9 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     const before = await towerDigest(db, r);
     const pushesBefore = await pushOutcomes(r);
     const good = snapshot({ issues: [issue(1, { steps: { build: cell("passed", 100) } })] });
-    const bad = JSON.parse(JSON.stringify(good)) as TowerPush & { issues: { steps: { build: { result: string } } }[] };
+    const bad = JSON.parse(JSON.stringify(good)) as TowerPush & {
+      issues: { steps: { build: { result: string } } }[];
+    };
     bad.issues[0]!.steps.build.result = "done";
     await expect(apply(db, r, bad)).rejects.toThrow();
     expect(await towerDigest(db, r)).toBe(before);

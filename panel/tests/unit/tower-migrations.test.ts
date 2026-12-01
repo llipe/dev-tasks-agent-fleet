@@ -132,9 +132,10 @@ function reachViolations(sql: string): string[] {
       continue;
     }
     const target = on[1]!.trim();
-    const all = /^all\s+(?:tables|sequences|functions|procedures|routines)\s+in\s+schema\s+([\s\S]+)$/.exec(
-      target,
-    );
+    const all =
+      /^all\s+(?:tables|sequences|functions|procedures|routines)\s+in\s+schema\s+([\s\S]+)$/.exec(
+        target,
+      );
     if (all) {
       for (const schema of objectList(all[1]!)) {
         if (schema !== "tower") out.push(`${verb}s on all objects in schema ${schema}`);
@@ -284,10 +285,16 @@ describe("the rule sets themselves (probe SQL)", () => {
     // S-222 (verifier S-220 D-7): reaching a non-tower object another way.
     ["grant select on public.runs to anon;", "grants on non-tower object public.runs"],
     ["grant select on table runs, tower_issues to anon;", "grants on non-tower object runs"],
-    ["grant execute on function public.reap_stale_runs() to anon;", "grants on non-tower object public.reap_stale_runs"],
+    [
+      "grant execute on function public.reap_stale_runs() to anon;",
+      "grants on non-tower object public.reap_stale_runs",
+    ],
     ["grant usage on schema public to anon;", "grants on non-tower object public"],
     ["grant all on all tables in schema public to anon;", "grants on all objects in schema public"],
-    ["revoke select on webhook.config from service_role;", "revokes on non-tower object webhook.config"],
+    [
+      "revoke select on webhook.config from service_role;",
+      "revokes on non-tower object webhook.config",
+    ],
     ["grant service_role to anon;", "grants a role membership"],
     [
       "create trigger t after insert on public.runs for each row execute function tower.f();",
@@ -307,7 +314,10 @@ describe("the rule sets themselves (probe SQL)", () => {
     ["update only public.agents set name = 'x';", "updates non-tower table public.agents"],
     ["delete from public.schedules;", "deletes from non-tower table public.schedules"],
     ["truncate table public.runs;", "truncates non-tower table public.runs"],
-    ["merge into public.runs r using tower_issues i on true when matched then do nothing;", "merges into non-tower table public.runs"],
+    [
+      "merge into public.runs r using tower_issues i on true when matched then do nothing;",
+      "merges into non-tower table public.runs",
+    ],
     ["copy public.runs from stdin;", "copies non-tower table public.runs"],
     [
       "create function tower.f() returns void language sql as $$ delete from public.runs $$;",

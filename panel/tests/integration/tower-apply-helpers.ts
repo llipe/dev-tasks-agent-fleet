@@ -109,7 +109,7 @@ export function event(
   o: EnvelopeOptions = {},
 ): TowerPush {
   const raw = envelope(fixture(EVENT_FIXTURE[kind]!), o);
-  const ev = { ...(raw.event as Json), observed_at: at(observedAt), ...fields };
+  const ev: Json = { ...(raw.event as Json), observed_at: at(observedAt), ...fields };
   for (const k of Object.keys(ev)) if (ev[k] === undefined) delete ev[k];
   raw.event = ev;
   return validated(raw);
