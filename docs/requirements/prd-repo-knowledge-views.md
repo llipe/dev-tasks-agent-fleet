@@ -6,6 +6,7 @@
 | ------- | ---------- | --------------------------------------------------------------------------------------------------------- | ---------------- |
 | 1.0     | 2026-11-26 | Initial version from the WHAT-phase grilling (D-01–D-17, `workstream/decisions-repo-knowledge-views.md`). | product-engineer |
 | 1.1     | 2026-11-26 | Approved by Llipe. Vocabulary terms appended to `docs/domain/ubiquitous-language.md` (context `panel`); rows now `existing`. Foundation-doc note updated after the FR-45 migration. | product-engineer |
+| 1.4     | 2026-12-01 | AC-13 and §11 amended (D-35, confirmed by Llipe): the repository page works at the panel's 1,024 px minimum width (`/DESIGN.md` §9); no 390 px requirement for the panel page. Field guides keep their own 390 px page rule (FR-23). | product-engineer |
 | 1.3     | 2026-11-30 | Design Mode reconciliation (D-32, confirmed by Llipe): FR-11 route pinned to a commit (`[sha]`, D-25); FR-4 placeholder wording; FR-10 link target; AC-4 sends raw paths (DF-17, DF-18). | product-engineer |
 | 1.2     | 2026-11-26 | FR-21, AC-13 and §11 amended: the panel is dark-only, so the viewer follows the panel theme and new colours are tokens; a panel light theme is out of scope (D-21). | product-engineer |
 
@@ -172,7 +173,7 @@ graphify's `graph.json` is NetworkX node-link: nodes carry `id`, `label`, `file_
 - Follows `/DESIGN.md` (Nocturne tokens, `KLabel`, tab and empty-state patterns). **DESIGN.md impact:** add the repository page layout (§5.x), a tab-bar component if none exists, the knowledge-artifact empty and error states, the staleness indicator (normal/warning), and graph-viewer tokens (node colours by `file_type`, edge styles by `confidence`), dark values only, named so a light theme can add values later (D-21). The field guide keeps its own theming inside the frame (e.g. riel follows `prefers-color-scheme`), so it may render light inside the dark panel; accepted (D-07, D-21).
 - The field-guide frame fills the content region; "Open full screen" opens the route in a new tab.
 - The graph viewer **MUST** be keyboard-operable for search, filters and node focus, and **MUST** offer a text alternative for the focused node (its incoming and outgoing relations as a list).
-- Phone width: the page **MUST NOT** scroll sideways at 390 px; the graph canvas and frame scroll or scale inside their own containers.
+- Width: the repository page **MUST** work at the panel's 1,024 px minimum width (`/DESIGN.md` §9) without sideways page scroll; the tabs, graph canvas and frame scroll or scale inside their own containers. Phone widths are out of scope for the panel (D-35).
 
 ## 12. Technical Considerations
 
@@ -234,7 +235,7 @@ flowchart LR
 - **AC-10.** In dev-tasks, the `repo-knowledge` skill exists on all three platforms, is in `bundle-manifest.json` and the AGENTS.md registry, and `validate` passes (FR-22).
 - **AC-11.** Running `graph.yml` on a repository with unchanged code opens no PR; after a code change it opens or updates exactly one `chore(graph): refresh dependency graph` PR, and it never pushes to the default branch (FR-28–FR-30).
 - **AC-12.** `dev-tasks-agent-fleet` and `llipe/riel` both render their available artifacts in the deployed panel (FR-32–FR-34).
-- **AC-13.** The repository page does not scroll sideways at 390 px in the panel's theme (§11, D-21).
+- **AC-13.** The repository page does not scroll sideways at the panel's 1,024 px minimum width (`/DESIGN.md` §9), in the panel's theme (§11, D-21, D-35).
 
 ## 14. Success Metrics
 
@@ -292,6 +293,7 @@ None at WHAT level. HOW-phase items are listed in §12.
 | D-16 | Vocabulary: knowledge artifact, field guide, dependency graph; skill `repo-knowledge`                         |
 | D-17 | Four waves: A dev-tasks; B read path; C viewers; D adoption                                                   |
 | D-21 | Viewer follows the dark-only panel theme; colours as tokens; no panel light theme                              |
+| D-35 | Repository page works at the panel's 1,024 px minimum; no 390 px requirement                                    |
 | D-32 | Design Mode reconciliation: route pinned to a commit; FR-4/FR-10 wording; raw-path AC-4                         |
 
 ## Vocabulary

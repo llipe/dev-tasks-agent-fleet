@@ -130,7 +130,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [ ] 4.9 Run Tests: `pnpm run test:unit`, `pnpm run validate`
 
 - [ ] 5.0 Implement Story S-223 - https://github.com/llipe/dev-tasks-agent-fleet/issues/517: Field-guide route with sandbox CSP
-  - [ ] 5.0a [panel] **Spike first (DF-07, D-33).** Serve a fixture guide with an image, a stylesheet and a font through a stub route. In Chromium and WebKit via Playwright, record whether the sandboxed frame's requests carry the session cookie and pass `CORP: same-origin` (TC-223-29). If not, **stop and ask Llipe** to confirm the spec §12.1 contingency before 5.1
+  - [ ] 5.0a [panel] **Spike first (DF-07, D-33).** Add a WebKit project to `panel/playwright.config.ts` (DF-36). Serve a fixture guide with an image, a stylesheet and a font through a stub route. In Chromium and WebKit via Playwright, record whether the sandboxed frame's requests carry the session cookie and pass `CORP: same-origin` (TC-223-29). If not, **stop and ask Llipe** to confirm the spec §12.1 contingency before 5.1
   - [ ] 5.1 [panel] Write failing L1 tests (D-23):
     - path normaliser: `..`, `%2e%2e`, `..%2f`, double-encoded, `\`, NUL, absolute, empty segments;
     - CSP builder snapshot;
@@ -194,7 +194,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [ ] 7.7 [panel] Make the `RepositoryTable` name a link. The Sidebar Repositories item is active by prefix (D-28)
   - [ ] 7.8 [repo root] DESIGN.md: add `Tabs`, `ArtifactState` (dark tokens only) and the repository page layout section (D-21)
   - [ ] 7.8a [panel] Wave B E2E (no GitHub stub): page 404s (non-UUID, unknown, archived) and `?tab` URL state in `tests/e2e/repository-wave-b.spec.ts` (DF-23)
-  - [ ] 7.9 Manual check: navigate from Repositories to a repository, switch tabs, and reload to keep the tab. At 390 px the tabs scroll inside their container and the page doesn't scroll sideways
+  - [ ] 7.9 Manual check: navigate from Repositories to a repository, switch tabs, and reload to keep the tab. At the panel's 1,024 px minimum the tabs scroll inside their container and the page doesn't scroll sideways (D-35)
   - [ ] 7.10 Verify Acceptance Criterion: row link and sidebar (FR-1)
   - [ ] 7.11 Verify Acceptance Criterion: 404 cases
   - [ ] 7.12 Verify Acceptance Criterion: tabs and URL state (FR-2)

@@ -5,6 +5,7 @@
 | Version | Date       | Summary                                                                                          | Author           |
 | ------- | ---------- | ------------------------------------------------------------------------------------------------ | ---------------- |
 | 1.0     | 2026-11-28 | Initial stories from spec v1.0 / PRD v1.2. S-216–S-232 across Waves A–D.                          | product-engineer |
+| 1.4     | 2026-12-01 | DF-25 amendment (D-35, PRD v1.4): S-225, S-226, S-228, S-229, S-232 check the panel page at the 1,024 px minimum, not 390 px. S-230 consumer runbook renamed (DF-37). S-223 spike adds WebKit (DF-36). | product-engineer |
 | 1.3     | 2026-11-30 | Corrections after the Design Mode refresh: S-219 AC1 allows the conditional KMS statement and adds a live read check (RF-10); source references updated (RF-11). | product-engineer |
 | 1.2     | 2026-11-30 | Design Mode reconciliation (D-32; spec v1.1, PRD v1.3): S-217 runbook name, `graph.json`-only change check, concurrency, branch reset, prerequisites; S-219 KMS check; S-220 scope comparison and mint failures; S-221 422/HEAD mapping, per-request staleness age, MiB caps; S-222 case rule; S-223 starts with the frame-asset spike, §6.1.1 normalisation, `no-store` errors, `FG_INTERNAL`, `font-src 'self'`; S-224 statuses; S-225 placeholder wording and disabled repositories; S-223/S-225 carry Wave B E2E; tests live under `panel/tests/{unit,component}`. | product-engineer |
 | 1.1     | 2026-11-28 | Published as `llipe/dev-tasks` #364–#366 and this repository #513–#526 (see `github-publication-prd-repo-knowledge-views.md`). S-232 gains "riel is registered in the panel" as AC1. | product-engineer |
@@ -410,7 +411,7 @@ So that I can read the guide while its scripts can't touch the panel.
 #### Acceptance Criteria
 
 - [ ] `GET /api/repositories/[id]/field-guide/[sha]/[...path]` runs the spec §6.1 checks in order: session → 401; bad or archived id → 404; bad SHA → 404; path invalid per spec §6.1.1 → 404 with no GitHub call; extension not allowlisted (case-insensitive) → 415; GitHub 404/422 → 404; > 5 MiB → 413; upstream or credential → 502; unexpected exception → 500 `FG_INTERNAL` (FR-11, DF-10, DF-19, DF-20).
-- [ ] **First task — frame-asset spike (DF-07, D-33):** before the route is built, a Playwright spike in Chromium and WebKit records whether a sandboxed frame's image, stylesheet and font requests carry the session cookie and pass CORP (TC-223-29). If they do not, stop and ask Llipe to confirm the spec §12.1 contingency before continuing.
+- [ ] **First task — frame-asset spike (DF-07, D-33):** before the route is built, a Playwright spike in Chromium and WebKit (adding a WebKit project to `panel/playwright.config.ts`, DF-36) records whether a sandboxed frame's image, stylesheet and font requests carry the session cookie and pass CORP (TC-223-29). If they do not, stop and ask Llipe to confirm the spec §12.1 contingency before continuing.
 - [ ] Every response the route handler produces, including errors, carries the D-23 header set exactly: CSP with `sandbox allow-scripts allow-popups`, `default-src 'none'`, the script/style/img sources, `font-src 'self' https://fonts.gstatic.com` (D-34), `connect-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'self'`; `nosniff`; `no-referrer`; `CORP same-origin`; `Cache-Control: private, max-age=300` on success and `no-store` on errors (FR-12, DF-09). Proxy 401s and Next 405s are exempt (spec §6.1).
 - [ ] Content type comes from the D-23 extension map.
 - [ ] Error bodies are stable codes only (`FG_*`). No upstream body, token, ARN or installation id.
@@ -513,7 +514,7 @@ So that a repository's guide, map and runs sit in one place.
 - **Unit Tests (jsdom):** `Tabs` keyboard navigation and selection; `ArtifactState` variants; `RepositoryTable` link. Under `panel/tests/component/` (DF-06).
 - **Integration Tests:** page server component with fake queries: 404 cases; tab fallback.
 - **Manual/UI Testing:** navigate from Repositories to a repository; switch tabs; reload keeps the tab.
-- **Edge-Case Matrix:** repository with zero runs (empty state); 390 px (tabs scroll inside their container).
+- **Edge-Case Matrix:** repository with zero runs (empty state); 1,024 px (tabs scroll inside their container) (D-35).
 - **Acceptance-Criteria Mapping:** AC1–AC8 → component and page tests; AC-1 (PRD) in E2E (S-229).
 - **Execution Commands:** `pnpm run test:unit`.
 
@@ -549,7 +550,7 @@ So that I know whether to trust it.
 - [ ] The frame uses `src=/api/repositories/{id}/field-guide/{sha}/index.html`, `sandbox="allow-scripts allow-popups"`, `referrerpolicy="no-referrer"` and a descriptive `title`. Never `allow-same-origin` (FR-13).
 - [ ] The header strip shows the short SHA (linked), the commit date, the staleness label `Updated {n} days ago · {m} commits behind` (warning token above the threshold), and "Open full screen" (`target=_blank rel=noopener noreferrer`) (FR-14, FR-15).
 - [ ] Missing `index.html` → `ArtifactState not-present` naming `docs/field-guide/index.html`. Upstream or credential failure → `error` with Retry (FR-10, AC-2).
-- [ ] The frame fills the content region and scrolls internally. No sideways page scroll at 390 px (AC-13).
+- [ ] The frame fills the content region and scrolls internally. No sideways page scroll at the panel's 1,024 px minimum (AC-13, D-35).
 - [ ] DESIGN.md: staleness label (normal and warning) documented.
 
 #### Testing Requirements
@@ -631,7 +632,7 @@ So that I can judge the blast radius of a change.
 - [ ] Focus highlights the node and its 1-hop neighbourhood and dims the rest. Esc clears it.
 - [ ] The side panel lists incoming and outgoing relations as text (accessibility alternative), with a link to `https://github.com/{full_name}/blob/{sha}/{source_file}#L{n}` (FR-18, AC-7).
 - [ ] With nothing focused, the side panel renders `GRAPH_REPORT.md` as Markdown with raw HTML disabled and links set to `target=_blank rel=noopener noreferrer` (FR-20).
-- [ ] Toolbar and side panel are keyboard-operable. At 390 px the side panel stacks below the canvas.
+- [ ] Toolbar and side panel are keyboard-operable. At the panel's 1,024 px minimum the side panel stays beside the canvas without sideways page scroll (D-35).
 
 #### Testing Requirements
 
@@ -717,7 +718,7 @@ So that the panel shows it like any other repository's.
 
 #### Files to Create/Modify
 
-- `.github/workflows/graph.yml`, `.graphifyignore`, `.gitignore`, `docs/runbooks/graph-workflow.md`, `docs/graph/*` (via the workflow PR)
+- `.github/workflows/graph.yml`, `.graphifyignore`, `.gitignore`, `docs/runbooks/runbook-refresh-dependency-graph.md`, `docs/graph/*` (via the workflow PR)
 
 #### Definition of Done Checklist
 
@@ -783,7 +784,7 @@ So that the PRD is done on evidence, not on merge.
 
 #### Testing Requirements
 
-- **Manual:** checklist with screenshots for both repositories, all three tabs, and 390 px.
+- **Manual:** checklist with screenshots for both repositories and all three tabs, at the panel's 1,024 px minimum (D-35).
 - **Acceptance-Criteria Mapping:** AC1–AC4 → verification record in the PR.
 
 #### Files to Create/Modify
@@ -905,7 +906,7 @@ flowchart LR
 | AC-10 skill packaging validates | S-216, S-218 | ✅ Covered |
 | AC-11 workflow PR behaviour | S-217, S-230 | ✅ Covered |
 | AC-12 both repositories live | S-232 | ✅ Covered |
-| AC-13 390 px | S-225, S-226, S-228, S-229 | ✅ Covered |
+| AC-13 1,024 px (D-35) | S-225, S-226, S-228, S-229 | ✅ Covered |
 | BR-1 repository wins | S-216, S-221 | ✅ Covered |
 | BR-2 read-only | S-219, S-220 | ✅ Covered |
 | BR-3 untrusted script | S-223, S-226, S-229 | ✅ Covered |

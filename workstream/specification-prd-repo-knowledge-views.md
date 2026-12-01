@@ -4,6 +4,7 @@
 
 | Version | Date       | Summary                                                                                                  | Author           |
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1.3     | 2026-12-01 | §10 width rule follows PRD v1.4 (D-35): the page works at the panel's 1,024 px minimum; no 390 px requirement. §14: the S-223 spike adds a Playwright WebKit project (DF-36). | product-engineer |
 | 1.2     | 2026-11-30 | Corrections after the Design Mode refresh (no intent change): §7 and §12 allow the conditional KMS statement and add a live read check (RF-10); §2 references updated (RF-11); §14 real-server range E2E-B-01…09 (RF-13). | product-engineer |
 | 1.1     | 2026-11-30 | Design Mode reconciliation (D-31–D-33; confirmed by Llipe, D-32). §6.1 normalisation algorithm, exception and cache rules (DF-09, DF-10, DF-19, DF-20); §6.2 graph statuses (DF-14); §7 matcher case rule (DF-19); §8.1 scope comparison and mint failures (DF-15); §8.2 422/HEAD mapping and staleness caching (DF-11, DF-12); §8.7 size units (DF-13); §9 change check, concurrency, branch reset, prerequisites, runbook name (DF-01–DF-05); §10 placeholder and disabled repositories (DF-17, DF-24); §12 `font-src 'self'` (DF-08) and §12.1 frame-asset contingency (DF-07, pending D-33); §14 test placement and Wave B E2E (DF-06, DF-23). | product-engineer |
 | 1.0     | 2026-11-27 | Initial version from the HOW-phase grilling (D-18–D-30, `workstream/decisions-repo-knowledge-views.md`). | product-engineer |
@@ -344,7 +345,7 @@ stateDiagram-v2
   - Keyboard: `/` focuses search; Tab moves through the toolbar and side panel; Enter on a search result focuses that node; Esc clears focus.
 - **Agent activity.** `RunHistoryRow` list with `showAgentColumn` on, followed by the placeholder card "Workflow telemetry — not yet collected. Planned in a separate PRD." with no link until that PRD exists (FR-4, DF-17). The `not-present` state links the `repo-knowledge` skill in `llipe/dev-tasks` (FR-10). A repository with `is_enabled = false` but not archived renders normally: enablement governs agent invocation, not viewing (DF-24).
 - **Empty and error states.** One `ArtifactState` component with variants `not-present`, `too-large`, `unsupported`, `malformed`, `error` (with Retry).
-- **Responsive (AC-13).** At 390 px: tabs scroll horizontally inside their own container, the graph side panel stacks below the canvas, and the frame takes full width. Nothing scrolls the page sideways.
+- **Width (AC-13, D-35).** At the panel's 1,024 px minimum width: tabs scroll horizontally inside their own container when they overflow, the graph side panel stays beside the canvas, and the frame takes the full content width. Nothing scrolls the page sideways. Phone widths are out of scope for the panel.
 - **`/DESIGN.md` updates (Wave C, owned by `ux-engineer`):**
   - §5.x repository page layout
   - `Tabs` component
@@ -414,6 +415,8 @@ Per `/TESTING.md` layers and D-29. Test-first: each behavioural sub-task writes 
 - jsdom component tests go under `panel/tests/component/…`.
 - `tests/integration/**` stays reserved for Layer 2.5 against the database. No new Vitest project is added.
 - Tests placed next to modules would never run, so they are not allowed.
+
+**WebKit (DF-36).** `panel/playwright.config.ts` has a Chromium project only. The S-223 frame-asset spike adds a WebKit project; the rest of the suite stays on Chromium.
 
 **Wave B E2E (DF-23).** The real-server scenarios E2E-B-01…09 need no GitHub stub. They land in Wave B with the stories they exercise: S-223 for the 401s and traversal, S-225 for page 404s and tabs. They run under `pnpm run test:e2e`.
 
@@ -499,6 +502,7 @@ None.
 | D-31 | graphify code-only output is byte-identical across clean runs (same pin and input)                                     |
 | D-32 | Design Mode findings DF-01–DF-24 resolved as listed in the reconciliation summary                                      |
 | D-33 | Frame-asset contingency (capability URL) — pending spike and confirmation                                              |
+| D-35 | Repository page works at the panel's 1,024 px minimum; no 390 px requirement (PRD v1.4)                                |
 | D-34 | `font-src` adds `'self'` (supersedes the D-23 font line)                                                              |
 
 WHAT-phase decisions D-01–D-17 are inherited from the PRD.
