@@ -111,3 +111,42 @@ describe("Sidebar — Webhooks (S-176, #321)", () => {
     expect(screen.getByRole("link", { name: /webhooks/i })).not.toHaveAttribute("aria-current");
   });
 });
+
+describe("Sidebar — Control Tower (S-226, #494)", () => {
+  it("TC-226-01: is a live link to /tower, marked current on /tower", () => {
+    pathname = "/";
+    renderSidebar();
+    const link = screen.getByRole("link", { name: /control tower/i });
+    expect(link).toHaveAttribute("href", "/tower");
+    expect(link).not.toHaveAttribute("aria-current");
+    const labels = screen.getAllByRole("link").map((l) => l.textContent?.trim());
+    expect(labels.indexOf("Control Tower")).toBe(labels.indexOf("Notifications") + 1);
+  });
+
+  it.each(["/tower", "/tower/acme/console"])("TC-226-01: is current on %s", (p) => {
+    pathname = p;
+    renderSidebar();
+    expect(screen.getByRole("link", { name: /control tower/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("is not current on /towerx", () => {
+    pathname = "/towerx";
+    renderSidebar();
+    expect(screen.getByRole("link", { name: /control tower/i })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
+  it("TC-226-02: collapsed, it is still reachable by name and by keyboard", () => {
+    pathname = "/";
+    render(<Sidebar collapsed onToggle={() => {}} authenticated={false} />);
+    const link = screen.getByRole("link", { name: /control tower/i });
+    expect(link).toHaveAttribute("href", "/tower");
+    link.focus();
+    expect(link).toHaveFocus();
+    expect(link).not.toHaveAttribute("tabindex", "-1");
+  });
+});

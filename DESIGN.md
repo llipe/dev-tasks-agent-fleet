@@ -20,6 +20,7 @@
 | 1.12    | 2026-10-20 | Added **§5.9 Webhooks (`/webhooks`)** (Webhook Triggers Phase 1, Story S-176 / issue #321, D-W13). Documents the endpoint list (Status / Endpoint / Events / Rules / Payload URL / Actions on the §5.7 semantic-table-on-grid), the New/Edit endpoint dialog (source segmented control fixed after creation; generic-only header fields; event checkboxes + an "Other events" field; bot-author and enabled toggles), the **show-once signing-secret dialog** (closes only on an explicit "I've stored it", no Escape/backdrop close, secret never re-displayed), and the delete and rotate `alertdialog`s. **§4.1** nav-state note: **Webhooks** is live after Schedules (six of eight items live); this also corrects the previous note, which said "four of six" while listing five. **§10** gains `WebhooksLogo`, `Copy` and `ArrowsClockwise`. No new visual token or component variant: every surface reuses the §5.7 table, the §3.4 pill mechanism, `Tag`, `Toggle`, `Button`, `KLabel` and the §5.7.2 dialog shell. First-pass layout without a dedicated `ux-engineer` prototype, flagged as with §5.6. | developer |
 | 1.13    | 2026-10-20 | Added **§5.9.4 Endpoint page** (`/webhooks/[id]`) and **§5.9.5 Rule dialog** (Story S-177 / issue #322, D-W7/D-W13): the numbered rule list in match order with the first-match note, the default rule in its own section, per-row text summary (events, conditions, agent, repository source) with ↑/↓ reorder, enable/disable, edit and delete; and the rule dialog's When / Run / Guardrails groups (event checkboxes from the endpoint allowlist, AND-ed condition rows, agent select, repository from a payload path or fixed, the reused `FieldRow` param grid, "fill from the payload" rows, threshold and toggles). Validation runs on the server before anything is stored; errors render inline and a summary sits next to Save. Endpoint names in the §5.9 list now link to the endpoint page. No new token or component variant. | developer |
 | 1.14    | 2026-10-20 | Added **§5.9.6 Delivery log** (Story S-178 / issue #323, D-W11/D-W13, FR23) on the endpoint page: a newest-first semantic table (Received relative + absolute UTC · Event · Delivery ID · Signature · Rule · Outcome pill + plain-language reason + `Open run ▸` for `fired`), keyset-paged with **Older ▸ / ◂ Newest** links, the configured retention stated in the header, and the dashed empty state. Untrusted header and reason values render as text only. No new token or component variant: the §5.7 table grid, the §3.4 pill mechanism and the §5.8 muted reason line. | developer |
+| 1.15    | 2026-12-01 | Added **§5.10 Control Tower (`/tower`), Wave A** (Story S-226 / issue #494, control-tower D-30): the header and stat line, the next-wave note, a wrapping card per tower repository (last reported, last push, pushes rejected since, last-day counts, held events, a `stale` §3.4 pill), the empty states with the next CLI step, the Register dialog, the **show-once tower token** (the §5.9.2 pattern with a **CLI line** and a **Token** field), the rotate/revoke/remove `alertdialog`s, and the per-repository stale-threshold field. **§4.1** nav-state note: **Control Tower** is live after Notifications (seven of nine items live). **§10** gains `Broadcast` for the Control Tower nav item. No new visual token or component contract: every surface reuses the §5.9 primitives. Wave B (S-229) adds the track and hierarchy components. | developer |
 
 ---
 
@@ -398,11 +399,12 @@ Visibility: **Log out renders only when the request is authenticated, and is abs
 
 #### Sidebar nav item state (current)
 
-As of Webhook Triggers Phase 1 (§5.9), **six of the eight primary nav items are
+As of Control Tower Wave A (§5.10), **seven of the nine primary nav items are
 live links**: Agents (since S-101), **All runs** (S-146, §5.2a), **Repositories**
 (S-147, §5.6), **Schedules** (§5.7, `CalendarDots`), **Webhooks** (S-176, §5.9,
-`WebhooksLogo`, right after Schedules) and **Notifications** (§5.8, `Bell`,
-carrying the unread badge). **Two remain
+`WebhooksLogo`, right after Schedules), **Notifications** (§5.8, `Bell`,
+carrying the unread badge) and **Control Tower** (S-226, §5.10, `Broadcast`,
+right after Notifications; current on `/tower` and below). **Two remain
 `DisabledNavItem`** — Settings and System health (`aria-disabled`, "not
 available in this phase", not focusable, per PRD §10). (Before Phase 4 only the
 first three were live; Schedules and Notifications were disabled placeholders.)
@@ -868,6 +870,67 @@ carries an opaque `?before=` cursor, and `◂ Newest` returns to the first page.
 malformed cursor silently shows the first page. Empty state: the dashed panel, "No
 deliveries yet. Every request to this endpoint lands here, including rejected ones."
 
+### 5.10 Control Tower (`/tower`) — Wave A
+
+Control Tower Wave A (S-226, control-tower D-30, spec §10.2). First-pass layout with
+no dedicated prototype; it reuses the §5.9 primitives, and no token or component
+contract is new. Wave B (S-229, S-230) replaces the list body with the PRD → wave →
+issue hierarchy; the settings stay.
+
+**Page header.** `h1` "Control Tower" (the §5.7 heading), the mono/`--faint` stat line
+`N repositories · M stale`, a right-aligned primary **Register repository** button
+(`Plus`), and a `--muted` note: the PRD, wave and issue hierarchy arrives with the
+next wave.
+
+**List (`<ul aria-label="Tower repositories">`).** One bordered card per repository
+(`<article>` named by the repository), not a wide table, so the page fits a narrow
+viewport without horizontal scroll. The card head is the name (`500 14px heading`,
+wraps) and, when `stale`, a §3.4 pill `stale` on `--st-timeout`. Below, a wrapping
+`<dl>` grid of small-caps labels over mono values:
+
+- **Last reported**: the last *accepted* push (control-tower D-35), §7.1 relative
+  time with the exact instant in `title`. Absent when there is none.
+- **Last push**: `accepted`, `duplicate` or `rejected`. Absent when there is none.
+- **Pushes rejected since**: shown only when rejections followed the last accepted
+  push, value in `--st-fail`.
+- **Last day**: `N accepted · M rejected`. **Held events**: the count (D-37).
+
+A repository with no accepted push shows a dashed §5.9 empty panel instead of a
+time: "No accepted push yet", then `dev-tasks tower login --url <origin> --token
+<token>` and `dev-tasks tower sync` in mono `--color-accent-300`.
+
+**Settings row** (under a `--rule` top border): **Stale after (hours)** input
+(mono, 90px, placeholder = the value in effect), **Save threshold** (secondary),
+**Use default** (ghost), and the hint `In effect: 24 hours, default` /
+`48 hours, this repository` (D-29). Errors render inline (`--st-fail`,
+`role="alert"`). Then **Rotate token** (secondary, `ArrowsClockwise`), **Revoke
+token** (ghost) and **Remove** (ghost, `Trash`, `--st-fail` text). Every control's
+accessible name includes the repository name.
+
+**Empty state (no repository).** The dashed panel: `KLabel` "Control Tower", "No
+repository reports here yet. Register a repository to get its token, then run these
+in a clone of it:", the two CLI lines, and the Register CTA.
+
+**Register dialog.** The §5.7.2 shell at max-width 480px; Escape cancels; focus on
+the **Repository** input (`owner/name`). The hint shows `Registers as owner/name`
+when the input normalizes (uppercase is accepted and lowercased, D-50). Cancel
+(ghost) and primary **Register** with a `Registering…` pending state; a double
+submit sends one request. A failure renders as the §5.9 banner inside the dialog
+with its own message (invalid name, already registered, cleanup failed).
+
+**Show-once tower token.** The §5.9.2 pattern (`aria-label="Copy the tower
+token"`): the `--st-timeout` warning, one setup sentence, read-only mono **CLI
+line** (`dev-tasks tower login --url <origin> --token <token>`, focused and selected
+on open) and **Token** fields, each with **Copy**. It closes only on **I've stored
+it**. Asking to rotate while it is open closes it first (D-51).
+
+**Confirms.** The §5.9.3 `alertdialog` pattern, focus on Cancel, Escape cancels.
+**Rotate the token?** (the current token stops working; the new one is shown once).
+**Revoke the token?** (pushes return 401; data kept; rotate later). **Remove the
+repository?** (names what is deleted: the repository, its token and all its
+reported data; not undoable). Results: a failed action shows the §5.9 alert
+banner; a revoke or remove shows a `--st-ok`-tinted `role="status"` notice.
+
 ---
 
 ## 6. Interaction Patterns
@@ -1050,7 +1113,8 @@ Use **Phosphor Icons** (https://phosphoricons.com) throughout, rendered as inlin
 | 🔒 | Always-on guardrail line (dialog, §5.7.2) | `LockSimple` |
 | ⚓ | Webhooks (nav, §5.9) | `WebhooksLogo` |
 | ⧉ | Copy URL / secret (§5.9) | `Copy` |
-| ↻ | Rotate signing secret (§5.9) | `ArrowsClockwise` |
+| ↻ | Rotate signing secret (§5.9) / tower token (§5.10) | `ArrowsClockwise` |
+| 📡 | Control Tower (nav, §5.10) | `Broadcast` |
 | ⚙ | Settings | `GearSix` |
 | ◈ | System health | `Heartbeat` |
 | ⏻ | Log out (sidebar footer, §4.1) | `Power` |
