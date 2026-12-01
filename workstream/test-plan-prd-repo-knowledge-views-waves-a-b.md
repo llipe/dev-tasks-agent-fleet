@@ -1,5 +1,7 @@
 # Compliance Test Plan — Repository Knowledge Views, Waves A–B (verifier, Design Mode)
 
+> **Superseded 2026-12-01** by [`test-plan-prd-repo-knowledge-views.md`](test-plan-prd-repo-knowledge-views.md) (Waves A–D). Every Waves A–B ID is carried over unchanged there. Kept for history; do not edit.
+
 ## Changelog
 
 | Version | Date       | Summary                                                                                                                                                                                                                                                                                            | Author   |
