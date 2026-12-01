@@ -12,6 +12,7 @@
 | 1.5     | 2026-12-01 | Task 4.0 (S-222) gains sub-tasks 4.23–4.30 for the planner's audit of PR #531: linked pull requests made order-independent (verifier DR-1), RT-03, D-72 arrival order, helper privileges (DR-4), migration-scan hardening (DR-5), DR-3 recorded as a spec gap. | developer |
 | 1.6     | 2026-12-01 | Task 5.0 (S-223): sub-task 5.4 corrected — the story needs a migration (`20261201123000_tower_ingest.sql`: `public.tower_ingest_context` for `push_retention_days` and the repository name, `public.tower_record_rejection` for atomic rejection records); Relevant Files updated. | developer |
 | 1.7     | 2026-12-01 | Task 6.0 (S-224): Relevant Files name the prune migration (`20261201124000_tower_prune.sql`), its suite, and the carry-forwards closed in this story (migration-scan `execute(` and pg_cron rules; RT-03 hardening). Test plan v1.3 amends the push-retention cases for D-74. 6.5 was verified in CI (`supabase start` + `supabase db reset --local`, TC-224-09 against `cron.job`), since this environment has no Docker. | developer |
+| 1.8     | 2026-12-01 | Task 6.0 (S-224) gains sub-tasks 6.17–6.24 for the planner's audit of PR #533: the four planned edge cases EC-18, EC-22, EC-23, EC-24 (qa-engineer), the quoted-schema and S-219 cron gaps in the migration scan (verifier DR-6), the test plan changelog order (DR-5), and a reader-ordering fix in TC-224-07. None deferred. | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
 
@@ -50,7 +51,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - `panel/tests/unit/tower-ingest-route.test.ts`, `panel/tests/component/proxy-gate.test.ts` (extended, TC-223-19), `panel/tests/integration/definer-grants.test.ts` (extended)
 - `docs/reference/tower-ingestion-contract.md` (v1.2), `TESTING.md` (tower ingest security-negative coverage)
 - `supabase/migrations/20261201124000_tower_prune.sql` (S-224: `tower.prune()` and the `tower-prune` cron job)
-- `panel/tests/integration/tower-prune.test.ts` (S-224, TC-224-01 to TC-224-16, EC-21, EC-32)
+- `panel/tests/integration/tower-prune.test.ts` (S-224, TC-224-01 to TC-224-16, EC-18, EC-21 to EC-24, EC-32)
 - `panel/tests/unit/tower-migrations.test.ts` (tightened in S-224: `execute(` with no space, pg_cron limited to `tower-` jobs running `tower.` functions), `panel/tests/integration/tower-apply-push-random.test.ts` (RT-03 hardened in S-224)
 - `docs/reference/tower-ingestion-contract.md` (v1.3: retention)
 - `panel/lib/tower/read.ts`, `panel/lib/tower/queries.ts`
@@ -223,6 +224,14 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 6.14 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-19 → `tower-prune.test.ts`)
   - [x] 6.15 [supabase, panel] Run Tests: `pnpm --filter panel run test:integration`
   - [x] 6.16 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 6.17 [supabase, panel] Audit fix (PR #533, qa-engineer): EC-18 in `tower-prune.test.ts` — a hidden shipped issue is pruned and frozen like any other and keeps its `hidden_at`
+  - [x] 6.18 [supabase, panel] Audit fix: EC-22 — `tower.prune()` and `public.tower_apply_push` on one repository from two real connections, 20 times; no deadlock or error, and each final state equals one of the two sequential orders (references built from the same fixed pushes)
+  - [x] 6.19 [supabase, panel] Audit fix: EC-23 — a repository removed while the prune waits for its lock (made deterministic by waiting on `pg_locks`): the prune completes and still prunes the others; a removal arriving after the prune holds the lock waits for it (`55P03` under `lock_timeout`), then succeeds
+  - [x] 6.20 [supabase, panel] Audit fix: EC-24 — a wave shipped 91 days ago loses its wave-level events; its open issue keeps its events and observations
+  - [x] 6.21 [panel] Audit fix (verifier DR-6): `tower-migrations.test.ts` recognises a quoted cron schema or function name (`"cron".schedule(`, `"cron".alter_job(`) and refuses it; S-219's two files may not reference cron at all (`unschedule`, `alter_job`, `cron.job`); shown on two temporary probe migrations, removed
+  - [x] 6.22 [panel] Audit fix (verifier DR-5): test plan changelog rows in version order (v1.3 below v1.2)
+  - [x] 6.23 [panel] TC-224-07's push-id reader ordered by the text alias, not the column (passed only while ids had equal digit counts); now ordered by `p.id`
+  - [x] 6.24 [supabase, panel] Re-run the local gates (lint, format:check, typecheck, test, audit) and the tower integration suites on scratch PostgreSQL 16; CI result recorded in PR #533
 
 - [ ] 7.0 Implement Story S-225: Read contract version 1: module, endpoints, document — [#493](https://github.com/llipe/dev-tasks-agent-fleet/issues/493)
 

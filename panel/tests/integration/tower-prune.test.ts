@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Client } from "pg";
 import { localDbConfig, probeLocalDb, withDb } from "./db";
-import { towerDigest } from "./tower-apply-helpers";
+import { apply, cell, comparableState, event, snapshot, towerDigest } from "./tower-apply-helpers";
 
 // Layer 2.5 — S-224 (#492): `tower.prune()` and its daily `tower-prune` job.
 // Spec §5.3, PRD FR-13 / AC-19. Decisions D-15 (keep the summary, prune the
@@ -12,7 +12,8 @@ import { towerDigest } from "./tower-apply-helpers";
 // (push rows are kept push_retention_days + 1 day).
 //
 // Test plan: workstream/test-plan-control-tower-wave-a.md §3.6, TC-224-01 to
-// TC-224-16, EC-21, EC-32 (v1.3, which amends the push cases for D-74).
+// TC-224-16, EC-21, EC-32 (v1.3, which amends the push cases for D-74), and
+// §6 EC-18, EC-22, EC-23, EC-24 (added on the planner's qa-engineer audit).
 //
 // Rows are dated by fixture: every `shipped_at`, `observed_at` and
 // `received_at` is written relative to the database's `now()`, and every case
@@ -235,7 +236,7 @@ async function issueJson(c: Client, issueId: string): Promise<Record<string, unk
 
 async function pushIds(c: Client, repoId: string): Promise<string[]> {
   const r = await c.query<{ id: string }>(
-    `select id::text from tower_pushes where repository_id = $1 order by id`,
+    `select p.id::text as id from tower_pushes p where p.repository_id = $1 order by p.id`,
     [repoId],
   );
   return r.rows.map((x) => x.id);
@@ -656,6 +657,221 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-224 tower.prune()", () 
 
       expect(await pushIds(c, r)).toEqual([keepPush]);
       expect(await eventIds(c, r)).toEqual([keepEvent]);
+    });
+  });
+
+  // ---- Edge cases (test plan §6) --------------------------------------------
+
+  it("EC-18: a hidden shipped issue is pruned and frozen like any other and keeps its hidden_at", async () => {
+    await inTx(async (c) => {
+      const r = await repo(c, "a");
+      const id = await issue(c, r, 1, "91 days");
+      await c.query(`update tower_issues set hidden_at = now() - interval '5 days' where id = $1`, [
+        id,
+      ]);
+      await ev(c, r, { issue: 1, receivedAgo: "95 days" });
+      await observations(c, id, 3);
+      const before = (await issueJson(c, id))!;
+      expect(before.hidden_at).not.toBeNull();
+
+      await prune(c);
+
+      expect(await countEvents(c, r, 1)).toBe(0);
+      expect(await countObservations(c, id)).toBe(0);
+      const after = (await issueJson(c, id))!;
+      expect(after.summary_final_at).not.toBeNull();
+      expect(after.hidden_at).toBe(before.hidden_at);
+      expect({ ...after, summary_final_at: null }).toEqual(before);
+    });
+  });
+
+  it("EC-24: a wave shipped 91 days ago loses its wave-level events; its open issue keeps its events and observations", async () => {
+    await inTx(async (c) => {
+      const r = await repo(c, "a");
+      const p = await prd(c, r, "p");
+      const w = await wave(c, p, "W1", "91 days");
+      const open = await issue(c, r, 1, null, w);
+      const keep = [
+        await ev(c, r, { issue: 1, receivedAgo: "200 days" }),
+        await ev(c, r, { issue: 1, receivedAgo: "100 days", kind: "session_ended" }),
+      ];
+      await observations(c, open, 3, "200 days");
+      await ev(c, r, { prdSlug: "p", waveKey: "W1", receivedAgo: "100 days" });
+      await ev(c, r, {
+        prdSlug: "p",
+        waveKey: "W1",
+        receivedAgo: "100 days",
+        kind: "stage_result",
+      });
+      const before = (await issueJson(c, open))!;
+
+      await prune(c);
+
+      expect((await eventIds(c, r)).sort()).toEqual([...keep].sort());
+      expect(await countObservations(c, open)).toBe(3);
+      expect(await issueJson(c, open)).toEqual(before);
+    });
+  });
+
+  describe("EC-22: tower.prune() and tower_apply_push run together on one repository (D-59, D-68)", () => {
+    // Fixed pushes, reused for every repository (push ids are unique per
+    // repository only), at fixed instants: the issue shipped 150 days before
+    // the helpers' base instant, so it is prunable whenever the suite runs.
+    const DAY = 86_400;
+    const setup = [
+      snapshot({
+        pushId: randomUUID(),
+        issues: [
+          {
+            number: 1,
+            title: "race",
+            steps: { build: cell("passed", -160 * DAY), shipped: cell("passed", -150 * DAY) },
+          },
+        ],
+      }),
+      event(
+        "step_result",
+        -155 * DAY,
+        { issue_number: 1, step: "plan", result: "passed" },
+        { pushId: randomUUID() },
+      ),
+    ];
+    const racer = event(
+      "step_result",
+      20 * DAY,
+      { issue_number: 1, step: "quality_gates", result: "failed" },
+      { pushId: randomUUID() },
+    );
+
+    /** Comparable state without summary_final_at, which is each run's own now(). */
+    async function state(c: Client, repoId: string): Promise<string> {
+      const d = await comparableState(c, repoId);
+      for (const i of d.issues as Record<string, unknown>[]) {
+        expect(i.summary_final_at, "the prune froze the issue").not.toBeNull();
+        delete i.summary_final_at;
+      }
+      return JSON.stringify(d);
+    }
+
+    async function seeded(c: Client, name: string): Promise<string> {
+      const id = await repo(c, `race-${name}`);
+      for (const p of setup) expect((await apply(c, id, p)).outcome).toBe("accepted");
+      return id;
+    }
+
+    it("20 concurrent runs: no deadlock or error, and every final state is one of the two sequential orders", async () => {
+      const a = new Client(localDbConfig());
+      const b = new Client(localDbConfig());
+      await a.connect();
+      await b.connect();
+      try {
+        // The two sequential orders, as references.
+        const pushFirst = await seeded(a, "ref-push-first");
+        await apply(a, pushFirst, racer);
+        await prune(a);
+        const pruneFirst = await seeded(a, "ref-prune-first");
+        await prune(a);
+        expect((await apply(a, pruneFirst, racer)).ignored_events).toBe(1);
+        const refs = [await state(a, pushFirst), await state(a, pruneFirst)];
+        expect(refs[0], "the two orders are distinguishable").not.toBe(refs[1]);
+
+        const seen = [0, 0];
+        for (let i = 0; i < 20; i++) {
+          const r = await seeded(a, `run${i}`);
+          // Two real connections, both autocommit, started together.
+          const [, pushed] = await Promise.all([prune(a), apply(b, r, racer)]);
+          expect(pushed.outcome, `run ${i}`).toBe("accepted");
+          const got = await state(a, r);
+          expect(refs, `run ${i}: a sequential order`).toContain(got);
+          seen[refs.indexOf(got)]!++;
+        }
+        console.log(`[EC-22] push-first ${seen[0]}, prune-first ${seen[1]} of 20`);
+      } finally {
+        await a.query(`delete from tower_repositories where full_name like '${PREFIX}-race-%'`);
+        await a.end();
+        await b.end();
+      }
+    });
+  });
+
+  describe("EC-23: a repository removed while the prune runs (S-220-AC-6)", () => {
+    async function prunable(c: Client, name: string): Promise<string> {
+      const id = await repo(c, `gone-${name}-${randomUUID().slice(0, 8)}`);
+      await issue(c, id, 1, "91 days");
+      await ev(c, id, { issue: 1, receivedAgo: "95 days" });
+      return id;
+    }
+    const cleanup = (c: Client) =>
+      c.query(`delete from tower_repositories where full_name like '${PREFIX}-gone-%'`);
+
+    /** Waits until `pid` is blocked on a lock; fails after 5 s. */
+    async function waitUntilBlocked(observer: Client, pid: number): Promise<void> {
+      for (let i = 0; i < 100; i++) {
+        const r = await observer.query(
+          `select 1 from pg_locks where pid = $1 and not granted limit 1`,
+          [pid],
+        );
+        if (r.rowCount) return;
+        await new Promise((res) => setTimeout(res, 50));
+      }
+      throw new Error(`backend ${pid} never blocked on a lock`);
+    }
+
+    it("a removal committed while the prune waits for the repository lock: the prune completes and still prunes the others", async () => {
+      const remover = new Client(localDbConfig());
+      const pruner = new Client(localDbConfig());
+      const observer = new Client(localDbConfig());
+      await Promise.all([remover.connect(), pruner.connect(), observer.connect()]);
+      try {
+        const gone = await prunable(observer, "x");
+        const other = await prunable(observer, "y");
+        const pid = (await pruner.query<{ p: number }>(`select pg_backend_pid() as p`)).rows[0]!.p;
+
+        // The removal takes the repository row lock first and holds it.
+        await remover.query("begin");
+        await remover.query(`delete from tower_repositories where id = $1`, [gone]);
+
+        const run = prune(pruner);
+        await waitUntilBlocked(observer, pid);
+        await remover.query("commit");
+
+        const result = await run;
+        expect(result.issues_finalized).toBeGreaterThanOrEqual(1);
+        expect(await countEvents(observer, other, 1)).toBe(0);
+        const g = await observer.query(`select 1 from tower_repositories where id = $1`, [gone]);
+        expect(g.rowCount).toBe(0);
+        // And with the repository already gone, a further run completes too.
+        await expect(prune(pruner)).resolves.toBeDefined();
+      } finally {
+        await remover.query("rollback").catch(() => {});
+        await cleanup(observer);
+        await Promise.all([remover.end(), pruner.end(), observer.end()]);
+      }
+    });
+
+    it("a removal that arrives after the prune holds the lock waits for the prune, then succeeds", async () => {
+      const remover = new Client(localDbConfig());
+      const pruner = new Client(localDbConfig());
+      await Promise.all([remover.connect(), pruner.connect()]);
+      try {
+        const gone = await prunable(remover, "z");
+        await pruner.query("begin");
+        await prune(pruner); // holds the repository lock until commit
+
+        await remover.query(`set lock_timeout = '300ms'`);
+        await expect(
+          remover.query(`delete from tower_repositories where id = $1`, [gone]),
+        ).rejects.toMatchObject({ code: "55P03" });
+
+        await pruner.query("commit");
+        await remover.query(`set lock_timeout = 0`);
+        const d = await remover.query(`delete from tower_repositories where id = $1`, [gone]);
+        expect(d.rowCount).toBe(1);
+      } finally {
+        await pruner.query("rollback").catch(() => {});
+        await cleanup(remover);
+        await Promise.all([remover.end(), pruner.end()]);
+      }
     });
   });
 
