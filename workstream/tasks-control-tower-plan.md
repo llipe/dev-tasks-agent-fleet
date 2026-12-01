@@ -324,10 +324,10 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 9.16 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
   - [x] 9.17 [panel] Carried from S-223's audit: the 1 MiB cap with an honest `Content-Length` at the boundary, at the route (TC-227-13, `tower-ingest-route.test.ts`)
   - [x] 9.18 [panel] Carried from S-223 sub-task 5.15: real-server ingest smoke in the Playwright job, 202 then 200 duplicate (TC-227-14, `tower-ingest-smoke.spec.ts`; passed in CI run 46747000295 attempt 1)
-  - [ ] 9.19 [panel] S-226 SC-01 flake (planner audit of PR #536): capture the register and rotate Server Action responses on the Node side (`page.route` + `route.fetch` + `route.fulfill`) in SC-01/SC-02 and SC-05, and assert the token against the stored body
-  - [ ] 9.20 [panel] `bodyOf` records why a body could not be read (CDP rejection or 5 s timeout) instead of `null`
-  - [ ] 9.21 [panel] Rename the smoke spec back to `tower-ingest-smoke.spec.ts` (runs before `tower-repositories.spec.ts`) and drop the ordering-workaround note
-  - [ ] 9.22 [panel] Prove the failing order: a temporary CI step runs the two specs with `--repeat-each=5` and five times in sequence; record the run id; remove the step
+  - [x] 9.19 [panel] S-226 SC-01 flake (planner audit of PR #536): capture the register and rotate Server Action responses on the Node side (`page.route` + `route.fetch` + `route.fulfill`) in SC-01/SC-02 and SC-05, and assert the token against the stored body
+  - [x] 9.20 [panel] `bodyOf` records why a body could not be read (CDP rejection or 5 s timeout) instead of `null`
+  - [x] 9.21 [panel] Rename the smoke spec back to `tower-ingest-smoke.spec.ts` (runs before `tower-repositories.spec.ts`) and drop the ordering-workaround note
+  - [x] 9.22 [panel] Prove the failing order: a temporary CI step runs the two specs with `--repeat-each=5` and five times in sequence; record the run id; remove the step — run 46753756261 (head ffef0d9): SC-01 passed 11 of 11 times directly after the smoke spec (main E2E step once, `--repeat-each=5`: 46/46 passed, five sequential runs: 10/10 each); step removed in the next commit
   - Deferred to S-228 (sub-task 10.19): TC-227-08's live walkthrough of `docs/runbooks/control-tower.md` against the deployed panel — rotate, revoke, the wrong-token 401, the push counters after the `curl` sequence, and the stale checklist. The shell side of gate probes 7 and 8 has run only against a local stub (S-227) and runs for real only in S-228's live gate (10.3, 10.10).
 
 - [ ] 10.0 Implement Story S-228: Wave A live: migrations pushed, panel deployed, one real push accepted — [#496](https://github.com/llipe/dev-tasks-agent-fleet/issues/496)
