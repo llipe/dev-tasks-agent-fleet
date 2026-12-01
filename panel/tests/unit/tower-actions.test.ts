@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { classifyRoute } from "@/lib/auth/route-policy";
@@ -61,24 +61,20 @@ describe("tower Server Actions", () => {
     expect(classifyRoute("/tower/anything")).toBe("ui");
   });
 
-  it("S-220 D-4: tower actions are imported only from static /tower route files", () => {
+  it("S-220 D-4: tower actions and components are reachable only from static /tower route files", () => {
     // The proxy matcher skips image-extension paths, so a Server Action owned by
     // a dynamic-segment page or the shared layout could be reached ungated.
-    // Keep every importer of the actions module inside the static `/tower` route
-    // or `components/tower/`, which only the `/tower` page renders.
+    // Every reference — static `import`, `export … from` re-export, dynamic
+    // `import()` or `require()`, by alias or relative path — to the actions
+    // module or to `components/tower/` must come from a static `/tower` route
+    // file or from `components/tower/` itself. `lib/` never references them,
+    // so nothing can re-export them to another route.
     const root = fileURLToPath(new URL("../../", import.meta.url));
+    const refs = towerReferences(root);
+    expect(refs.map((r) => r.from)).toContain("app/(panel)/tower/page.tsx");
+    expect(refs.map((r) => r.from)).toContain("components/tower/TowerClient.tsx");
     const allowed = /^(app\/\(panel\)\/tower\/[^[\]]*|components\/tower\/[^/]+)$/;
-    const actionImporters = importersOf(
-      root,
-      /from\s+["'][^"']*tower\/actions["']/,
-      "app/(panel)/tower/actions.ts",
-    );
-    expect(actionImporters.length).toBeGreaterThan(0);
-    for (const f of actionImporters) expect(f, f).toMatch(allowed);
-    // components/tower/ is rendered only by static /tower route files.
-    const componentImporters = importersOf(root, /from\s+["']@\/components\/tower\//, "");
-    expect(componentImporters).toContain("app/(panel)/tower/page.tsx");
-    for (const f of componentImporters) expect(f, f).toMatch(allowed);
+    for (const r of refs) expect(r.from, `${r.from} → ${r.to}`).toMatch(allowed);
   });
 
   it("registerTowerRepository returns the plain token once, through the service-role store", async () => {
@@ -121,20 +117,40 @@ describe("tower Server Actions", () => {
   });
 });
 
-/** Every source file under app/ and components/ whose source matches `pattern` (path relative to panel/). */
-function importersOf(root: string, pattern: RegExp, skip: string): string[] {
-  const out: string[] = [];
+const SPECIFIER =
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'`]([^"'`]+)["'`]/g;
+
+/**
+ * Every reference from a source file under app/, components/ or lib/ to the
+ * tower actions module or to components/tower/, with both ends as paths
+ * relative to panel/ (no extension on the target).
+ */
+function towerReferences(root: string): { from: string; to: string }[] {
+  const out: { from: string; to: string }[] = [];
+  const rel = (p: string) => relative(root, p).split("\\").join("/");
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       const p = join(dir, name);
-      const rel = relative(root, p).split("\\").join("/");
-      if (statSync(p).isDirectory()) walk(p);
-      else if (/\.(ts|tsx)$/.test(name) && rel !== skip && pattern.test(readFileSync(p, "utf8"))) {
-        out.push(rel);
+      if (statSync(p).isDirectory()) {
+        walk(p);
+        continue;
+      }
+      if (!/\.(ts|tsx|js|jsx|mjs)$/.test(name)) continue;
+      const from = rel(p);
+      if (from === "app/(panel)/tower/actions.ts") continue;
+      for (const m of readFileSync(p, "utf8").matchAll(SPECIFIER)) {
+        const spec = m[1]!;
+        let target: string;
+        if (spec.startsWith("@/")) target = spec.slice(2);
+        else if (spec.startsWith(".")) target = rel(resolve(dirname(p), spec));
+        else continue;
+        target = target.replace(/\.(ts|tsx|js|jsx)$/, "").replace(/\/index$/, "");
+        if (target === "app/(panel)/tower/actions" || target.startsWith("components/tower/")) {
+          out.push({ from, to: target });
+        }
       }
     }
   };
-  walk(join(root, "app"));
-  walk(join(root, "components"));
-  return out.sort();
+  for (const d of ["app", "components", "lib"]) walk(join(root, d));
+  return out;
 }

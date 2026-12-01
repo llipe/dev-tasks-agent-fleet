@@ -18,7 +18,7 @@ import { resetTowerRepositories, towerRepositoryNames, towerSnapshot } from "./f
  * | rotate, revoke, remove with confirmations          | SC-05 | S-226-AC-5, PRD AC-5 |
  * | threshold set, then cleared                        | SC-06 | S-226-AC-6           |
  * | logged out → /login, no repository name leaks      | SC-07 | S-226-AC-8, PRD AC-23 |
- * | narrow viewport; rotate while the reveal is open   | SC-08 | S-226-AC-4, AC-2     |
+ * | narrow viewport; keyboard; rotate unreachable      | SC-08 | S-226-AC-4, AC-2     |
  * | unauthenticated Server Action POST is refused      | SN-09 | S-220-AC-4..7        |
  */
 
@@ -82,6 +82,35 @@ test.describe("tower — repositories, registration and the show-once token", ()
     await page.goto("/tower");
     await expect(page.getByRole("heading", { level: 1, name: "Control Tower" })).toBeVisible();
 
+    // Every response is captured from before the register (SC-02). Each is
+    // tagged with whether the reveal had closed, so the "never again" check
+    // below runs only over what came after, and a positive control proves the
+    // capture would have seen the token if it were there.
+    let closed = false;
+    const captured: Promise<{
+      url: string;
+      afterClose: boolean;
+      action: boolean;
+      document: boolean;
+      body: string;
+    }>[] = [];
+    page.on("response", (res) => {
+      const afterClose = closed;
+      const req = res.request();
+      captured.push(
+        res
+          .text()
+          .catch(() => "")
+          .then((body) => ({
+            url: res.url(),
+            afterClose,
+            action: req.method() === "POST" && !!req.headers()["next-action"],
+            document: req.resourceType() === "document",
+            body,
+          })),
+      );
+    });
+
     // SC-01: the token once, with the CLI line that contains it.
     const token = await register(page, NAME);
     expect(token).toMatch(TOKEN);
@@ -91,17 +120,8 @@ test.describe("tower — repositories, registration and the show-once token", ()
     expect(line).toContain(token);
     const secret = token.split(".")[1]!;
 
-    // Every response from here on is checked for the token (SC-02).
-    const bodies: string[] = [];
-    page.on("response", (res) => {
-      bodies.push(res.url());
-      void res
-        .text()
-        .then((t) => bodies.push(t))
-        .catch(() => {});
-    });
-
     await closeReveal(page);
+    closed = true;
     await expect(row(page, NAME)).toBeVisible();
 
     // SC-02: never again — reload, back and forward, document, URL, storage.
@@ -122,7 +142,19 @@ test.describe("tower — repositories, registration and the show-once token", ()
     );
     expect(storage).not.toContain(secret);
     await page.waitForLoadState("networkidle");
-    for (const b of bodies) expect(b).not.toContain(secret);
+    const responses = await Promise.all(captured);
+    // Positive control: the register action's response was captured and carries
+    // the token, and the reloaded /tower documents were captured with the row.
+    expect(responses.some((r) => !r.afterClose && r.action && r.body.includes(secret))).toBe(true);
+    const docs = responses.filter(
+      (r) => r.afterClose && r.document && new URL(r.url).pathname === "/tower",
+    );
+    expect(docs.length).toBeGreaterThan(0);
+    expect(docs.some((r) => r.body.includes(NAME))).toBe(true);
+    for (const r of responses.filter((x) => x.afterClose)) {
+      expect(r.body, r.url).not.toContain(secret);
+      expect(r.url).not.toContain(secret);
+    }
 
     // The empty state before any push names the next CLI step (S-226-AC-7).
     await expect(row(page, NAME).getByText(/no accepted push yet/i)).toBeVisible();
@@ -163,7 +195,7 @@ test.describe("tower — repositories, registration and the show-once token", ()
     await bad.getByRole("button", { name: /^cancel$/i }).click();
     expect(await towerRepositoryNames()).toEqual([NAME]);
 
-    // Double submit: a double click and a second Enter create one repository.
+    // Double submit: a double click on Register creates one repository.
     const dbl = await openRegister(page);
     const input = dbl.getByLabel(/^repository$/i);
     await input.fill("e2e/double");
@@ -240,40 +272,86 @@ test.describe("tower — repositories, registration and the show-once token", ()
     );
   });
 
-  test("SC-08: narrow viewport; rotate while the reveal is open closes it first", async ({
+  test("SC-08: narrow viewport; keyboard only; rotate is unreachable while a reveal is open", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/tower");
-    // The shell's sidebar is outside this story (DESIGN.md §9 sets no breakpoint
-    // below 1024px); collapse it, as an operator on a phone would.
+    // The shell's 212px sidebar is outside this story (DESIGN.md §9 sets no
+    // breakpoint below 1024px); collapse it, as an operator on a phone would.
     await page.getByRole("button", { name: /collapse sidebar/i }).click();
-    const body = page.getByTestId("tower-page");
+    // No horizontal overflow anywhere: the document (the shell is 100dvh with
+    // overflow hidden, so it can never scroll sideways), the shell's scrolling
+    // <main> (overflow-y auto, so it WOULD scroll sideways), and the page body.
     const fits = () =>
-      body.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.clientWidth <= 390);
+      page.evaluate(() =>
+        [
+          document.documentElement,
+          document.querySelector("main")!,
+          document.querySelector('[data-testid="tower-page"]')!,
+        ].every((el) => el.scrollWidth <= el.clientWidth + 1),
+      );
+    expect(await fits()).toBe(true);
 
-    const dlg = await openRegister(page);
-    const box = await dlg.boundingBox();
-    expect(box!.width).toBeLessThanOrEqual(390);
-    await dlg.getByRole("button", { name: /^cancel$/i }).click();
-
-    const t1 = await register(page, NAME);
     const reveal = page.getByRole("dialog", { name: /copy the tower token/i });
+    const inReveal = () =>
+      page.evaluate(
+        () =>
+          !!document.activeElement?.closest('[role="dialog"][aria-label="Copy the tower token"]'),
+      );
+
+    // Register with the keyboard.
+    await page
+      .getByRole("button", { name: /^register repository$/i })
+      .first()
+      .focus();
+    await page.keyboard.press("Enter");
+    const dlg = page.getByRole("dialog", { name: /^register repository$/i });
+    expect((await dlg.boundingBox())!.width).toBeLessThanOrEqual(390);
+    await expect(dlg.getByLabel(/^repository$/i)).toBeFocused();
+    await page.keyboard.type(NAME);
+    await page.keyboard.press("Enter");
+    await expect(reveal).toBeVisible();
+    const t1 = await reveal.getByLabel(/^token$/i).inputValue();
     expect((await reveal.boundingBox())!.width).toBeLessThanOrEqual(390);
     expect(await fits()).toBe(true);
 
-    // The overlay covers the row, so the race is driven by dispatching the
-    // click straight to the row's rotate control (D-51).
-    await row(page, NAME)
-      .getByRole("button", { name: `Rotate token for ${NAME}` })
-      .dispatchEvent("click");
+    // D-51 is unreachable by design: while the reveal is open, Tab and
+    // Shift+Tab never leave it, so the row's rotate control cannot be reached.
+    expect(await inReveal()).toBe(true);
+    for (const key of ["Tab", "Shift+Tab"]) {
+      for (let i = 0; i < 10; i++) {
+        await page.keyboard.press(key);
+        expect(await inReveal()).toBe(true);
+      }
+    }
+    await page.keyboard.press("Escape");
+    await expect(reveal).toBeVisible();
+
+    // Close it with the keyboard; focus returns to the page.
+    await reveal.getByRole("button", { name: /i.ve stored it/i }).focus();
+    await page.keyboard.press("Enter");
     await expect(reveal).toBeHidden();
     expect(await page.content()).not.toContain(t1);
-    await confirm(page, /^rotate token$/i, /^rotate token$/i);
+
+    // Rotate with the keyboard: Enter on the control, Tab to confirm, Enter.
+    const rotate = row(page, NAME).getByRole("button", { name: `Rotate token for ${NAME}` });
+    await rotate.focus();
+    await page.keyboard.press("Enter");
+    const confirmDlg = page.getByRole("alertdialog", { name: /^rotate token$/i });
+    await expect(confirmDlg.getByRole("button", { name: /^cancel$/i })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(confirmDlg.getByRole("button", { name: /^rotate token$/i })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(reveal).toBeVisible();
     const t2 = await reveal.getByLabel(/^token$/i).inputValue();
+    expect(t2).toMatch(TOKEN);
     expect(t2).not.toBe(t1);
     expect(await page.content()).not.toContain(t1);
-    await closeReveal(page);
+    await reveal.getByRole("button", { name: /i.ve stored it/i }).focus();
+    await page.keyboard.press("Enter");
+    await expect(reveal).toBeHidden();
+    await expect(rotate).toBeFocused();
     expect(await fits()).toBe(true);
   });
 

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RepositorySummary } from "@/lib/tower/read";
+import { towerLoginLine } from "@/lib/tower/ui";
 
 /**
  * S-226 (#494) — the `/tower` page body (Layer 2, jsdom): the repository list,
@@ -190,7 +191,7 @@ describe("Empty states (TC-226-11, -12)", () => {
     render(<TowerClient repositories={[]} origin="https://panel.example.com" nowMs={NOW} />);
     const empty = screen.getByTestId("tower-empty");
     expect(empty).toHaveTextContent(/register a repository/i);
-    expect(empty).toHaveTextContent("dev-tasks tower login");
+    expect(empty).toHaveTextContent(towerLoginLine("https://panel.example.com", "<token>"));
     expect(empty).toHaveTextContent("dev-tasks tower sync");
     expect(screen.getByText(/hierarchy arrives with the next wave/i)).toBeInTheDocument();
   });
@@ -214,7 +215,7 @@ describe("Empty states (TC-226-11, -12)", () => {
     );
     const a = article("acme/console");
     expect(within(a).getByText(/no accepted push yet/i)).toBeInTheDocument();
-    expect(a).toHaveTextContent("dev-tasks tower login --url https://panel.example.com --token");
+    expect(a).toHaveTextContent(towerLoginLine("https://panel.example.com", "<token>"));
     expect(a).toHaveTextContent("dev-tasks tower sync");
     expect(screen.getByText(/hierarchy arrives with the next wave/i)).toBeInTheDocument();
   });
@@ -412,16 +413,32 @@ describe("TowerClient — register, reveal once, rotate, revoke, remove", () => 
     expect(actions.removeTowerRepository).not.toHaveBeenCalled();
   });
 
-  it("TC-226-15: rotate while a reveal is open closes the reveal first (D-51)", async () => {
+  it("TC-226-15: while a reveal is open, rotate is unreachable (inert background, focus trapped)", async () => {
+    // D-51 ("rotate while a reveal is open closes it first") is unreachable by
+    // design: the reveal is a true modal. The background is inert, and Tab and
+    // Shift+Tab cycle inside the dialog, so no keyboard or pointer path reaches
+    // the row's rotate control while a token is on screen.
+    render(<TowerClient repositories={one} origin="" nowMs={NOW} />);
+    const reveal = await registerVia("llipe/riel", T1);
+    const rotate = screen.getByRole("button", { name: "Rotate token for acme/console" });
+    expect(rotate.closest("[inert]")).not.toBeNull();
+    expect(
+      screen.getAllByRole("button", { name: /^register repository$/i })[0]!.closest("[inert]"),
+    ).not.toBeNull();
+    expect(reveal.closest("[inert]")).toBeNull();
+    expect(reveal.contains(document.activeElement)).toBe(true);
+    cycleTabs(reveal, 12);
+    expect(document.activeElement).not.toBe(rotate);
+    expect(actions.rotateTowerToken).not.toHaveBeenCalled();
+  });
+
+  it("D-51 defense in depth: a click forced onto the inert rotate control still closes the reveal first", async () => {
     actions.rotateTowerToken.mockResolvedValue({ ok: true, token: T2 });
     render(<TowerClient repositories={one} origin="" nowMs={NOW} />);
     await registerVia("llipe/riel", T1);
-    // The overlay covers the row; fire the click on the control directly.
     fireEvent.click(screen.getByRole("button", { name: "Rotate token for acme/console" }));
     expect(screen.queryByRole("dialog", { name: /copy the tower token/i })).toBeNull();
     expect(document.body.innerHTML).not.toContain(T1);
-    expect(screen.getByRole("alertdialog", { name: /^rotate token$/i })).toBeInTheDocument();
-    expect(actions.rotateTowerToken).not.toHaveBeenCalled();
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: /^rotate token$/i }),
     );
@@ -481,5 +498,104 @@ describe("RepositorySettings — the threshold field (TC-226-09, -10 through the
     fireEvent.change(within(a).getByLabelText(/stale after/i), { target: { value: "12" } });
     fireEvent.click(within(a).getByRole("button", { name: /^save threshold$/i }));
     expect(await within(a).findByRole("alert")).toHaveTextContent(/no longer registered/i);
+  });
+});
+
+/** The focusable controls of a dialog, in DOM order (what the trap cycles over). */
+function focusables(dialog: HTMLElement): HTMLElement[] {
+  return Array.from(
+    dialog.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), a[href]"),
+  );
+}
+
+/**
+ * Press Tab `n` times, and Shift+Tab `n` times, from the focused element. jsdom
+ * has no native tab order, so between the edges focus is moved to the next
+ * control by hand; at the edges the trap's own handler must wrap it.
+ */
+function cycleTabs(dialog: HTMLElement, n: number) {
+  for (const shift of [false, true]) {
+    for (let i = 0; i < n; i++) {
+      const list = focusables(dialog);
+      const at = list.indexOf(document.activeElement as HTMLElement);
+      const edge = shift ? at <= 0 : at === list.length - 1;
+      fireEvent.keyDown(document.activeElement ?? dialog, { key: "Tab", shiftKey: shift });
+      if (!edge) list[at + (shift ? -1 : 1)]!.focus();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+  }
+}
+
+describe("Tower dialogs are modal: focus trap, inert background, focus restore", () => {
+  const one = [{ id: ID1, summary: summary() }];
+
+  it("the reveal wraps Tab at its last control and Shift+Tab at its first", async () => {
+    actions.registerTowerRepository.mockResolvedValue({
+      ok: true,
+      repositoryId: ID1,
+      fullName: "llipe/riel",
+      token: T1,
+    });
+    render(<TowerClient repositories={[]} origin="" nowMs={NOW} />);
+    fireEvent.click(screen.getAllByRole("button", { name: /^register repository$/i })[0]!);
+    fireEvent.change(screen.getByLabelText(/^repository$/i), { target: { value: "llipe/riel" } });
+    fireEvent.click(screen.getByRole("button", { name: /^register$/i }));
+    const reveal = await screen.findByRole("dialog", { name: /copy the tower token/i });
+    expect(document.activeElement).toBe(within(reveal).getByLabelText(/^cli line$/i));
+    const list = focusables(reveal);
+    list[list.length - 1]!.focus();
+    fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+    expect(document.activeElement).toBe(list[0]);
+    fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(list[list.length - 1]);
+    // Escape does not close it; only its button does.
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.getByRole("dialog", { name: /copy the tower token/i })).toBeInTheDocument();
+  });
+
+  it("the confirmation traps focus, makes the page inert, and restores focus to its trigger", () => {
+    render(<TowerClient repositories={one} origin="" nowMs={NOW} />);
+    const remove = screen.getByRole("button", { name: "Remove acme/console" });
+    remove.focus();
+    fireEvent.click(remove);
+    const dlg = screen.getByRole("alertdialog", { name: /^remove repository$/i });
+    expect(document.activeElement).toBe(within(dlg).getByRole("button", { name: /^cancel$/i }));
+    expect(remove.closest("[inert]")).not.toBeNull();
+    cycleTabs(dlg, 5);
+    fireEvent.keyDown(dlg, { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(remove.closest("[inert]")).toBeNull();
+    expect(document.querySelectorAll("[inert]")).toHaveLength(0);
+    expect(document.activeElement).toBe(remove);
+  });
+
+  it("after rotate, closing the new token's reveal returns focus to the rotate control", async () => {
+    actions.rotateTowerToken.mockResolvedValue({ ok: true, token: T2 });
+    render(<TowerClient repositories={one} origin="" nowMs={NOW} />);
+    const rotate = screen.getByRole("button", { name: "Rotate token for acme/console" });
+    rotate.focus();
+    fireEvent.click(rotate);
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: /^rotate token$/i }),
+    );
+    const reveal = await screen.findByRole("dialog", { name: /copy the tower token/i });
+    expect(rotate.closest("[inert]")).not.toBeNull();
+    fireEvent.click(within(reveal).getByRole("button", { name: /i.ve stored it/i }));
+    expect(document.querySelectorAll("[inert]")).toHaveLength(0);
+    expect(document.activeElement).toBe(rotate);
+  });
+
+  it("the register dialog traps focus too and restores it on cancel", () => {
+    render(<TowerClient repositories={one} origin="" nowMs={NOW} />);
+    const open = screen.getAllByRole("button", { name: /^register repository$/i })[0]!;
+    open.focus();
+    fireEvent.click(open);
+    const dlg = screen.getByRole("dialog", { name: /^register repository$/i });
+    expect(document.activeElement).toBe(within(dlg).getByLabelText(/^repository$/i));
+    expect(open.closest("[inert]")).not.toBeNull();
+    cycleTabs(dlg, 4);
+    fireEvent.click(within(dlg).getByRole("button", { name: /^cancel$/i }));
+    expect(document.querySelectorAll("[inert]")).toHaveLength(0);
+    expect(document.activeElement).toBe(open);
   });
 });
