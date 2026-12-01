@@ -15,7 +15,7 @@
 | 1.8     | 2026-12-01 | Task 6.0 (S-224) gains sub-tasks 6.17–6.24 for the planner's audit of PR #533: the four planned edge cases EC-18, EC-22, EC-23, EC-24 (qa-engineer), the quoted-schema and S-219 cron gaps in the migration scan (verifier DR-6), the test plan changelog order (DR-5), and a reader-ordering fix in TC-224-07. None deferred. | developer |
 | 1.9     | 2026-12-01 | Task 7.0 (S-225): sub-task 7.6 corrected — the read needs a migration (`20261201125000_tower_read.sql`: `public.tower_read_context` returns `stale_threshold_hours`, `default_window_days` and per-repository held events, pushes of the last 24 hours and `rejected_since`, since `tower.config` is not reachable through PostgREST, as for S-223); the handlers live in `panel/lib/tower/read-handlers.ts` so the route files only wire the client and clock. Relevant Files updated. 7.18 and 7.21 were verified in CI (PR #534: `supabase start` + `supabase db reset --local`, `REQUIRE_LOCAL_DB=1`; `tower-read.test.ts` 20/20), since this environment has no Docker. | developer |
 | 1.10    | 2026-12-01 | Task 8.0 (S-226): sub-tasks 8.1–8.20 done in PR #535. Relevant Files add `TokenReveal.tsx`, `TowerClient.tsx`, `lib/tower/ui.ts` and the S-226 test files. 8.16 (manual register → reveal → reload) was covered by the CI Playwright run, not by hand: `next dev` does not stay up in this environment. 8.19's E2E ran in CI (7/7 tower scenarios, 58/58 E2E). | developer |
-| 1.11    | 2026-12-01 | Task 8.0 (S-226) gains sub-tasks 8.21–8.28 for the planner's audit of PR #535: true-modal tower dialogs (verifier DR-6, qa-engineer gap 2), one source for the CLI line (DR-1), and four hardened tests (SC-08 overflow, SC-02 positive control, the D-4 import guard, the SC-04 comment). DR-4 (a token-state indicator) is out of scope: a product question for the owner. | developer |
+| 1.11    | 2026-12-01 | Task 8.0 (S-226) gains sub-tasks 8.21–8.28 for the planner's audit of PR #535: true-modal tower dialogs (verifier DR-6, qa-engineer gap 2), one source for the CLI line (DR-1), and four hardened tests (SC-08 overflow, SC-02 positive control, the D-4 import guard, the SC-04 comment). DR-4 (a token-state indicator) is out of scope: a product question for the owner. | developer | Done: CI run 46741614949 on d34883d (Playwright 58/58, tower 7/7). The first CI attempt on e28fbd2 failed SC-02 (an unbounded response-body read stalled) and SC-08 (overflow measured during the sidebar collapse transition); both were test fixes in d34883d.
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
 
@@ -293,14 +293,14 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 8.18 [panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-1, AC-23 → `tower-repositories.spec.ts`)
   - [x] 8.19 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
   - [x] 8.20 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
-  - [ ] 8.21 [panel] Write the focus-trap tests first: component cases for the reveal, the confirmation and the register dialog (initial focus inside, Tab/Shift+Tab wrap, inert background, focus restored to the opener); TC-226-15 and SC-08 driven by the keyboard, recording that D-51 is unreachable by design (verifier DR-6, qa gap 2)
-  - [ ] 8.22 [panel] Make the tower dialogs true modals (`components/tower/useModalFocus.ts`); the reveal stays closable only by its button
-  - [ ] 8.23 [panel] Render every `dev-tasks tower login` line from `towerLoginLine` (verifier DR-1)
-  - [ ] 8.24 [panel] SC-08: assert no horizontal overflow on the document, the shell's `<main>` and the page body at 390px
-  - [ ] 8.25 [panel] SC-02: positive control (the register response carries the token; the reloaded document is captured) before the "never again" check
-  - [ ] 8.26 [panel] D-4 import guard: catch dynamic `import()`, `require()` and re-exports through `lib/` and relative paths; prove it with temporary probe files, then remove them
-  - [ ] 8.27 [panel] Fix the double-submit comment in SC-04; correct the test plan changelog (v1.5, v1.6)
-  - [ ] 8.28 [panel] Quality gates (`lint`, `format:check`, `typecheck`, `test`, `audit`) and CI including Playwright on the new head
+  - [x] 8.21 [panel] Write the focus-trap tests first: component cases for the reveal, the confirmation and the register dialog (initial focus inside, Tab/Shift+Tab wrap, inert background, focus restored to the opener); TC-226-15 and SC-08 driven by the keyboard, recording that D-51 is unreachable by design (verifier DR-6, qa gap 2)
+  - [x] 8.22 [panel] Make the tower dialogs true modals (`components/tower/useModalFocus.ts`); the reveal stays closable only by its button
+  - [x] 8.23 [panel] Render every `dev-tasks tower login` line from `towerLoginLine` (verifier DR-1)
+  - [x] 8.24 [panel] SC-08: assert no horizontal overflow on the document, the shell's `<main>` and the page body at 390px
+  - [x] 8.25 [panel] SC-02: positive control (the register response carries the token; the reloaded document is captured) before the "never again" check
+  - [x] 8.26 [panel] D-4 import guard: catch dynamic `import()`, `require()` and re-exports through `lib/` and relative paths; prove it with temporary probe files, then remove them
+  - [x] 8.27 [panel] Fix the double-submit comment in SC-04; correct the test plan changelog (v1.5, v1.6)
+  - [x] 8.28 [panel] Quality gates (`lint`, `format:check`, `typecheck`, `test`, `audit`) and CI including Playwright on the new head
 
 - [ ] 9.0 Implement Story S-227: Release-gate probes and the Control Tower runbook — [#495](https://github.com/llipe/dev-tasks-agent-fleet/issues/495)
 
