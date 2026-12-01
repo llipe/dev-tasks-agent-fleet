@@ -8,7 +8,7 @@
 - Roadmap row: `prd-control-tower` — Wave A — Ingest (Not started)
 - Test plan: `workstream/test-plan-control-tower-wave-a.md` (v1.2); decision log `workstream/decisions-control-tower.md` (D-01–D-79; where a test case predates D-71–D-77, the decision governs)
 - Started: 2026-12-01
-- Last updated: 2026-12-01 (S-220 merged)
+- Last updated: 2026-12-01 (S-222 merged)
 
 ## Story Status
 
@@ -17,7 +17,7 @@
 | 1 | S-219 | #487 | ✅ Merged | #528 | story/S-219-tower-schema |
 | 2 | S-221 | #489 | ✅ Merged | #529 | story/S-221-ingestion-contract |
 | 3 | S-220 | #488 | ✅ Merged | #530 | story/S-220-token-lifecycle |
-| 4 | S-222 | #490 | ⏳ Pending | — | — |
+| 4 | S-222 | #490 | ✅ Merged | #531 | story/S-222-apply-push |
 | 5 | S-223 | #491 | ⏳ Pending | — | — |
 | 6 | S-224 | #492 | ⏳ Pending | — | — |
 | 7 | S-225 | #493 | ⏳ Pending | — | — |
@@ -26,9 +26,9 @@
 
 ## Current Position
 
-- Next story: S-222 (#490)
-- Last merged PR: #530 (merge commit 945716f)
-- Integration branch HEAD: 945716f
+- Next story: S-223 (#491)
+- Last merged PR: #531 (merge commit 842a3f6)
+- Integration branch HEAD: 842a3f6
 
 ## Decisions Log
 
@@ -40,3 +40,5 @@
 - 2026-12-01: Carry-forward from S-221: S-222 must compare `observed_at` as `timestamptz`, never text (DR-4). Open for the owner at the end of the wave: TC-221-21 independent read-through of `docs/reference/tower-ingestion-contract.md` (DR-6); product question whether a SKIPPED coverage gate needs a reason (DR-3, PRD FR-20/AC-11). Spec write-back of the developer's eight open contract decisions (DR-2) routed to product-engineer.
 - 2026-12-01: S-220 merged via PR #530 at 15ec60e. First round (922bd88): qa-engineer coverage_gate FAIL on AC-5 (rotation was two requests, not atomic); verifier High/Minor accepted it as drift. Planner followed the spec and sent it back: `public.tower_rotate_token` (one transaction, service_role only), `.retry(false)` on the token lookup, hash-never-in-error tests, `rollback_failed`. Re-check: coverage_gate PASS; verifier High / Minor in scope. CI 11/11 green; integration on real Postgres green at d356548. memo: skipped(memo-unavailable).
 - 2026-12-01: Carry-forward from S-220: S-222 must tighten `panel/tests/unit/tower-migrations.test.ts` to catch grants, triggers, views, DML and `do`-block SQL on non-tower objects (verifier D-7) and may add `public.tower_*` functions under the narrowed rules. S-226 must add a runtime test that an unauthenticated Server Action POST to `/tower` is refused (SN-09), map `rollback_failed` and `conflict` in the UI, and must not import tower actions into `(panel)/layout.tsx` or a dynamic-segment page (verifier D-4). OWNER DECISION PENDING: verifier S-220 D-4, pre-existing latent Major — `panel/proxy.ts` matcher skips image-extension paths, so Server Actions on dynamic pages may run without a session; not reproduced; outside this run; awaiting the owner on filing an issue.
+- 2026-12-01: S-222 merged via PR #531 at 8a5f744. First round (ecb71df): verifier High/Minor with a reproduced arrival-order bug in linked PRs (DR-1); qa-engineer coverage_gate FAIL (RT-03 missing, D-72 arrival order untested, helper privileges partial). Sent back; fixed with `tower.apply_merge_pull_requests`, RT-03, a D-72 permutation case, owner-only helper checks. Re-check: coverage_gate PASS; verifier High/Minor. CI 11/11 (panel job re-run once after a Supabase CLI download rate limit). memo: skipped(memo-unavailable).
+- 2026-12-01: Carry-forward from S-222 to S-224 (migration story): close the DR-5 remainder (`execute(` without a space in a function body passes `tower-migrations.test.ts`); in `tower-apply-push-random.test.ts`, RT-03 should also check the PR list only grows and assert the frozen-issue check is non-vacuous, and fix the stale `universe()` comment. To S-225: issue `models` is `[]` when no session ended (render as null); linked-PR elements carry `observed_at`. Spec write-backs for product-engineer: DR-2 (14 open decisions, note on D-62), DR-3 (omitted scalar on first insert is order-dependent), DR-6 (`pull_requests` merges by number).
