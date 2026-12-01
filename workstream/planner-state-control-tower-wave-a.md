@@ -8,7 +8,7 @@
 - Roadmap row: `prd-control-tower` — Wave A — Ingest (Not started)
 - Test plan: `workstream/test-plan-control-tower-wave-a.md` (v1.2); decision log `workstream/decisions-control-tower.md` (D-01–D-79; where a test case predates D-71–D-77, the decision governs)
 - Started: 2026-12-01
-- Last updated: 2026-12-01 (S-227 merged; Phase 5 next)
+- Last updated: 2026-12-01 (Phase 5: W-1 fix merged; consolidated PR next)
 
 ## Story Status
 
@@ -27,8 +27,8 @@
 ## Current Position
 
 - Next story: none — all 9 stories merged; Phase 5 (rollup, docs, roadmap, consolidated PR)
-- Last merged PR: #536 (merge commit 26bf32e)
-- Integration branch HEAD: 26bf32e
+- Last merged PR: #537 (merge commit 9d53ce5)
+- Integration branch HEAD: 9d53ce5 (plus Phase 5 docs commits)
 
 ## Decisions Log
 
@@ -53,3 +53,5 @@
 - 2026-12-01: Follow-ups from S-226 (Wave B / product-engineer): DR-4 token-state indicator after revoke (OWNER DECISION); DR-8 import guard does not follow re-exports through other files in `app/(panel)/tower/`; DR-9 first registration from the empty state renders a non-inert list while the reveal is open; other panel dialogs share the focus-trap gap; confirm `dev-tasks tower login --url --token` flags in the dev-tasks PRD.
 - 2026-12-01: S-227 merged via PR #536 at 26bf32e (head 02cde34). First round (71874d6): coverage_gate PASS; verifier High / Major (DR-2: the developer renamed the smoke spec to hide an order-dependent SC-01 failure). Planner rejected the rename; qa-engineer root-caused it to a test defect (SC-01 read the Server Action body over CDP after React consumed it). Fix: Node-side capture via `page.route` + `route.fetch`, `bodyOf` reports why a read failed, spec order restored; in the order that used to fail, SC-01 passed 11/11 (run 46753756261), and the temporary CI step was removed. Verifier DR-4/5/6 fixed in the same round. CI 11/11 (one infrastructure re-run on a Supabase CLI rate limit). memo: skipped(memo-unavailable).
 - 2026-12-01: Carry-forward from S-227 — to S-228 (task 10.19): TC-227-08 live walkthrough (register, rotate, revoke, wrong-token 401, counters, stale checklist) and the shell side of probes 7/8 against the real panel; prune dry run per runbook (record counts before `begin`; first run deletes nothing). To technical-writer (Phase 5): `docs/tech.md` §6 lists 4 of 8 gate checks; §5 and §11 ("five exported decision functions") stale.
+- 2026-12-01: Phase 5 rollup. qa-engineer: coverage_gate PASS for the wave; SN-13 (a future `sent_at` sent through the live route) has no Layer 2.5 test, the rule is covered at Layer 1, and it stays a follow-up. technical-writer: `docs/tech.md` synced in 102f4ea; the planner removed the ADR-012 it proposed, because nothing requires an ADR for a current-state sync (rows 1.11–1.23). Verifier rollup: fidelity High, highest drift Major (W-1). It found the proxy matcher skipped `/api/**` paths ending in an image extension, so a repository named like `acme/icons.svg` exposed its read-route tree to anyone not logged in (PRD AC-23).
+- 2026-12-01: W-1 fixed under S-225 (#493) via PR #537 at 9d53ce5. The proxy matcher now gates every `/api/**` path, with a unit test using Next's own matcher plus an E2E test (401 without a session, 200 with one). The planner judged it in scope for Wave A, since the new route is what makes the old gap reachable, so it went in before the consolidated PR rather than becoming a follow-up. coverage_gate PASS; verifier High / Minor. CI 11/11, Playwright 62/62. memo: skipped(memo-unavailable).

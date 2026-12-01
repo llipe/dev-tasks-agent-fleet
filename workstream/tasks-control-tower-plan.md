@@ -16,6 +16,7 @@
 | 1.9     | 2026-12-01 | Task 7.0 (S-225): sub-task 7.6 corrected — the read needs a migration (`20261201125000_tower_read.sql`: `public.tower_read_context` returns `stale_threshold_hours`, `default_window_days` and per-repository held events, pushes of the last 24 hours and `rejected_since`, since `tower.config` is not reachable through PostgREST, as for S-223); the handlers live in `panel/lib/tower/read-handlers.ts` so the route files only wire the client and clock. Relevant Files updated. 7.18 and 7.21 were verified in CI (PR #534: `supabase start` + `supabase db reset --local`, `REQUIRE_LOCAL_DB=1`; `tower-read.test.ts` 20/20), since this environment has no Docker. | developer |
 | 1.10    | 2026-12-01 | Task 8.0 (S-226): sub-tasks 8.1–8.20 done in PR #535. Relevant Files add `TokenReveal.tsx`, `TowerClient.tsx`, `lib/tower/ui.ts` and the S-226 test files. 8.16 (manual register → reveal → reload) was covered by the CI Playwright run, not by hand: `next dev` does not stay up in this environment. 8.19's E2E ran in CI (7/7 tower scenarios, 58/58 E2E). | developer |
 | 1.11    | 2026-12-01 | Task 8.0 (S-226) gains sub-tasks 8.21–8.28 for the planner's audit of PR #535: true-modal tower dialogs (verifier DR-6, qa-engineer gap 2), one source for the CLI line (DR-1), and four hardened tests (SC-08 overflow, SC-02 positive control, the D-4 import guard, the SC-04 comment). DR-4 (a token-state indicator) is out of scope: a product question for the owner. | developer | Done: CI run 46741614949 on d34883d (Playwright 58/58, tower 7/7). The first CI attempt on e28fbd2 failed SC-02 (an unbounded response-body read stalled) and SC-08 (overflow measured during the sidebar collapse transition); both were test fixes in d34883d.
+| 1.12    | 2026-12-01 | Planner Phase 5: parent tasks 4.0–9.0 ticked (S-222–S-227 merged into `integration/control-tower-wave-a` via PRs #531–#536). Sub-task 9.12 stays open: the live run moves to S-228 (10.19). The Wave A rollup audit found W-1, a proxy matcher auth bypass on `/api/**` paths ending in an image extension (PRD AC-23). It was fixed under S-225 (#493) in PR #537: `panel/proxy.ts`, `tests/unit/proxy-matcher.test.ts` and `tests/e2e/tower-read-auth.spec.ts`. | planner |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
 
@@ -154,7 +155,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 3.23 [panel] A failed cleanup delete after a failed register returns `rollback_failed`, not swallowed (verifier D-6)
   - [x] 3.24 [panel] Re-run tests and quality gates (`test`, `lint`, `format:check`, `typecheck`, `audit`); integration tests in CI
 
-- [ ] 4.0 Implement Story S-222: `tower_apply_push`: merge, deduplicate, place events, summarize — [#490](https://github.com/llipe/dev-tasks-agent-fleet/issues/490)
+- [x] 4.0 Implement Story S-222: `tower_apply_push`: merge, deduplicate, place events, summarize — [#490](https://github.com/llipe/dev-tasks-agent-fleet/issues/490)
 
   > Note: As the owner, I want every accepted push merged into one consistent picture, so that two lanes reporting from different branches never overwrite each other and nothing moves backward.
 
@@ -189,7 +190,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 4.29 [repo root] Name DR-3 (an omitted scalar on first insert is order-dependent under spec §8.2; routed to `product-engineer`) in the PR's known limitations; no code change
   - [x] 4.30 [supabase, panel] Re-run the local gates and CI on the new head
 
-- [ ] 5.0 Implement Story S-223: `POST /api/tower/ingest`: authenticate, cap, validate, apply — [#491](https://github.com/llipe/dev-tasks-agent-fleet/issues/491)
+- [x] 5.0 Implement Story S-223: `POST /api/tower/ingest`: authenticate, cap, validate, apply — [#491](https://github.com/llipe/dev-tasks-agent-fleet/issues/491)
 
   > Note: As the dev-tasks CLI, I want one endpoint that accepts my pushes and tells me precisely why one was refused, so that I can retry what is retryable and report what is not.
 
@@ -213,7 +214,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 5.18 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
   - [x] 5.19 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
-- [ ] 6.0 Implement Story S-224: Retention: `tower.prune()` and its daily job — [#492](https://github.com/llipe/dev-tasks-agent-fleet/issues/492)
+- [x] 6.0 Implement Story S-224: Retention: `tower.prune()` and its daily job — [#492](https://github.com/llipe/dev-tasks-agent-fleet/issues/492)
 
   > Note: As the owner, I want raw tower events removed 90 days after an issue ships while its summary stays, so that the events table does not grow without limit and old waves remain comparable.
 
@@ -242,7 +243,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 6.23 [panel] TC-224-07's push-id reader ordered by the text alias, not the column (passed only while ids had equal digit counts); now ordered by `p.id`
   - [x] 6.24 [supabase, panel] Re-run the local gates (lint, format:check, typecheck, test, audit) and the tower integration suites on scratch PostgreSQL 16; CI result recorded in PR #533
 
-- [ ] 7.0 Implement Story S-225: Read contract version 1: module, endpoints, document — [#493](https://github.com/llipe/dev-tasks-agent-fleet/issues/493)
+- [x] 7.0 Implement Story S-225: Read contract version 1: module, endpoints, document — [#493](https://github.com/llipe/dev-tasks-agent-fleet/issues/493)
 
   > Note: As the owner, I want all Control Tower data served through one documented shape, so that the page and any later plugin read the same thing.
 
@@ -269,7 +270,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 7.21 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
   - [x] 7.22 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
-- [ ] 8.0 Implement Story S-226: Minimal `/tower`: repositories, registration, show-once token, settings — [#494](https://github.com/llipe/dev-tasks-agent-fleet/issues/494)
+- [x] 8.0 Implement Story S-226: Minimal `/tower`: repositories, registration, show-once token, settings — [#494](https://github.com/llipe/dev-tasks-agent-fleet/issues/494)
 
   > Note: As the owner, I want a Control Tower page where I register a repository, copy its token once and manage it, so that I can connect a repository without a script.
 
@@ -302,7 +303,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 8.27 [panel] Fix the double-submit comment in SC-04; correct the test plan changelog (v1.5, v1.6)
   - [x] 8.28 [panel] Quality gates (`lint`, `format:check`, `typecheck`, `test`, `audit`) and CI including Playwright on the new head
 
-- [ ] 9.0 Implement Story S-227: Release-gate probes and the Control Tower runbook — [#495](https://github.com/llipe/dev-tasks-agent-fleet/issues/495)
+- [x] 9.0 Implement Story S-227: Release-gate probes and the Control Tower runbook — [#495](https://github.com/llipe/dev-tasks-agent-fleet/issues/495)
 
   > Note: As the owner, I want every release to prove that an unauthenticated push and an unauthenticated read are refused, and a runbook for operating the tower, so that the new public surface cannot regress silently.
 
