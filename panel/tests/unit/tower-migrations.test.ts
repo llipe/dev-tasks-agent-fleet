@@ -18,6 +18,16 @@ import { describe, expect, it } from "vitest";
 //     may drop or alter tower objects, but still never alter or drop a
 //     non-tower object, create a policy, or alter a role, database or default
 //     privileges.
+//
+// Both rule sets also refuse, since S-222 (#490, verifier S-220 D-7), any
+// statement that reaches a non-tower object another way:
+//   - GRANT or REVOKE on a non-tower object, or a role-membership GRANT;
+//   - CREATE TRIGGER on a non-tower table;
+//   - CREATE VIEW with a non-tower name, or reading a non-tower relation;
+//   - INSERT, UPDATE, DELETE, TRUNCATE, MERGE or COPY against a non-tower
+//     table, in a statement or in a function body;
+//   - a DO block that runs dynamic SQL (EXECUTE): its target cannot be read
+//     from the text, so it is refused whatever it names.
 
 const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
 const SCHEMA_FILE = /^\d{14}_tower_schema\.sql$/;
@@ -85,6 +95,7 @@ function violations(sql: string, strict: boolean): string[] {
   }
   if (/\bcreate\s+policy\b/.test(sql)) out.push("creates a policy");
   if (/\balter\s+publication\b/.test(sql)) out.push("alters a publication");
+  out.push(...reachViolations(sql));
   if (/references\s+(public\.)?repositories\b/.test(sql)) {
     out.push("references the agent-target repositories table (D-19)");
   }
@@ -92,6 +103,105 @@ function violations(sql: string, strict: boolean): string[] {
     if (/\bdrop\s/.test(sql)) out.push("drops something");
     if (/\bcron\.schedule\b/.test(sql)) out.push("schedules a cron job");
   }
+  return out;
+}
+
+/** Words a DML pattern can capture that are not a target (`update on`, `do update set`). */
+const NOT_A_TARGET = new Set(["on", "of", "or", "set", "only", "table", "from", "to", "into"]);
+
+/** Splits `a, b(c, d), e` at top-level commas and drops argument lists. */
+function objectList(text: string): string[] {
+  return text
+    .replace(/\([^()]*\)/g, "")
+    .split(",")
+    .map((x) => x.trim().replace(/"/g, ""))
+    .filter((x) => x.length > 0);
+}
+
+const NAME = `([a-z0-9_."]+)`;
+
+/** S-222 (verifier S-220 D-7): grants, triggers, views, DML and DO-block dynamic SQL. */
+function reachViolations(sql: string): string[] {
+  const out: string[] = [];
+
+  for (const m of sql.matchAll(/\b(grant|revoke)\b([\s\S]*?)\b(?:to|from)\b/g)) {
+    const verb = m[1]!;
+    const on = /\bon\s+([\s\S]*)$/.exec(m[2]!);
+    if (!on) {
+      out.push(`${verb}s a role membership`);
+      continue;
+    }
+    const target = on[1]!.trim();
+    const all = /^all\s+(?:tables|sequences|functions|procedures|routines)\s+in\s+schema\s+([\s\S]+)$/.exec(
+      target,
+    );
+    if (all) {
+      for (const schema of objectList(all[1]!)) {
+        if (schema !== "tower") out.push(`${verb}s on all objects in schema ${schema}`);
+      }
+      continue;
+    }
+    const kind =
+      /^(table|function|procedure|routine|sequence|schema|type|domain|language|database|tablespace|foreign\s+server|foreign\s+data\s+wrapper|large\s+object)\s+/.exec(
+        target,
+      );
+    const names = objectList(kind ? target.slice(kind[0].length) : target);
+    for (const name of names) {
+      const ok = kind?.[1] === "schema" ? name === "tower" : isTowerObject(name);
+      if (!ok) out.push(`${verb}s on non-tower object ${name}`);
+    }
+  }
+
+  for (const m of sql.matchAll(
+    new RegExp(
+      `\\bcreate\\s+(?:or\\s+replace\\s+)?(?:constraint\\s+)?trigger\\s+[a-z0-9_."]+[\\s\\S]*?\\bon\\s+${NAME}`,
+      "g",
+    ),
+  )) {
+    const t = m[1]!.replace(/"/g, "");
+    if (!isTowerObject(t)) out.push(`creates a trigger on non-tower table ${t}`);
+  }
+
+  for (const m of sql.matchAll(
+    new RegExp(
+      `\\bcreate\\s+(?:or\\s+replace\\s+)?(?:temp(?:orary)?\\s+)?(?:recursive\\s+)?(?:materialized\\s+)?view\\s+(?:if\\s+not\\s+exists\\s+)?${NAME}([^;]*)`,
+      "g",
+    ),
+  )) {
+    const name = m[1]!.replace(/"/g, "");
+    if (!isTowerObject(name)) out.push(`creates non-tower view ${name}`);
+    for (const r of m[2]!.matchAll(new RegExp(`\\b(?:from|join)\\s+${NAME}`, "g"))) {
+      const t = r[1]!.replace(/"/g, "");
+      if (!isTowerObject(t)) out.push(`creates a view on non-tower object ${t}`);
+    }
+  }
+
+  const dml: [string, RegExp][] = [
+    ["inserts into", new RegExp(`\\binsert\\s+into\\s+${NAME}`, "g")],
+    [
+      "updates",
+      new RegExp(
+        `(?<!\\bfor\\s+(?:no\\s+key\\s+)?)(?<!\\bdo\\s+)(?<!\\bon\\s+)\\bupdate\\s+(?:only\\s+)?${NAME}`,
+        "g",
+      ),
+    ],
+    ["deletes from", new RegExp(`(?<!\\bon\\s+)\\bdelete\\s+from\\s+(?:only\\s+)?${NAME}`, "g")],
+    ["truncates", new RegExp(`\\btruncate\\s+(?:table\\s+)?(?:only\\s+)?${NAME}`, "g")],
+    ["merges into", new RegExp(`\\bmerge\\s+into\\s+${NAME}`, "g")],
+    ["copies", new RegExp(`\\bcopy\\s+${NAME}`, "g")],
+  ];
+  for (const [verb, re] of dml) {
+    for (const m of sql.matchAll(re)) {
+      const t = m[1]!.replace(/"/g, "");
+      if (NOT_A_TARGET.has(t)) continue;
+      if (!isTowerObject(t)) out.push(`${verb} non-tower table ${t}`);
+    }
+  }
+
+  for (const m of sql.matchAll(/\bdo\s+(?:language\s+[a-z]+\s+)?(\$[a-z_]*\$)([\s\S]*?)\1/g)) {
+    if (/\bexecute\b/.test(m[2]!)) out.push("runs dynamic SQL in a do block");
+  }
+
   return out;
 }
 
@@ -127,6 +237,24 @@ describe("the rule sets themselves (probe SQL)", () => {
     ).toEqual([]);
   });
 
+  it("a later migration may write, grant on, trigger on and view tower objects (S-222)", () => {
+    expect(
+      later(`insert into public.tower_observations (issue_id) values (null) on conflict do nothing;
+             update public.tower_issues i set steps = '{}' where i.id = null;
+             delete from tower_events where placed;
+             insert into tower.config (key, value) values ('k', 'v') on conflict (key) do update set value = excluded.value;
+             perform 1 from public.tower_repositories where id = p for update;
+             select 1 from tower_tokens for no key update;
+             grant select, insert, update on tower.config to service_role;
+             grant usage on schema tower to service_role;
+             revoke all on all tables in schema tower from anon;
+             revoke execute on function tower.apply_log(uuid, text) from public, anon, authenticated, service_role;
+             create trigger t before insert or update on public.tower_issues for each row execute function tower.f();
+             create view tower.v as select * from tower_issues i join public.tower_prds p on p.id = i.prd_id;
+             do $$ begin perform 1; end $$;`),
+    ).toEqual([]);
+  });
+
   it("S-219's files still may not create a public function or drop anything", () => {
     expect(
       strict("create function public.tower_rotate_token() returns void as $$ $$;"),
@@ -153,6 +281,43 @@ describe("the rule sets themselves (probe SQL)", () => {
     ["create table public.runs_copy (id int);", "creates non-tower table public.runs_copy"],
     ["create index i on public.runs (id);", "indexes non-tower table public.runs"],
     ["create policy p on tower_tokens for select using (true);", "creates a policy"],
+    // S-222 (verifier S-220 D-7): reaching a non-tower object another way.
+    ["grant select on public.runs to anon;", "grants on non-tower object public.runs"],
+    ["grant select on table runs, tower_issues to anon;", "grants on non-tower object runs"],
+    ["grant execute on function public.reap_stale_runs() to anon;", "grants on non-tower object public.reap_stale_runs"],
+    ["grant usage on schema public to anon;", "grants on non-tower object public"],
+    ["grant all on all tables in schema public to anon;", "grants on all objects in schema public"],
+    ["revoke select on webhook.config from service_role;", "revokes on non-tower object webhook.config"],
+    ["grant service_role to anon;", "grants a role membership"],
+    [
+      "create trigger t after insert on public.runs for each row execute function tower.f();",
+      "creates a trigger on non-tower table public.runs",
+    ],
+    [
+      "create or replace trigger t before update of status on runs for each row execute function tower.f();",
+      "creates a trigger on non-tower table runs",
+    ],
+    ["create view public.runs_v as select * from runs;", "creates non-tower view public.runs_v"],
+    [
+      "create view tower.v as select * from tower_issues i join public.agents a on true;",
+      "creates a view on non-tower object public.agents",
+    ],
+    ["insert into public.runs (id) values (1);", "inserts into non-tower table public.runs"],
+    ["update runs set status = 'x';", "updates non-tower table runs"],
+    ["update only public.agents set name = 'x';", "updates non-tower table public.agents"],
+    ["delete from public.schedules;", "deletes from non-tower table public.schedules"],
+    ["truncate table public.runs;", "truncates non-tower table public.runs"],
+    ["merge into public.runs r using tower_issues i on true when matched then do nothing;", "merges into non-tower table public.runs"],
+    ["copy public.runs from stdin;", "copies non-tower table public.runs"],
+    [
+      "create function tower.f() returns void language sql as $$ delete from public.runs $$;",
+      "deletes from non-tower table public.runs",
+    ],
+    ["do $$ begin execute 'drop table public.runs'; end $$;", "runs dynamic SQL in a do block"],
+    [
+      "do language plpgsql $body$ begin execute format('alter table %I add x int', 'runs'); end $body$;",
+      "runs dynamic SQL in a do block",
+    ],
     [
       "alter default privileges grant all on tables to anon;",
       "alters a role, database or default privileges",
