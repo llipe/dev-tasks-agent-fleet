@@ -144,7 +144,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 4.3 [supabase, panel] Implement events, placement, summaries and the change marker
   - [x] 4.4 [supabase, panel] Add the concurrency case
   - [x] 4.5 [supabase, panel] Migration: record rollback and impact notes in the PR (additive; drop the function)
-  - [ ] 4.6 [supabase, panel] Migration: apply locally with `supabase db reset` and verify (integration suite green). The live apply is task 10.0, after explicit owner confirmation
+  - [x] 4.6 [supabase, panel] Migration: apply locally with `supabase db reset` and verify (integration suite green). The live apply is task 10.0, after explicit owner confirmation
   - [x] 4.7 [supabase, panel] Verify Acceptance Criterion: A push whose `push_id` was already accepted for the repository returns `duplicate`, records a `duplicate` row and changes no tower data; a `push_id` seen only on a rejected row is applied normally (AC-6, D-33, D-35).
   - [x] 4.8 [supabase, panel] Verify Acceptance Criterion: For each result cell, a newer `observed_at` replaces the stored cell; an equal or older one does not.
   - [x] 4.9 [supabase, panel] Verify Acceptance Criterion: Two snapshots from different branches that disagree on a step leave the cell with the newer observation, whichever arrived last.
@@ -159,7 +159,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 4.18 [supabase, panel] Integration Tests: every AC above, against real Postgres, using the S-221 fixtures
   - [x] 4.19 [supabase, panel] Edge-Case Matrix: tie on `observed_at`; event before snapshot; snapshot with zero items; issue moved from one wave to another; issue with no PRD; block raised twice; cleared with none open; `passed` then newer `failed`; concurrent pushes
   - [x] 4.20 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-6, AC-8, AC-13 → named cases; story ACs → one case each in `tower-apply-push.test.ts`)
-  - [ ] 4.21 [supabase, panel] Run Tests: `supabase db reset`, `pnpm --filter panel run test:integration`
+  - [x] 4.21 [supabase, panel] Run Tests: `supabase db reset`, `pnpm --filter panel run test:integration`
   - [x] 4.22 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 5.0 Implement Story S-223: `POST /api/tower/ingest`: authenticate, cap, validate, apply — [#491](https://github.com/llipe/dev-tasks-agent-fleet/issues/491)
