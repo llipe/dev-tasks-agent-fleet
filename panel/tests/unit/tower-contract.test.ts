@@ -35,6 +35,9 @@ const DOC_PATH = fileURLToPath(
 const T = new Date("2026-11-26T14:05:00Z");
 const OPTS = { now: T, pushRetentionDays: 30 };
 const MIN = 60_000;
+
+/** NUL or an unpaired UTF-16 surrogate: text PostgreSQL refuses (DR-1). */
+const UNSAFE_TEXT = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 const DAY = 86_400_000;
 
 const fixtureNames = readdirSync(FIXTURE_DIR)
@@ -1068,6 +1071,10 @@ describe("contract document (S-221-AC-6)", () => {
       "200 characters",
       "`repository` is required",
       "`subtasks.done`",
+      "U+0000",
+      "unpaired UTF-16 surrogate",
+      "0001 to 9999",
+      "15:59",
     ]) {
       expect(doc).toContain(phrase);
     }
@@ -1088,6 +1095,151 @@ describe("contract document (S-221-AC-6)", () => {
     ]) {
       expect(doc).toContain(body);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DR-1 — values PostgreSQL refuses are refused here, so they answer 422, not 500
+// ---------------------------------------------------------------------------
+
+describe("PostgreSQL-safe values (S-221-AC-3, verifier DR-1)", () => {
+  const BAD_TEXT: Array<[string, string]> = [
+    ["NUL", "ab\u0000cd"],
+    ["lone high surrogate", "ab\uD800cd"],
+    ["lone high surrogate at the end", "abcd\uDBFF"],
+    ["lone low surrogate", "\uDC00abcd"],
+    ["reversed pair", "ab\uDC00\uD800cd"],
+  ];
+
+  // [fixture, path to the string, expected error path]
+  const STRING_PLACES: Array<[string, PathPart[], string]> = [
+    ["valid-snapshot.json", ["repository"], "repository"],
+    ["valid-snapshot.json", ["branch"], "branch"],
+    ["valid-snapshot.json", ["sender", "platform"], "sender.platform"],
+    ["valid-snapshot.json", ["prds", 0, "title"], "prds[0].title"],
+    ["valid-snapshot.json", ["prds", 0, "waves", 0, "scope"], "prds[0].waves[0].scope"],
+    [
+      "valid-snapshot.json",
+      ["prds", 0, "waves", 1, "stages", "refine", "reason"],
+      "prds[0].waves[1].stages.refine.reason",
+    ],
+    [
+      "valid-snapshot.json",
+      ["issues", 0, "steps", "plan", "evidence", "ref"],
+      "issues[0].steps.plan.evidence.ref",
+    ],
+    [
+      "valid-snapshot.json",
+      ["issues", 0, "blocked_on_owner", "note"],
+      "issues[0].blocked_on_owner.note",
+    ],
+    [
+      "valid-snapshot.json",
+      ["issues", 0, "pull_requests", 0, "url"],
+      "issues[0].pull_requests[0].url",
+    ],
+    ["valid-snapshot.json", ["lanes", "crew", 0, "name"], "lanes"],
+    ["valid-snapshot.json", ["lanes", "waiting_on_owner", 0, "note"], "lanes"],
+    ["valid-snapshot.json", ["lanes", "x_future"], "lanes"],
+    ["valid-event-step-result.json", ["event", "workflow_agent"], "event.workflow_agent"],
+    ["valid-event-session-ended-issue.json", ["event", "usage", "model"], "event.usage.model"],
+    ["valid-event-changes-requested.json", ["event", "review_id"], "event.review_id"],
+  ];
+
+  it.each(
+    BAD_TEXT.flatMap(([label, text]) =>
+      STRING_PLACES.map(([name, path, expected]) => [label, name, path, expected, text] as const),
+    ),
+  )("rejects %s in %s %j", (_label, name, path, expected, text) => {
+    const result = expectRejectedAt(withValue(fixture(name), [...path], text), expected);
+    for (const error of errorsOf(result)) {
+      expect(error.message).not.toMatch(UNSAFE_TEXT);
+      expect(error.path).not.toMatch(UNSAFE_TEXT);
+      expect(error.message).not.toContain("abcd");
+    }
+  });
+
+  it("rejects NUL and lone surrogates in a lanes key, at any depth", () => {
+    const snap = fixture("valid-snapshot.json");
+    expectRejectedAt(withValue(snap, ["lanes", "crew", 0, "na\u0000me"], "x"), "lanes");
+    expectRejectedAt(withValue(snap, ["lanes", "x\uD800"], 1), "lanes");
+    expectRejectedAt(
+      withValue(snap, ["lanes", "x_future"], { a: [{ b: [["deep\u0000"]] }] }),
+      "lanes",
+    );
+  });
+
+  it("rejects a step, stage or enum value carrying NUL", () => {
+    expectRejectedAt(
+      withValue(fixture("valid-event-step-result.json"), ["event", "step"], "build\u0000"),
+      "event.step",
+    );
+    expectRejectedAt(withValue(fixture("valid-snapshot.json"), ["kind"], "snapshot\u0000"), "kind");
+  });
+
+  it("accepts a well-formed surrogate pair and ignores bad text in unknown fields outside lanes", () => {
+    const snap = fixture("valid-snapshot.json");
+    const push = expectAccepted(withValue(snap, ["issues", 0, "title"], "Ship it 🚀"));
+    expect(push.kind === "snapshot" && push.issues[0].title).toBe("Ship it 🚀");
+    const ignored = expectAccepted(withValue(snap, ["issues", 0, "x_future"], "a\u0000\uD800"));
+    expect(JSON.stringify(ignored)).not.toMatch(UNSAFE_TEXT);
+  });
+
+  const TIMESTAMP_PLACES: Array<[string, PathPart[], string]> = [
+    ["valid-snapshot.json", ["sent_at"], "sent_at"],
+    [
+      "valid-snapshot.json",
+      ["issues", 0, "steps", "build", "observed_at"],
+      "issues[0].steps.build.observed_at",
+    ],
+    [
+      "valid-snapshot.json",
+      ["prds", 0, "waves", 0, "stages", "build", "observed_at"],
+      "prds[0].waves[0].stages.build.observed_at",
+    ],
+    [
+      "valid-snapshot.json",
+      ["issues", 0, "blocked_on_owner", "since"],
+      "issues[0].blocked_on_owner.since",
+    ],
+    ["valid-snapshot.json", ["lanes", "observed_at"], "lanes.observed_at"],
+    ["valid-event-step-result.json", ["event", "observed_at"], "event.observed_at"],
+  ];
+
+  const BAD_TIMESTAMPS = [
+    "0000-01-01T00:00:00Z",
+    "0000-12-31T23:59:59.999+01:00",
+    "2026-11-26T14:00:00+16:00",
+    "2026-11-26T14:00:00-16:00",
+    "2026-11-26T14:00:00+23:59",
+    "2026-11-26T14:00:00-18:30",
+  ];
+
+  it.each(
+    BAD_TIMESTAMPS.flatMap((stamp) =>
+      TIMESTAMP_PLACES.map(([name, path, expected]) => [stamp, name, path, expected] as const),
+    ),
+  )("rejects timestamp %s in %s %j", (stamp, name, path, expected) => {
+    const result = expectRejectedAt(withValue(fixture(name), [...path], stamp), expected);
+    const error = errorsOf(result).find((e) => e.path === expected);
+    expect(error?.message).toBe("must be a valid date and time");
+  });
+
+  it("accepts years 0001 to 9999 and offsets up to ±15:59", () => {
+    const snap = fixture("valid-snapshot.json");
+    const cell = ["issues", 0, "steps", "build", "observed_at"];
+    expectAccepted(withValue(snap, cell, "0001-01-01T00:00:00Z"));
+    expectAccepted(withValue(snap, cell, "0001-01-01T00:00:00+15:59"));
+    expectAccepted(withValue(snap, cell, "2026-11-26T05:00:00-08:00"));
+    expectAccepted(withValue(snap, cell, "2026-11-27T05:00:00+15:59"));
+    expectAccepted(withValue(snap, cell, "2026-11-25T22:00:00-15:59"));
+    // Year 9999 is a valid PostgreSQL value; here it is refused only by the 5-minute rule.
+    const future = expectRejectedAt(
+      withValue(snap, cell, "9999-12-31T23:59:59Z"),
+      "issues[0].steps.build.observed_at",
+    );
+    expect(errorsOf(future)[0].message).toContain("5 minutes");
+    expectAccepted(withValue(snap, ["sent_at"], "2026-11-27T05:00:00+15:59"));
   });
 });
 
@@ -1117,6 +1269,9 @@ describe("RT-07 randomized mutations", () => {
     return out;
   }
 
+  const timestamps = (all: Location[]) =>
+    all.filter((l) => typeof l.value === "string" && /^\d{4}-\d\d-\d\dT/.test(l.value));
+
   it(`never throws, caps errors, echoes no value, keeps injected unknown keys valid (seed ${seed})`, () => {
     const rand = mulberry32(seed);
     const pick = <V>(items: V[]): V => items[Math.floor(rand() * items.length)];
@@ -1125,10 +1280,11 @@ describe("RT-07 randomized mutations", () => {
     for (let i = 0; i < ITERATIONS; i += 1) {
       const { name, value } = pick(valid);
       const all = locations(value).filter((l) => l.path.length > 0);
-      const tactic = Math.floor(rand() * 6);
+      const tactic = Math.floor(rand() * 10);
       const context = `seed=${seed} iteration=${i} tactic=${tactic} fixture=${name}`;
       let mutant: JsonObject;
       let mustStayValid = false;
+      let mustBeInvalid = false;
 
       if (tactic === 0) {
         // delete a key
@@ -1173,17 +1329,33 @@ describe("RT-07 randomized mutations", () => {
         // replace a leaf with a marker string
         const target = pick(all.filter((l) => l.value === null || typeof l.value !== "object"));
         mutant = withValue(value, target.path, `MARKER-${i}`);
-      } else {
+      } else if (tactic === 5) {
         // move a timestamp past the 5-minute rule
-        const stamps = all.filter(
-          (l) => typeof l.value === "string" && /^\d{4}-\d\d-\d\dT/.test(l.value),
-        );
-        const target = pick(stamps);
+        const target = pick(timestamps(all));
         mutant = withValue(
           value,
           target.path,
           iso(T.getTime() + 5 * MIN + 1000 + Math.floor(rand() * DAY)),
         );
+      } else if (tactic === 6 || tactic === 7) {
+        // DR-1: a NUL character (6) or a lone surrogate (7) inside a random string leaf
+        const target = pick(all.filter((l) => typeof l.value === "string"));
+        const text = target.value as string;
+        const at = Math.floor(rand() * (text.length + 1));
+        const bad = tactic === 6 ? "\u0000" : pick(["\uD800", "\uDBFF", "\uDC00", "\uDFFF"]);
+        mutant = withValue(value, target.path, text.slice(0, at) + bad + text.slice(at));
+        mustBeInvalid = true;
+      } else if (tactic === 8) {
+        // DR-1: year 0000 in a random timestamp
+        const target = pick(timestamps(all));
+        mutant = withValue(value, target.path, `0000${(target.value as string).slice(4)}`);
+        mustBeInvalid = true;
+      } else {
+        // DR-1: a UTC offset of 16 hours or more in a random timestamp
+        const target = pick(timestamps(all));
+        const offset = `${pick(["+", "-"])}${pick(["16", "18", "23"])}:00`;
+        mutant = withValue(value, target.path, `${(target.value as string).slice(0, 19)}${offset}`);
+        mustBeInvalid = true;
       }
 
       let result: ValidatePushResult;
@@ -1202,9 +1374,12 @@ describe("RT-07 randomized mutations", () => {
           expect(error.message, context).not.toContain("98765432123");
           expect(error.path.length, context).toBeLessThanOrEqual(200);
           expect(error.path, context).not.toContain("MARKER");
+          expect(error.message, context).not.toMatch(UNSAFE_TEXT);
+          expect(error.path, context).not.toMatch(UNSAFE_TEXT);
         }
       }
       if (mustStayValid) expect(result.ok, context).toBe(true);
+      if (mustBeInvalid) expect(result.ok, context).toBe(false);
     }
   });
 });
