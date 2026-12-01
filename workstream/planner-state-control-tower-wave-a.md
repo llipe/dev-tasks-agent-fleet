@@ -8,7 +8,7 @@
 - Roadmap row: `prd-control-tower` — Wave A — Ingest (Not started)
 - Test plan: `workstream/test-plan-control-tower-wave-a.md` (v1.2); decision log `workstream/decisions-control-tower.md` (D-01–D-79; where a test case predates D-71–D-77, the decision governs)
 - Started: 2026-12-01
-- Last updated: 2026-12-01 (S-225 merged)
+- Last updated: 2026-12-01 (S-226 merged)
 
 ## Story Status
 
@@ -21,14 +21,14 @@
 | 5 | S-223 | #491 | ✅ Merged | #532 | story/S-223-ingest-endpoint |
 | 6 | S-224 | #492 | ✅ Merged | #533 | story/S-224-retention-prune |
 | 7 | S-225 | #493 | ✅ Merged | #534 | story/S-225-read-contract |
-| 8 | S-226 | #494 | ⏳ Pending | — | — |
+| 8 | S-226 | #494 | ✅ Merged | #535 | story/S-226-tower-page |
 | 9 | S-227 | #495 | ⏳ Pending | — | — |
 
 ## Current Position
 
-- Next story: S-226 (#494)
-- Last merged PR: #534 (merge commit f2a7fdf)
-- Integration branch HEAD: f2a7fdf
+- Next story: S-227 (#495)
+- Last merged PR: #535 (merge commit 2f83722)
+- Integration branch HEAD: 2f83722
 
 ## Decisions Log
 
@@ -49,3 +49,5 @@
 - 2026-12-01: S-225 merged via PR #534 at f3b1b69, first round. coverage_gate PASS; verifier High/Minor (ten developer choices all Intended). Added migration `20261201125000_tower_read.sql` (`public.tower_read_context`, read-only, service_role-only) although the task list said none. CI 11/11. memo: skipped(memo-unavailable).
 - 2026-12-01: Advisory follow-ups from S-225 (not fixed): name-test and document the never-accepted `rejected_since` fallback (D-35); RT-08 has an always-true assertion and checks only summed `issues_total`; `held_events`/`pushes_last_day` default to 0 when a repository has no counter row. Spec write-backs (product-engineer): §5.4/§11 added migration, §6.2 nullable scalars and `hidden`, §11 "one aggregate query", D-73 hidden work never counts toward staleness, §8.3 `recent` keep rules, EC-13 window 0 → 14.
 - 2026-12-01: To S-226: the page must not import tower actions into `(panel)/layout.tsx` or a dynamic-segment page (S-220 D-4); add the runtime test that an unauthenticated Server Action POST to `/tower` is refused (SN-09); map `rollback_failed`, `conflict`, `not_found` in the UI; show "pushes rejected since" and held events (D-35, D-37); reveal tokens once.
+- 2026-12-01: S-226 merged via PR #535 at 6a6c945. First round (c1bbac5): coverage_gate PASS; verifier High/Minor; sent back for a focus trap on the tower dialogs (qa gap, verifier DR-6), `towerLoginLine` everywhere, and test hardening (SC-02 positive controls, SC-08 keyboard-only with document/`<main>`/page overflow checks, D-4 guard resolving dynamic imports and re-exports). Re-check: verifier High/Minor. CI 11/11, Playwright 58/58. memo: skipped(memo-unavailable).
+- 2026-12-01: Follow-ups from S-226 (Wave B / product-engineer): DR-4 token-state indicator after revoke (OWNER DECISION); DR-8 import guard does not follow re-exports through other files in `app/(panel)/tower/`; DR-9 first registration from the empty state renders a non-inert list while the reveal is open; other panel dialogs share the focus-trap gap; confirm `dev-tasks tower login --url --token` flags in the dev-tasks PRD.
