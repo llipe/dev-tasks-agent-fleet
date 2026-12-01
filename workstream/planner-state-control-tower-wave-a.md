@@ -8,7 +8,7 @@
 - Roadmap row: `prd-control-tower` — Wave A — Ingest (Not started)
 - Test plan: `workstream/test-plan-control-tower-wave-a.md` (v1.2); decision log `workstream/decisions-control-tower.md` (D-01–D-79; where a test case predates D-71–D-77, the decision governs)
 - Started: 2026-12-01
-- Last updated: 2026-12-01 (S-226 merged)
+- Last updated: 2026-12-01 (S-227 merged; Phase 5 next)
 
 ## Story Status
 
@@ -22,13 +22,13 @@
 | 6 | S-224 | #492 | ✅ Merged | #533 | story/S-224-retention-prune |
 | 7 | S-225 | #493 | ✅ Merged | #534 | story/S-225-read-contract |
 | 8 | S-226 | #494 | ✅ Merged | #535 | story/S-226-tower-page |
-| 9 | S-227 | #495 | ⏳ Pending | — | — |
+| 9 | S-227 | #495 | ✅ Merged | #536 | story/S-227-gate-and-runbook |
 
 ## Current Position
 
-- Next story: S-227 (#495)
-- Last merged PR: #535 (merge commit 2f83722)
-- Integration branch HEAD: 2f83722
+- Next story: none — all 9 stories merged; Phase 5 (rollup, docs, roadmap, consolidated PR)
+- Last merged PR: #536 (merge commit 26bf32e)
+- Integration branch HEAD: 26bf32e
 
 ## Decisions Log
 
@@ -51,3 +51,5 @@
 - 2026-12-01: To S-226: the page must not import tower actions into `(panel)/layout.tsx` or a dynamic-segment page (S-220 D-4); add the runtime test that an unauthenticated Server Action POST to `/tower` is refused (SN-09); map `rollback_failed`, `conflict`, `not_found` in the UI; show "pushes rejected since" and held events (D-35, D-37); reveal tokens once.
 - 2026-12-01: S-226 merged via PR #535 at 6a6c945. First round (c1bbac5): coverage_gate PASS; verifier High/Minor; sent back for a focus trap on the tower dialogs (qa gap, verifier DR-6), `towerLoginLine` everywhere, and test hardening (SC-02 positive controls, SC-08 keyboard-only with document/`<main>`/page overflow checks, D-4 guard resolving dynamic imports and re-exports). Re-check: verifier High/Minor. CI 11/11, Playwright 58/58. memo: skipped(memo-unavailable).
 - 2026-12-01: Follow-ups from S-226 (Wave B / product-engineer): DR-4 token-state indicator after revoke (OWNER DECISION); DR-8 import guard does not follow re-exports through other files in `app/(panel)/tower/`; DR-9 first registration from the empty state renders a non-inert list while the reveal is open; other panel dialogs share the focus-trap gap; confirm `dev-tasks tower login --url --token` flags in the dev-tasks PRD.
+- 2026-12-01: S-227 merged via PR #536 at 26bf32e (head 02cde34). First round (71874d6): coverage_gate PASS; verifier High / Major (DR-2: the developer renamed the smoke spec to hide an order-dependent SC-01 failure). Planner rejected the rename; qa-engineer root-caused it to a test defect (SC-01 read the Server Action body over CDP after React consumed it). Fix: Node-side capture via `page.route` + `route.fetch`, `bodyOf` reports why a read failed, spec order restored; in the order that used to fail, SC-01 passed 11/11 (run 46753756261), and the temporary CI step was removed. Verifier DR-4/5/6 fixed in the same round. CI 11/11 (one infrastructure re-run on a Supabase CLI rate limit). memo: skipped(memo-unavailable).
+- 2026-12-01: Carry-forward from S-227 — to S-228 (task 10.19): TC-227-08 live walkthrough (register, rotate, revoke, wrong-token 401, counters, stale checklist) and the shell side of probes 7/8 against the real panel; prune dry run per runbook (record counts before `begin`; first run deletes nothing). To technical-writer (Phase 5): `docs/tech.md` §6 lists 4 of 8 gate checks; §5 and §11 ("five exported decision functions") stale.
