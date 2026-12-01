@@ -660,12 +660,12 @@ begin
          shipped_at             = case when i.steps -> 'shipped' ->> 'result' = 'passed'
                                        then (i.steps -> 'shipped' ->> 'observed_at')::timestamptz end,
          event_count            = c.n,
-         workflow_agents        = c.agents,
+         workflow_agents        = c.agent_names,
          tokens_total           = c.tokens,
          models                 = c.models
     from (select count(*)::integer as n,
                  coalesce(array_agg(distinct e.workflow_agent order by e.workflow_agent)
-                            filter (where e.workflow_agent is not null), '{}') as agents,
+                            filter (where e.workflow_agent is not null), '{}') as agent_names,
                  sum((e.payload -> 'event' -> 'usage' ->> 'input_tokens')::bigint
                      + (e.payload -> 'event' -> 'usage' ->> 'output_tokens')::bigint)
                    filter (where e.kind = 'session_ended') as tokens,
