@@ -13,6 +13,7 @@
 | 1.6     | 2026-12-01 | Task 5.0 (S-223): sub-task 5.4 corrected — the story needs a migration (`20261201123000_tower_ingest.sql`: `public.tower_ingest_context` for `push_retention_days` and the repository name, `public.tower_record_rejection` for atomic rejection records); Relevant Files updated. | developer |
 | 1.7     | 2026-12-01 | Task 6.0 (S-224): Relevant Files name the prune migration (`20261201124000_tower_prune.sql`), its suite, and the carry-forwards closed in this story (migration-scan `execute(` and pg_cron rules; RT-03 hardening). Test plan v1.3 amends the push-retention cases for D-74. 6.5 was verified in CI (`supabase start` + `supabase db reset --local`, TC-224-09 against `cron.job`), since this environment has no Docker. | developer |
 | 1.8     | 2026-12-01 | Task 6.0 (S-224) gains sub-tasks 6.17–6.24 for the planner's audit of PR #533: the four planned edge cases EC-18, EC-22, EC-23, EC-24 (qa-engineer), the quoted-schema and S-219 cron gaps in the migration scan (verifier DR-6), the test plan changelog order (DR-5), and a reader-ordering fix in TC-224-07. None deferred. | developer |
+| 1.9     | 2026-12-01 | Task 7.0 (S-225): sub-task 7.6 corrected — the read needs a migration (`20261201125000_tower_read.sql`: `public.tower_read_context` returns `stale_threshold_hours`, `default_window_days` and per-repository held events, pushes of the last 24 hours and `rejected_since`, since `tower.config` is not reachable through PostgREST, as for S-223); the handlers live in `panel/lib/tower/read-handlers.ts` so the route files only wire the client and clock. Relevant Files updated. 7.18 and 7.21 were verified in CI (PR #534: `supabase start` + `supabase db reset --local`, `REQUIRE_LOCAL_DB=1`; `tower-read.test.ts` 20/20), since this environment has no Docker. | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
 
@@ -54,10 +55,12 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - `panel/tests/integration/tower-prune.test.ts` (S-224, TC-224-01 to TC-224-16, EC-18, EC-21 to EC-24, EC-32)
 - `panel/tests/unit/tower-migrations.test.ts` (tightened in S-224: `execute(` with no space, pg_cron limited to `tower-` jobs running `tower.` functions), `panel/tests/integration/tower-apply-push-random.test.ts` (RT-03 hardened in S-224)
 - `docs/reference/tower-ingestion-contract.md` (v1.3: retention)
-- `panel/lib/tower/read.ts`, `panel/lib/tower/queries.ts`
+- `panel/lib/tower/read.ts`, `panel/lib/tower/read-handlers.ts`, `panel/lib/tower/queries.ts` (S-225: `readAllPages`, `getTowerReadContext`, `getTowerListRows`, `getTowerRepositoryRows`, `towerReadSource`)
 - `panel/app/api/tower/repositories/route.ts`, `panel/app/api/tower/repositories/[owner]/[name]/route.ts`
-- `panel/tests/fixtures/tower/read-*.json`, `panel/tests/unit/tower-read.test.ts`, `panel/tests/integration/tower-read.test.ts`
-- `docs/reference/tower-read-contract.md`
+- `supabase/migrations/20261201125000_tower_read.sql` (S-225: `public.tower_read_context`)
+- `panel/tests/fixtures/tower/read-rows.json`, `read-list.json`, `read-tree.json`, `panel/tests/unit/tower-read.test.ts`, `panel/tests/integration/tower-read.test.ts`
+- `panel/tests/unit/tower-queries.test.ts`, `panel/tests/component/proxy-gate.test.ts` (TC-225-20), `panel/tests/integration/definer-grants.test.ts`, `panel/tests/unit/tower-contract.test.ts` (ingestion-fixture filter) (S-225)
+- `docs/reference/tower-read-contract.md`, `TESTING.md` (tower read security-negative coverage)
 - `panel/app/(panel)/tower/page.tsx`, `page.module.css`
 - `panel/components/tower/RepositoryList.tsx`, `RegisterRepositoryDialog.tsx`, `RepositorySettings.tsx`
 - `panel/components/shell/Sidebar.tsx`
@@ -237,28 +240,28 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want all Control Tower data served through one documented shape, so that the page and any later plugin read the same thing.
 
-  - [ ] 7.1 [panel, repo root] Write the read-contract fixture and the unit tests for `read.ts` (D-27, D-39, D-44, D-60, D-69, D-73)
-  - [ ] 7.2 [panel, repo root] Implement `panel/lib/tower/read.ts`
-  - [ ] 7.3 [panel, repo root] Implement the paged service-role queries
-  - [ ] 7.4 [panel, repo root] Implement the two route handlers
-  - [ ] 7.5 [panel, repo root] Write `docs/reference/tower-read-contract.md` from the fixture
-  - [ ] 7.6 [panel, repo root] Migration: none — read-only
-  - [ ] 7.7 [panel, repo root] Verify Acceptance Criterion: `buildRepositoryTree(rows, now, scope)` and `buildRepositorySummaries(rows, now)` are pure and return the shapes of spec §6.2.
-  - [ ] 7.8 [panel, repo root] Verify Acceptance Criterion: Step gaps are the difference between consecutive `passed` or `skipped` cells and are `null` when either is missing or the difference is negative.
-  - [ ] 7.9 [panel, repo root] Verify Acceptance Criterion: `in_wave` is false for an issue with no wave; issues with no PRD are returned under `no_prd_issues`, and issues with a PRD and no wave under that PRD's `no_wave_issues` (D-39).
-  - [ ] 7.10 [panel, repo root] Verify Acceptance Criterion: A value that was not reported is `null`: a missing cell, `waiting_seconds` with `waiting_reported` false, `subtasks`, `coverage_gate`, `drift_findings` (AC-14).
-  - [ ] 7.11 [panel, repo root] Verify Acceptance Criterion: `stale` is true only with open work and a last accepted push older than the threshold; rejected and duplicate pushes never refresh it, and `rejected_since` is set when rejections followed the last accepted push (D-35); the threshold is the repository override, else the config default, and `threshold_source` says which (AC-16, AC-17).
-  - [ ] 7.12 [panel, repo root] Verify Acceptance Criterion: `scope=recent` returns open items and items shipped inside `default_window_days`, keeping a wave or PRD when any child is kept; `scope=all` returns everything; hidden items, and everything under a hidden PRD or wave, are excluded from the tree and every count unless `show_hidden=true`, which includes them; `show_hidden` other than `true` or `false` answers 400; every PRD, wave and issue carries `hidden` (D-60, D-73); any other `scope` answers 400; the boundary is inclusive (AC-18, D-44, D-45).
-  - [ ] 7.13 [panel, repo root] Verify Acceptance Criterion: PRD and wave rollups count every child that is not hidden whatever the scope, including `no_wave_issues`; for a wave with no audit evidence and a Done roadmap row, `ship` is `passed` and `audit` is `null` (AC-10, D-44, D-57).
-  - [ ] 7.14 [panel, repo root] Verify Acceptance Criterion: `GET /api/tower/repositories` and `GET /api/tower/repositories/{owner}/{name}` return the module's output; an unregistered name is 404; `owner` and `name` are lowercased before lookup (D-50); an unauthenticated request is 401 (AC-23).
-  - [ ] 7.15 [panel, repo root] Verify Acceptance Criterion: Reads page in 1,000-row pages; a repository with 2,500 issues returns all of them.
-  - [ ] 7.16 [panel, repo root] Verify Acceptance Criterion: `docs/reference/tower-read-contract.md` documents the shapes; one test asserts the module's output and the endpoint's body equal the shared fixture.
-  - [ ] 7.17 [panel, repo root] Unit Tests: gaps, seven-node rule, staleness matrix, rollups, window, nulls
-  - [ ] 7.18 [panel, repo root] Integration Tests: endpoints over rows produced by real pushes; paging beyond 1,000 rows; 401 and 404
-  - [ ] 7.19 [panel, repo root] Edge-Case Matrix: repository that never pushed; PRD with no waves; wave with no issues; all issues shipped; hidden items; an issue with no wave (sixth gap `null`, seventh `fidelity_audit` → `shipped`, D-69); clock exactly at the threshold
-  - [ ] 7.20 [panel, repo root] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-10, AC-12, AC-14, AC-16, AC-17, AC-18, AC-23 → named cases)
-  - [ ] 7.21 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
-  - [ ] 7.22 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 7.1 [panel, repo root] Write the read-contract fixture and the unit tests for `read.ts` (D-27, D-39, D-44, D-60, D-69, D-73)
+  - [x] 7.2 [panel, repo root] Implement `panel/lib/tower/read.ts`
+  - [x] 7.3 [panel, repo root] Implement the paged service-role queries
+  - [x] 7.4 [panel, repo root] Implement the two route handlers
+  - [x] 7.5 [panel, repo root] Write `docs/reference/tower-read-contract.md` from the fixture
+  - [x] 7.6 [panel, repo root] Migration: `supabase/migrations/20261201125000_tower_read.sql` — `public.tower_read_context(repository_id, now)`, read-only, service_role only (v1.9; `tower.config` is not reachable through PostgREST)
+  - [x] 7.7 [panel, repo root] Verify Acceptance Criterion: `buildRepositoryTree(rows, now, scope)` and `buildRepositorySummaries(rows, now)` are pure and return the shapes of spec §6.2.
+  - [x] 7.8 [panel, repo root] Verify Acceptance Criterion: Step gaps are the difference between consecutive `passed` or `skipped` cells and are `null` when either is missing or the difference is negative.
+  - [x] 7.9 [panel, repo root] Verify Acceptance Criterion: `in_wave` is false for an issue with no wave; issues with no PRD are returned under `no_prd_issues`, and issues with a PRD and no wave under that PRD's `no_wave_issues` (D-39).
+  - [x] 7.10 [panel, repo root] Verify Acceptance Criterion: A value that was not reported is `null`: a missing cell, `waiting_seconds` with `waiting_reported` false, `subtasks`, `coverage_gate`, `drift_findings` (AC-14).
+  - [x] 7.11 [panel, repo root] Verify Acceptance Criterion: `stale` is true only with open work and a last accepted push older than the threshold; rejected and duplicate pushes never refresh it, and `rejected_since` is set when rejections followed the last accepted push (D-35); the threshold is the repository override, else the config default, and `threshold_source` says which (AC-16, AC-17).
+  - [x] 7.12 [panel, repo root] Verify Acceptance Criterion: `scope=recent` returns open items and items shipped inside `default_window_days`, keeping a wave or PRD when any child is kept; `scope=all` returns everything; hidden items, and everything under a hidden PRD or wave, are excluded from the tree and every count unless `show_hidden=true`, which includes them; `show_hidden` other than `true` or `false` answers 400; every PRD, wave and issue carries `hidden` (D-60, D-73); any other `scope` answers 400; the boundary is inclusive (AC-18, D-44, D-45).
+  - [x] 7.13 [panel, repo root] Verify Acceptance Criterion: PRD and wave rollups count every child that is not hidden whatever the scope, including `no_wave_issues`; for a wave with no audit evidence and a Done roadmap row, `ship` is `passed` and `audit` is `null` (AC-10, D-44, D-57).
+  - [x] 7.14 [panel, repo root] Verify Acceptance Criterion: `GET /api/tower/repositories` and `GET /api/tower/repositories/{owner}/{name}` return the module's output; an unregistered name is 404; `owner` and `name` are lowercased before lookup (D-50); an unauthenticated request is 401 (AC-23).
+  - [x] 7.15 [panel, repo root] Verify Acceptance Criterion: Reads page in 1,000-row pages; a repository with 2,500 issues returns all of them.
+  - [x] 7.16 [panel, repo root] Verify Acceptance Criterion: `docs/reference/tower-read-contract.md` documents the shapes; one test asserts the module's output and the endpoint's body equal the shared fixture.
+  - [x] 7.17 [panel, repo root] Unit Tests: gaps, seven-node rule, staleness matrix, rollups, window, nulls
+  - [x] 7.18 [panel, repo root] Integration Tests: endpoints over rows produced by real pushes; paging beyond 1,000 rows; 401 and 404
+  - [x] 7.19 [panel, repo root] Edge-Case Matrix: repository that never pushed; PRD with no waves; wave with no issues; all issues shipped; hidden items; an issue with no wave (sixth gap `null`, seventh `fidelity_audit` → `shipped`, D-69); clock exactly at the threshold
+  - [x] 7.20 [panel, repo root] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-10, AC-12, AC-14, AC-16, AC-17, AC-18, AC-23 → named cases)
+  - [x] 7.21 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
+  - [x] 7.22 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 8.0 Implement Story S-226: Minimal `/tower`: repositories, registration, show-once token, settings — [#494](https://github.com/llipe/dev-tasks-agent-fleet/issues/494)
 

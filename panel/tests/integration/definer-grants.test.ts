@@ -59,6 +59,8 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — #357 SECURITY DEFINER gra
         // S-223 (#491): the ingest route's context lookup and rejection record.
         "tower_ingest_context(uuid)",
         "tower_record_rejection(uuid,text,uuid,text)",
+        // S-225 (#493): the read contract's config and counters.
+        "tower_read_context(uuid,timestamp with time zone)",
       ]),
     );
     expect(names.some((n) => n.startsWith("scheduler_preview_next_runs("))).toBe(true);

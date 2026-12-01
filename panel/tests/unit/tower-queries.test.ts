@@ -3,12 +3,18 @@ import { describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import {
   applyTowerPush,
+  getTowerListRows,
+  getTowerReadContext,
+  getTowerRepositoryRows,
+  TOWER_READ_ID_CHUNK,
+  towerReadSource,
   findTowerTokenByPublicId,
   insertTowerToken,
   rotateTowerTokenAtomically,
   towerTokenVerifyDeps,
 } from "@/lib/tower/queries";
 import { verifyTowerToken } from "@/lib/tower/token";
+import { handleTowerRepositoryList } from "@/lib/tower/read-handlers";
 
 // Layer 1 — S-220 (#488): the tower queries over a fake `fetch` (no network).
 //  - the token lookup is never retried, so S-223 answers 500 at once during a
@@ -219,5 +225,177 @@ describe("applyTowerPush: one RPC, repository id as an argument (S-222-AC-10)", 
     expect(err).toBeInstanceOf(Error);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(String((err as { logDetail?: string }).logDetail)).not.toContain(HEX);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// S-225 (#493): the read queries over a fake PostgREST (spec §11). Every table
+// read is paged in 1,000-row pages with a stable order; waves are read by
+// chunks of PRD ids; token totals and models are never selected; the config
+// and counters come from one `tower_read_context` call with the request's
+// clock (TC-225-23, TC-225-21 at Layer 1, CT-R-06).
+// ---------------------------------------------------------------------------
+
+describe("S-225 read queries", () => {
+  const REPO_ID = "22500000-0000-4000-8000-0000000000aa";
+  const repoRow = {
+    id: REPO_ID,
+    full_name: "acme/console",
+    stale_threshold_hours: null,
+    last_accepted_at: null,
+    last_received_at: null,
+    last_push_outcome: null,
+  };
+  const prdId = (i: number) => `22500000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+  const context = {
+    stale_threshold_hours: 24,
+    default_window_days: 14,
+    repositories: [
+      {
+        repository_id: REPO_ID,
+        held_events: 1,
+        pushes_accepted_last_day: 2,
+        pushes_rejected_last_day: 3,
+        rejected_since: null,
+      },
+    ],
+  };
+
+  function fakeRest(opts: { issues: number; prds: number; repo?: boolean; ctx?: unknown }) {
+    const issues = Array.from({ length: opts.issues }, (_, i) => ({
+      id: `i${i + 1}`,
+      number: i + 1,
+    }));
+    const prds = Array.from({ length: opts.prds }, (_, i) => ({ id: prdId(i + 1), slug: `p${i}` }));
+    const requests: URL[] = [];
+    const bodies: unknown[] = [];
+    const page = <T>(rows: T[], u: URL) => {
+      const offset = Number(u.searchParams.get("offset") ?? "0");
+      const limit = Math.min(Number(u.searchParams.get("limit") ?? "1000"), 1000);
+      return rows.slice(offset, offset + limit);
+    };
+    const { client, fetchSpy } = clientWith(async (url, init) => {
+      const u = new URL(url);
+      requests.push(u);
+      const table = u.pathname.replace("/rest/v1/", "");
+      if (table === "rpc/tower_read_context") {
+        bodies.push(JSON.parse(String(init?.body)));
+        return json(200, opts.ctx ?? context);
+      }
+      if (table === "tower_repositories") {
+        if (u.searchParams.has("full_name")) return json(200, opts.repo === false ? [] : [repoRow]);
+        return json(200, page([repoRow], u));
+      }
+      if (table === "tower_prds") return json(200, page(prds, u));
+      if (table === "tower_waves") {
+        const filter = u.searchParams.get("prd_id");
+        const ids = filter ? filter.slice("in.(".length, -1).split(",") : prds.map((p) => p.id);
+        return json(
+          200,
+          page(
+            ids.map((id) => ({ id: `w-${id}`, prd_id: id })),
+            u,
+          ),
+        );
+      }
+      if (table === "tower_issues") return json(200, page(issues, u));
+      return json(404, { message: "unknown" });
+    });
+    return { client, fetchSpy, requests, bodies };
+  }
+
+  const NOW = new Date("2026-11-30T12:00:00.000Z");
+
+  it("a tree read of 2,500 issues and 250 PRDs pages in 1,000-row ranges and returns every row once", async () => {
+    const { client, requests, bodies } = fakeRest({ issues: 2500, prds: 250 });
+    const rows = (await getTowerRepositoryRows(client, "acme/console", NOW))!;
+    expect(rows.issues).toHaveLength(2500);
+    expect(new Set(rows.issues.map((i) => i.number)).size).toBe(2500);
+    expect(rows.prds).toHaveLength(250);
+    expect(rows.waves).toHaveLength(250);
+    expect(rows.counters).toEqual(context.repositories);
+    expect(rows.config).toEqual({ stale_threshold_hours: 24, default_window_days: 14 });
+
+    const issueReqs = requests.filter((u) => u.pathname.endsWith("/tower_issues"));
+    expect(
+      issueReqs.map((u) => [u.searchParams.get("offset"), u.searchParams.get("limit")]),
+    ).toEqual([
+      ["0", "1000"],
+      ["1000", "1000"],
+      ["2000", "1000"],
+    ]);
+    for (const u of issueReqs) {
+      expect(u.searchParams.get("order")).toBe("number.asc");
+      expect(u.searchParams.get("repository_id")).toBe(`eq.${REPO_ID}`);
+      const select = u.searchParams.get("select")!;
+      expect(select).not.toContain("tokens_total");
+      expect(select).not.toContain("models");
+    }
+    const waveReqs = requests.filter((u) => u.pathname.endsWith("/tower_waves"));
+    expect(waveReqs).toHaveLength(Math.ceil(250 / TOWER_READ_ID_CHUNK));
+    for (const u of waveReqs) {
+      expect(u.searchParams.get("order")).toBe("id.asc");
+      expect(u.searchParams.get("prd_id")!.split(",").length).toBeLessThanOrEqual(
+        TOWER_READ_ID_CHUNK,
+      );
+      expect(u.searchParams.get("select")).not.toContain("tokens_total");
+    }
+    expect(bodies).toEqual([{ p_repository_id: REPO_ID, p_now: NOW.toISOString() }]);
+  });
+
+  it("an unregistered name reads nothing else and returns null", async () => {
+    const { client, requests } = fakeRest({ issues: 0, prds: 0, repo: false });
+    expect(await getTowerRepositoryRows(client, "acme/none", NOW)).toBeNull();
+    expect(requests.map((u) => u.pathname)).toEqual(["/rest/v1/tower_repositories"]);
+    expect(requests[0]!.searchParams.get("full_name")).toBe("eq.acme/none");
+  });
+
+  it("the list read pages every table and asks for every repository's counters", async () => {
+    const { client, requests, bodies } = fakeRest({ issues: 1001, prds: 3 });
+    const rows = await getTowerListRows(client, NOW);
+    expect(rows.issues).toHaveLength(1001);
+    expect(rows.repositories).toEqual([repoRow]);
+    expect(bodies).toEqual([{ p_repository_id: null, p_now: NOW.toISOString() }]);
+    const tables = new Set(requests.map((u) => u.pathname.replace("/rest/v1/", "")));
+    expect([...tables].sort()).toEqual([
+      "rpc/tower_read_context",
+      "tower_issues",
+      "tower_prds",
+      "tower_repositories",
+      "tower_waves",
+    ]);
+    for (const u of requests.filter((x) => !x.pathname.includes("rpc"))) {
+      expect(u.searchParams.get("limit")).toBe("1000");
+      expect(u.searchParams.get("order")).toMatch(/\.asc$/);
+    }
+  });
+
+  it("a malformed context result is a DatabaseError, never a guessed value", async () => {
+    for (const ctx of [
+      { stale_threshold_hours: "24", default_window_days: 14, repositories: [] },
+      { stale_threshold_hours: 24, default_window_days: 14 },
+      { ...context, repositories: [{ ...context.repositories[0], held_events: -1 }] },
+      { ...context, repositories: [{ ...context.repositories[0], rejected_since: 5 }] },
+    ]) {
+      const { client } = fakeRest({ issues: 0, prds: 0, ctx });
+      await expect(getTowerReadContext(client, null, NOW)).rejects.toMatchObject({
+        name: "DatabaseError",
+      });
+    }
+  });
+
+  it("the route source creates its client on the first read, inside the handler's 500 path", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    let made = 0;
+    const source = towerReadSource(() => {
+      made++;
+      throw Object.assign(new Error("SUPABASE_URL is not set"), { name: "SupabaseConfigError" });
+    });
+    expect(made).toBe(0);
+    const res = await handleTowerRepositoryList(source, NOW);
+    expect(made).toBe(1);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "INTERNAL_ERROR" });
+    log.mockRestore();
   });
 });

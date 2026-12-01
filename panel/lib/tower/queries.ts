@@ -15,8 +15,10 @@
  *
  * S-222 adds `applyTowerPush`, the `tower_apply_push` RPC call. S-223 adds
  * the ingest route's context lookup and rejection record, and the store that
- * bundles them for `lib/tower/ingest.ts`. Later stories add the read queries
- * (S-225) to this file.
+ * bundles them for `lib/tower/ingest.ts`. S-225 adds the read queries: every
+ * table read is paged in 1,000-row pages (the PostgREST `max_rows` limit,
+ * spec §11), and the config and counters come from one
+ * `public.tower_read_context` call.
  */
 
 import "server-only";
@@ -25,6 +27,20 @@ import { DatabaseError } from "@/lib/supabase/errors";
 import type { TowerPush } from "@/lib/tower/contract";
 import type { TowerLifecycleStore } from "@/lib/domain/tower-repository-save";
 import type { TowerIngestContext, TowerIngestStore, TowerRejection } from "@/lib/tower/ingest";
+import type { TowerReadSource } from "@/lib/tower/read-handlers";
+import type {
+  TowerCounterRow,
+  TowerIssueRow,
+  TowerPrdRow,
+  TowerReadConfig,
+  TowerReadRows,
+  TowerRepositoryRow,
+  TowerSummaryIssueRow,
+  TowerSummaryPrdRow,
+  TowerSummaryRows,
+  TowerSummaryWaveRow,
+  TowerWaveRow,
+} from "@/lib/tower/read";
 import {
   TOWER_LAST_USED_INTERVAL_MS,
   type TowerTokenLookupRow,
@@ -359,5 +375,223 @@ export function towerIngestStore(client: SupabaseClient): TowerIngestStore {
     context: (id) => getTowerIngestContext(client, id),
     record: (id, rejection) => recordTowerRejection(client, id, rejection),
     apply: (id, push) => applyTowerPush(client, id, push),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// S-225 (#493) — the read contract's queries (spec §6.2, §11)
+// ---------------------------------------------------------------------------
+
+/** The PostgREST row limit (`max_rows` in `supabase/config.toml`, guidelines §7). */
+export const TOWER_READ_PAGE_SIZE = 1000;
+/** PRD ids per wave request, so the `in.(…)` filter keeps the URL short. */
+export const TOWER_READ_ID_CHUNK = 100;
+
+/**
+ * Read every row of a query in pages of `pageSize`, asking for consecutive
+ * ranges until a page comes back short (an empty page included). The caller's
+ * query must have a stable order. A row seen twice — an insert ahead of the
+ * cursor shifts later rows by one — is kept once, by `id` (EC-16). Tower rows
+ * are never deleted while a repository exists (D-58), so no row is skipped.
+ */
+export async function readAllPages<T>(
+  fetchPage: (from: number, to: number) => Promise<T[]>,
+  pageSize: number = TOWER_READ_PAGE_SIZE,
+): Promise<T[]> {
+  const out: T[] = [];
+  const seen = new Set<unknown>();
+  for (let from = 0; ; from += pageSize) {
+    const page = await fetchPage(from, from + pageSize - 1);
+    for (const row of page) {
+      const id = (row as { id?: unknown } | null)?.id;
+      if (id !== undefined) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+      }
+      out.push(row);
+    }
+    if (page.length < pageSize) return out;
+  }
+}
+
+const REPO_COLUMNS =
+  "id, full_name, stale_threshold_hours, last_accepted_at, last_received_at, last_push_outcome";
+const PRD_COLUMNS = "id, repository_id, slug, title, roadmap_status, last_activity_at, hidden_at";
+const WAVE_COLUMNS =
+  "id, prd_id, key, name, scope, position, stages, first_observed_at, shipped_at, hidden_at";
+// Token totals and models are not selected: they are not in version 1 (spec §6.2).
+const ISSUE_COLUMNS =
+  "id, repository_id, prd_id, wave_id, number, title, steps, subtasks_done, subtasks_total, " +
+  "coverage_gate, coverage_gate_reason, drift_findings, pull_requests, blocked_on_owner_since, " +
+  "blocked, first_observed_at, shipped_at, rework_count, waiting_seconds, waiting_reported, " +
+  "event_count, workflow_agents, hidden_at";
+
+interface PageResult {
+  data: unknown[] | null;
+  error: PgError | null;
+}
+
+async function pages<T>(
+  operation: string,
+  query: (from: number, to: number) => PromiseLike<PageResult>,
+): Promise<T[]> {
+  return readAllPages<T>(async (from, to) => {
+    const r = await query(from, to);
+    if (r.error) throw dbError(operation, r.error);
+    return (r.data ?? []) as T[];
+  });
+}
+
+const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+const isTimeOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
+
+/**
+ * `tower.config`'s stale threshold and default window, and per repository the
+ * held events, the pushes of the last 24 hours and the first rejection after
+ * the last accepted push (`public.tower_read_context`, S-225). `tower.*` is
+ * not reachable through PostgREST, so they come through this function, as
+ * `push_retention_days` does for ingest (D-71). `now` is the request's clock.
+ */
+export async function getTowerReadContext(
+  client: SupabaseClient,
+  repositoryId: string | null,
+  now: Date,
+): Promise<{ config: TowerReadConfig; counters: TowerCounterRow[] }> {
+  const r = await client.rpc("tower_read_context", {
+    p_repository_id: repositoryId,
+    p_now: now.toISOString(),
+  });
+  if (r.error) throw dbError("getTowerReadContext", r.error);
+  const data = r.data as {
+    stale_threshold_hours?: unknown;
+    default_window_days?: unknown;
+    repositories?: unknown;
+  } | null;
+  const stale = data?.stale_threshold_hours;
+  const window = data?.default_window_days;
+  const list = data?.repositories;
+  if (!isCount(stale) || !isCount(window) || !Array.isArray(list)) {
+    throw dbError("getTowerReadContext", { message: "unexpected result" });
+  }
+  const counters: TowerCounterRow[] = [];
+  for (const raw of list as Array<Record<string, unknown>>) {
+    if (
+      typeof raw?.repository_id !== "string" ||
+      !isCount(raw.held_events) ||
+      !isCount(raw.pushes_accepted_last_day) ||
+      !isCount(raw.pushes_rejected_last_day) ||
+      !isTimeOrNull(raw.rejected_since)
+    ) {
+      throw dbError("getTowerReadContext", { message: "unexpected result" });
+    }
+    counters.push({
+      repository_id: raw.repository_id,
+      held_events: raw.held_events,
+      pushes_accepted_last_day: raw.pushes_accepted_last_day,
+      pushes_rejected_last_day: raw.pushes_rejected_last_day,
+      rejected_since: raw.rejected_since,
+    });
+  }
+  return { config: { stale_threshold_hours: stale, default_window_days: window }, counters };
+}
+
+/** The rows of `GET /api/tower/repositories`: every repository, summary columns only. */
+export async function getTowerListRows(
+  client: SupabaseClient,
+  now: Date,
+): Promise<TowerSummaryRows> {
+  const [repositories, prds, waves, issues, context] = await Promise.all([
+    pages<TowerRepositoryRow>("getTowerListRows.repositories", (from, to) =>
+      client.from("tower_repositories").select(REPO_COLUMNS).order("full_name").range(from, to),
+    ),
+    pages<TowerSummaryPrdRow>("getTowerListRows.prds", (from, to) =>
+      client.from("tower_prds").select("id, repository_id, hidden_at").order("id").range(from, to),
+    ),
+    pages<TowerSummaryWaveRow>("getTowerListRows.waves", (from, to) =>
+      client.from("tower_waves").select("id, prd_id, hidden_at").order("id").range(from, to),
+    ),
+    pages<TowerSummaryIssueRow>("getTowerListRows.issues", (from, to) =>
+      client
+        .from("tower_issues")
+        .select("id, repository_id, prd_id, wave_id, shipped_at, hidden_at")
+        .order("id")
+        .range(from, to),
+    ),
+    getTowerReadContext(client, null, now),
+  ]);
+  return { ...context, repositories, prds, waves, issues };
+}
+
+/**
+ * The rows of one repository's tree, by lowercase `owner/name`, or null when
+ * it is not registered. Paged reads of its PRDs, waves and issues and the
+ * context call, as spec §11 lays out; the scope is applied by the read
+ * module, not here, so rollups stay complete (D-44).
+ */
+export async function getTowerRepositoryRows(
+  client: SupabaseClient,
+  fullName: string,
+  now: Date,
+): Promise<TowerReadRows | null> {
+  const r = await client
+    .from("tower_repositories")
+    .select(REPO_COLUMNS)
+    .eq("full_name", fullName)
+    .maybeSingle();
+  if (r.error) throw dbError("getTowerRepositoryRows", r.error);
+  if (!r.data) return null;
+  const repo = r.data as TowerRepositoryRow;
+  const issuesP = pages<TowerIssueRow>("getTowerRepositoryRows.issues", (from, to) =>
+    client
+      .from("tower_issues")
+      .select(ISSUE_COLUMNS)
+      .eq("repository_id", repo.id)
+      .order("number")
+      .range(from, to),
+  );
+  const contextP = getTowerReadContext(client, repo.id, now);
+  // Settle both before awaiting, so a failure of one is never left unhandled.
+  void issuesP.catch(() => {});
+  void contextP.catch(() => {});
+  const prds = await pages<TowerPrdRow>("getTowerRepositoryRows.prds", (from, to) =>
+    client
+      .from("tower_prds")
+      .select(PRD_COLUMNS)
+      .eq("repository_id", repo.id)
+      .order("slug")
+      .range(from, to),
+  );
+  // Waves carry no repository id: they are read by their PRDs' ids, a bounded
+  // number of ids per request so the URL stays short, each chunk paged.
+  const waves: TowerWaveRow[] = [];
+  const ids = prds.map((p) => p.id);
+  for (let i = 0; i < ids.length; i += TOWER_READ_ID_CHUNK) {
+    const chunk = ids.slice(i, i + TOWER_READ_ID_CHUNK);
+    waves.push(
+      ...(await pages<TowerWaveRow>("getTowerRepositoryRows.waves", (from, to) =>
+        client
+          .from("tower_waves")
+          .select(WAVE_COLUMNS)
+          .in("prd_id", chunk)
+          .order("id")
+          .range(from, to),
+      )),
+    );
+  }
+  const [issues, context] = await Promise.all([issuesP, contextP]);
+  return { ...context, repositories: [repo], prds, waves, issues };
+}
+
+/**
+ * The row source the read route handlers use. Given a factory, the client is
+ * created on the first read, inside the handler's error handling, so a
+ * configuration error answers the JSON 500 like any other failure.
+ */
+export function towerReadSource(client: SupabaseClient | (() => SupabaseClient)): TowerReadSource {
+  let made: SupabaseClient | undefined;
+  const db = () => (made ??= typeof client === "function" ? client() : client);
+  return {
+    listRows: (now) => getTowerListRows(db(), now),
+    repositoryRows: (fullName, now) => getTowerRepositoryRows(db(), fullName, now),
   };
 }

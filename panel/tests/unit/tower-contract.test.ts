@@ -42,8 +42,10 @@ const isUnsafeText = (text: string): boolean =>
   text.includes(String.fromCharCode(0)) || LONE_SURROGATE.test(text);
 const DAY = 86_400_000;
 
+// The ingestion fixtures. `read-*.json` belong to the read contract (S-225)
+// and are checked against their own document in `tower-read.test.ts`.
 const fixtureNames = readdirSync(FIXTURE_DIR)
-  .filter((name) => name.endsWith(".json"))
+  .filter((name) => name.endsWith(".json") && !name.startsWith("read-"))
   .sort();
 const validNames = fixtureNames.filter((name) => name.startsWith("valid-"));
 const invalidNames = fixtureNames.filter((name) => name.startsWith("invalid-"));
