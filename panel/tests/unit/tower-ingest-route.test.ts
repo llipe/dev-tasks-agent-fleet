@@ -23,7 +23,9 @@ vi.mock("@/lib/supabase/server", () => ({ createServerClient }));
 
 const rows = new Map<string, TowerTokenLookupRow>();
 const lookup = vi.fn(async (publicId: string) => rows.get(publicId) ?? null);
-const context = vi.fn(async (_id: string) => ({ fullName: "llipe/riel", pushRetentionDays: 30 }));
+const context = vi.fn<(id: string) => Promise<{ fullName: string; pushRetentionDays: number }>>(
+  async () => ({ fullName: "llipe/riel", pushRetentionDays: 30 }),
+);
 const record = vi.fn(async () => "recorded" as const);
 const apply = vi.fn(
   async (): Promise<TowerApplyResult> => ({
@@ -120,7 +122,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   output = [];
   const capture =
-    (..._: unknown[]) =>
+    () =>
     (...args: unknown[]) => {
       output.push(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" "));
       return true;
@@ -204,7 +206,8 @@ describe("S-223 route: methods and content type (D-51)", () => {
   it.each(["GET", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const)(
     "EC-28 / CT-I-16: %s is 405 with Allow: POST, with or without the token, body unread",
     async (method) => {
-      const handler = route[method];
+      // Next passes the request; the handler must not touch it.
+      const handler = route[method] as (request: Request) => Promise<Response>;
       expect(typeof handler).toBe("function");
       for (const headers of [{}, bearer(active.token)]) {
         const withBody = method !== "GET" && method !== "HEAD";
@@ -255,7 +258,7 @@ describe("S-223 route: nothing secret in any output (TC-223-21)", () => {
         tracked("POST", body({ repository: "llipe/other" }), bearer(active.token)).request,
       ),
     );
-    await run(await route.GET(tracked("GET", null, bearer(active.token)).request));
+    await run(await route.GET());
     await run(
       await route.POST(
         tracked("POST", body({ pad: MARK.repeat(120_000) }), bearer(active.token)).request,
