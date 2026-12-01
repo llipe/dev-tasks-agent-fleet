@@ -22,9 +22,10 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
 ## Relevant Files
 
-- `supabase/migrations/<ts>_tower_schema.sql`, `<ts>_tower_config.sql`
+- `supabase/migrations/20261201120000_tower_schema.sql`, `20261201121000_tower_config.sql` (S-219)
 - `panel/lib/supabase/types.ts`
 - `panel/tests/integration/tower-schema.test.ts`
+- `panel/tests/unit/tower-migrations.test.ts` (S-219, TC-219-17 SQL scan)
 - `panel/lib/tower/names.ts`, `panel/lib/tower/contract.ts`
 - `panel/tests/fixtures/tower/*.json`
 - `panel/tests/unit/tower-contract.test.ts`
@@ -57,28 +58,29 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
 ## Tasks
 
-- [ ] 1.0 Implement Story S-219: Tower schema: `tower_*` tables, `tower.config`, deny-all RLS — [#487](https://github.com/llipe/dev-tasks-agent-fleet/issues/487)
+- [x] 1.0 Implement Story S-219: Tower schema: `tower_*` tables, `tower.config`, deny-all RLS — [#487](https://github.com/llipe/dev-tasks-agent-fleet/issues/487)
 
   > Note: As the owner, I want the Control Tower's data model in place, so that repositories, tokens, pushes, PRDs, waves, issues and raw tower events have a durable, access-controlled home.
 
-  - [ ] 1.1 [supabase, panel] Write the integration tests for constraints and deny-all (D-19, D-22, D-33, D-34, D-36, D-58, D-60, D-77)
-  - [ ] 1.2 [supabase, panel] Write the schema migration and the `tower.config` migration
-  - [ ] 1.3 [supabase, panel] Regenerate `panel/lib/supabase/types.ts`
-  - [ ] 1.4 [supabase, panel] Migration: record rollback and impact notes in the PR (additive; rollback is dropping the new objects. No existing data touched)
-  - [ ] 1.5 [supabase, panel] Migration: apply locally with `supabase db reset` and verify (integration suite green on a fresh reset). The live apply is task 10.0, after explicit owner confirmation
-  - [ ] 1.6 [supabase, panel] Verify Acceptance Criterion: `tower_repositories`, `tower_tokens`, `tower_change_markers`, `tower_pushes`, `tower_prds`, `tower_waves`, `tower_issues`, `tower_events`, `tower_observations` exist with the columns, keys and indexes of spec §5.1 (v1.2).
-  - [ ] 1.7 [supabase, panel] Verify Acceptance Criterion: `tower_repositories.full_name` is unique and holds only lowercase `owner/name`; normalization to lowercase happens before insert (D-50).
-  - [ ] 1.8 [supabase, panel] Verify Acceptance Criterion: `tower_pushes` uniqueness on `(repository_id, push_id)` applies to `accepted` rows only, and `push_id`/`kind` may be null on rejected rows (D-33); `tower_events` is unique on `(repository_id, push_id)` (D-36); `tower_observations` is unique on `(issue_id, kind, key, value, observed_at, drift_findings)` with `nulls not distinct` (D-34, D-62, D-77); `tower_prds`, `tower_waves` and `tower_issues` carry `hidden_at` and no removal columns (D-58, D-60).
-  - [ ] 1.9 [supabase, panel] Verify Acceptance Criterion: A second active token for one repository is rejected by the partial unique index; a revoked one plus an active one is allowed.
-  - [ ] 1.10 [supabase, panel] Verify Acceptance Criterion: `steps` and `stages` reject a key outside the keys of spec §5.2 and a `result` outside the five values; a missing key is allowed (D-49).
-  - [ ] 1.11 [supabase, panel] Verify Acceptance Criterion: `tower.config` exists with `stale_threshold_hours=24`, `event_retention_days=90`, `push_retention_days=30`, `default_window_days=14`, `unplaced_event_days=30`.
-  - [ ] 1.12 [supabase, panel] Verify Acceptance Criterion: Every new public table has RLS enabled with no policy and is picked up by `rls-deny-all` without editing that test.
-  - [ ] 1.13 [supabase, panel] Verify Acceptance Criterion: No existing table is altered.
-  - [ ] 1.14 [supabase, panel] Integration Tests: schema applies on `supabase db reset`; each constraint above has a rejecting and an accepting case; anon is denied on every table
-  - [ ] 1.15 [supabase, panel] Edge-Case Matrix: uppercase and malformed `full_name`; unknown step key; `skipped` with no reason is accepted by the schema (the contract enforces it, S-221); cascade on repository delete
-  - [ ] 1.16 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (each AC → one integration case in `tower-schema.test.ts`)
-  - [ ] 1.17 [supabase, panel] Run Tests: `supabase db reset`, `pnpm --filter panel run test:integration`
-  - [ ] 1.18 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 1.1 [supabase, panel] Write the integration tests for constraints and deny-all (D-19, D-22, D-33, D-34, D-36, D-58, D-60, D-77)
+  - [x] 1.2 [supabase, panel] Write the schema migration and the `tower.config` migration
+  - [x] 1.3 [supabase, panel] Regenerate `panel/lib/supabase/types.ts`
+  - [x] 1.4 [supabase, panel] Migration: record rollback and impact notes in the PR (additive; rollback is dropping the new objects. No existing data touched)
+  - [x] 1.5 [supabase, panel] Migration: apply locally with `supabase db reset` and verify (integration suite green on a fresh reset). The live apply is task 10.0, after explicit owner confirmation
+  - [x] 1.6 [supabase, panel] Verify Acceptance Criterion: `tower_repositories`, `tower_tokens`, `tower_change_markers`, `tower_pushes`, `tower_prds`, `tower_waves`, `tower_issues`, `tower_events`, `tower_observations` exist with the columns, keys and indexes of spec §5.1 (v1.2).
+  - [x] 1.7 [supabase, panel] Verify Acceptance Criterion: `tower_repositories.full_name` is unique and holds only lowercase `owner/name`; normalization to lowercase happens before insert (D-50).
+  - [x] 1.8 [supabase, panel] Verify Acceptance Criterion: `tower_pushes` uniqueness on `(repository_id, push_id)` applies to `accepted` rows only, and `push_id`/`kind` may be null on rejected rows (D-33); `tower_events` is unique on `(repository_id, push_id)` (D-36); `tower_observations` is unique on `(issue_id, kind, key, value, observed_at, drift_findings)` with `nulls not distinct` (D-34, D-62, D-77); `tower_prds`, `tower_waves` and `tower_issues` carry `hidden_at` and no removal columns (D-58, D-60).
+  - [x] 1.9 [supabase, panel] Verify Acceptance Criterion: A second active token for one repository is rejected by the partial unique index; a revoked one plus an active one is allowed.
+  - [x] 1.10 [supabase, panel] Verify Acceptance Criterion: `steps` and `stages` reject a key outside the keys of spec §5.2 and a `result` outside the five values; a missing key is allowed (D-49).
+  - [x] 1.11 [supabase, panel] Verify Acceptance Criterion: `tower.config` exists with `stale_threshold_hours=24`, `event_retention_days=90`, `push_retention_days=30`, `default_window_days=14`, `unplaced_event_days=30`.
+  - [x] 1.12 [supabase, panel] Verify Acceptance Criterion: Every new public table has RLS enabled with no policy and is picked up by `rls-deny-all` without editing that test.
+  - [x] 1.13 [supabase, panel] Verify Acceptance Criterion: No existing table is altered.
+  - [x] 1.14 [supabase, panel] Integration Tests: schema applies on `supabase db reset`; each constraint above has a rejecting and an accepting case; anon is denied on every table
+  - [x] 1.15 [supabase, panel] Edge-Case Matrix: uppercase and malformed `full_name`; unknown step key; `skipped` with no reason is accepted by the schema (the contract enforces it, S-221); cascade on repository delete
+  - [x] 1.16 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (each AC → one integration case in `tower-schema.test.ts`)
+  - [x] 1.17 [supabase, panel] Run Tests: `supabase db reset`, `pnpm --filter panel run test:integration`
+  - [x] 1.18 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 1.19 [agents/code-review] Discovered: narrow `test_migration_file_name_sorts_after_existing_migrations` (code-review seed contract) to later non-seed migrations that touch `agents`; the tower migrations sort after the seed and failed it in CI
 
 - [ ] 2.0 Implement Story S-221: Ingestion contract version 1: validator, names, fixtures, contract document — [#489](https://github.com/llipe/dev-tasks-agent-fleet/issues/489)
 

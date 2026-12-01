@@ -279,11 +279,23 @@ def test_v18_description_names_no_bedrock_call(row):
 def test_migration_file_name_sorts_after_existing_migrations():
     # The seed must run after every schema migration it inserts into. Another
     # agent's data-only seed (e.g. bug-fix's S-184 migration) may sort after
-    # it: such a seed is independent of this row, so only a non-seed (schema)
-    # migration sorting later would break the guarantee.
+    # it: such a seed is independent of this row. A later schema migration
+    # that never names the `agents` table (e.g. the Control Tower schema,
+    # S-219 #487) cannot change what this seed inserts into either. Only a
+    # later non-seed migration that touches `agents` breaks the guarantee.
     mine = _migration().name
-    later = sorted(p.name for p in MIGRATIONS.glob("*.sql") if p.name > mine)
-    assert all(re.fullmatch(r"\d+_seed_[a-z0-9_]+_agent\.sql", n) for n in later), later
+    later = sorted(p for p in MIGRATIONS.glob("*.sql") if p.name > mine)
+
+    def touches_agents(path: Path) -> bool:
+        sql = "\n".join(ln.split("--", 1)[0] for ln in path.read_text().splitlines())
+        return re.search(r"\bagents\b", sql.lower()) is not None
+
+    offending = [
+        p.name
+        for p in later
+        if not re.fullmatch(r"\d+_seed_[a-z0-9_]+_agent\.sql", p.name) and touches_agents(p)
+    ]
+    assert offending == [], offending
 
 
 def test_params_schema_equals_spec_5_1(row):
