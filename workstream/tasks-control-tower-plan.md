@@ -82,27 +82,27 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 1.18 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
   - [x] 1.19 [agents/code-review] Discovered: narrow `test_migration_file_name_sorts_after_existing_migrations` (code-review seed contract) to later non-seed migrations that touch `agents`; the tower migrations sort after the seed and failed it in CI
 
-- [ ] 2.0 Implement Story S-221: Ingestion contract version 1: validator, names, fixtures, contract document — [#489](https://github.com/llipe/dev-tasks-agent-fleet/issues/489)
+- [x] 2.0 Implement Story S-221: Ingestion contract version 1: validator, names, fixtures, contract document — [#489](https://github.com/llipe/dev-tasks-agent-fleet/issues/489)
 
   > Note: As the maintainer of the dev-tasks CLI, I want a versioned, documented definition of a push with example payloads, so that I can build a sender against it without reading the panel's code.
 
-  - [ ] 2.1 [panel, repo root] Write the fixtures (valid and invalid) (D-16, D-20, D-47, D-61, D-65, D-67, D-71, D-75)
-  - [ ] 2.2 [panel, repo root] Write the tests, then `names.ts` and `contract.ts`
-  - [ ] 2.3 [panel, repo root] Write the contract document from the fixtures
-  - [ ] 2.4 [panel, repo root] Migration: none — no data-model change
-  - [ ] 2.5 [panel, repo root] Verify Acceptance Criterion: `names.ts` exports the issue step keys and wave stage keys of spec §5.2, in order (D-49).
-  - [ ] 2.6 [panel, repo root] Verify Acceptance Criterion: `validatePush(json)` accepts every valid fixture and returns a normalized push; it rejects each invalid fixture with a path (keys and indexes, truncated to 200 characters) and a message that echoes no value from the input (D-48).
-  - [ ] 2.7 [panel, repo root] Verify Acceptance Criterion: It rejects: an unsupported `contract_version` (naming `[1]`), a missing `push_id`, an unknown `kind`, an unknown `event.kind`, an unknown step, stage or result, `skipped` without a reason, any timestamp (`sent_at`, `observed_at`, `blocked_on_owner.since`, `lanes.observed_at`) more than 5 minutes ahead of the supplied clock, and any field or list over its limit in spec §6.1.1, a number outside the bounds of spec §6.1 (counts ≥ 0, `done` ≤ `total`, issue `number`, event `issue_number` and pull request `number` ≥ 1, `position` ≥ 0), a missing or non-string `repository`, and a `sent_at` older than `push_retention_days`, which the validator receives as a parameter alongside the clock (D-47, D-61, D-65, D-67, D-71, D-75).
-  - [ ] 2.8 [panel, repo root] Verify Acceptance Criterion: It accepts and ignores unknown extra fields at every nesting level (D-47).
-  - [ ] 2.9 [panel, repo root] Verify Acceptance Criterion: It accepts the seven event kinds, including `pull_request_linked` with `observed_at`, `session_ended` with `usage` naming an issue or a wave, and a snapshot with a `lanes` block in both `ok` and `unreadable` states.
-  - [ ] 2.10 [panel, repo root] Verify Acceptance Criterion: `docs/reference/tower-ingestion-contract.md` documents the envelope, both kinds, every event kind and every response code, and its examples are the fixture files.
-  - [ ] 2.11 [panel, repo root] Verify Acceptance Criterion: At most 20 errors are returned.
-  - [ ] 2.12 [panel, repo root] Unit Tests: one case per fixture; table-driven negative cases
-  - [ ] 2.13 [panel, repo root] Manual/UI Testing: read the contract document end to end against the fixtures
-  - [ ] 2.14 [panel, repo root] Edge-Case Matrix: empty snapshot (no PRDs, no issues); issue with null `prd_slug` and `wave_key`; cell with no evidence; 1,000-issue snapshot under 1 MiB; non-GitHub pull-request `url` is accepted here and neutralized at render (S-230)
-  - [ ] 2.15 [panel, repo root] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-7 → version case; story ACs → fixture cases)
-  - [ ] 2.16 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`
-  - [ ] 2.17 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 2.1 [panel, repo root] Write the fixtures (valid and invalid) (D-16, D-20, D-47, D-61, D-65, D-67, D-71, D-75)
+  - [x] 2.2 [panel, repo root] Write the tests, then `names.ts` and `contract.ts`
+  - [x] 2.3 [panel, repo root] Write the contract document from the fixtures
+  - [x] 2.4 [panel, repo root] Migration: none — no data-model change
+  - [x] 2.5 [panel, repo root] Verify Acceptance Criterion: `names.ts` exports the issue step keys and wave stage keys of spec §5.2, in order (D-49).
+  - [x] 2.6 [panel, repo root] Verify Acceptance Criterion: `validatePush(json)` accepts every valid fixture and returns a normalized push; it rejects each invalid fixture with a path (keys and indexes, truncated to 200 characters) and a message that echoes no value from the input (D-48).
+  - [x] 2.7 [panel, repo root] Verify Acceptance Criterion: It rejects: an unsupported `contract_version` (naming `[1]`), a missing `push_id`, an unknown `kind`, an unknown `event.kind`, an unknown step, stage or result, `skipped` without a reason, any timestamp (`sent_at`, `observed_at`, `blocked_on_owner.since`, `lanes.observed_at`) more than 5 minutes ahead of the supplied clock, and any field or list over its limit in spec §6.1.1, a number outside the bounds of spec §6.1 (counts ≥ 0, `done` ≤ `total`, issue `number`, event `issue_number` and pull request `number` ≥ 1, `position` ≥ 0), a missing or non-string `repository`, and a `sent_at` older than `push_retention_days`, which the validator receives as a parameter alongside the clock (D-47, D-61, D-65, D-67, D-71, D-75).
+  - [x] 2.8 [panel, repo root] Verify Acceptance Criterion: It accepts and ignores unknown extra fields at every nesting level (D-47).
+  - [x] 2.9 [panel, repo root] Verify Acceptance Criterion: It accepts the seven event kinds, including `pull_request_linked` with `observed_at`, `session_ended` with `usage` naming an issue or a wave, and a snapshot with a `lanes` block in both `ok` and `unreadable` states.
+  - [x] 2.10 [panel, repo root] Verify Acceptance Criterion: `docs/reference/tower-ingestion-contract.md` documents the envelope, both kinds, every event kind and every response code, and its examples are the fixture files.
+  - [x] 2.11 [panel, repo root] Verify Acceptance Criterion: At most 20 errors are returned.
+  - [x] 2.12 [panel, repo root] Unit Tests: one case per fixture; table-driven negative cases
+  - [x] 2.13 [panel, repo root] Manual/UI Testing: read the contract document end to end against the fixtures
+  - [x] 2.14 [panel, repo root] Edge-Case Matrix: empty snapshot (no PRDs, no issues); issue with null `prd_slug` and `wave_key`; cell with no evidence; 1,000-issue snapshot under 1 MiB; non-GitHub pull-request `url` is accepted here and neutralized at render (S-230)
+  - [x] 2.15 [panel, repo root] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-7 → version case; story ACs → fixture cases)
+  - [x] 2.16 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`
+  - [x] 2.17 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 3.0 Implement Story S-220: Tower token and repository lifecycle (register, rotate, revoke, remove, threshold) — [#488](https://github.com/llipe/dev-tasks-agent-fleet/issues/488)
 
