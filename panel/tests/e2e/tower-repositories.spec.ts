@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
+import { withDb } from "./fixtures/seed";
 import { resetTowerRepositories, towerRepositoryNames, towerSnapshot } from "./fixtures/tower-seed";
 
 /**
@@ -133,7 +134,7 @@ test.describe("tower — repositories, registration and the show-once token", ()
     await page.reload();
     const r = row(page, NAME);
     await expect(r.getByText(/no accepted push yet/i)).toHaveCount(0);
-    await expect(r.getByTestId("last-reported")).not.toHaveText(/never/i);
+    await expect(r.getByTestId("last-reported")).toHaveText(/^(just now|\d+ min ago)$/);
     await expect(r.getByTestId("last-outcome")).toHaveText("accepted");
     await expect(r.getByTestId("pushes-last-day")).toHaveText("1 accepted · 0 rejected");
     await expect(r.getByTestId("held-events")).toHaveText("0");
@@ -221,6 +222,7 @@ test.describe("tower — repositories, registration and the show-once token", ()
 
     await r.getByLabel(/stale after/i).fill("48");
     await r.getByRole("button", { name: /^save threshold$/i }).click();
+    await expect(r.getByTestId("threshold-in-effect")).toHaveText("48 hours, this repository");
     await page.reload();
     await expect(row(page, NAME).getByTestId("threshold-in-effect")).toHaveText(
       "48 hours, this repository",
@@ -229,6 +231,9 @@ test.describe("tower — repositories, registration and the show-once token", ()
     await row(page, NAME)
       .getByRole("button", { name: /^use default$/i })
       .click();
+    await expect(row(page, NAME).getByTestId("threshold-in-effect")).toHaveText(
+      "24 hours, default",
+    );
     await page.reload();
     await expect(row(page, NAME).getByTestId("threshold-in-effect")).toHaveText(
       "24 hours, default",
@@ -240,6 +245,9 @@ test.describe("tower — repositories, registration and the show-once token", ()
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/tower");
+    // The shell's sidebar is outside this story (DESIGN.md §9 sets no breakpoint
+    // below 1024px); collapse it, as an operator on a phone would.
+    await page.getByRole("button", { name: /collapse sidebar/i }).click();
     const body = page.getByTestId("tower-page");
     const fits = () =>
       body.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.clientWidth <= 390);
@@ -321,16 +329,25 @@ test.describe("tower — repositories, registration and the show-once token", ()
 
     test("SC-07: /tower redirects to /login and leaks no repository name", async ({
       page,
-      request,
+      playwright,
+      baseURL,
     }) => {
       // A repository exists, registered straight in the database.
-      const { withDb } = await import("./fixtures/seed");
       await withDb((c) =>
         c.query(`insert into tower_repositories (full_name) values ($1)`, [NAME]),
       );
-      const raw = await request.get("/tower", { maxRedirects: 0 });
-      expect([302, 303, 307]).toContain(raw.status());
-      expect(await raw.text()).not.toContain(NAME);
+      const anon = await playwright.request.newContext({
+        baseURL,
+        storageState: { cookies: [], origins: [] },
+      });
+      try {
+        const raw = await anon.get("/tower", { maxRedirects: 0 });
+        expect([302, 303, 307]).toContain(raw.status());
+        expect(raw.headers()["location"]).toMatch(/\/login/);
+        expect(await raw.text()).not.toContain(NAME);
+      } finally {
+        await anon.dispose();
+      }
 
       await page.goto("/tower");
       await expect(page).toHaveURL(/\/login/);
