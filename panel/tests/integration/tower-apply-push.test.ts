@@ -1454,44 +1454,120 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     });
   });
 
-  it("pull_request_linked adds or updates by number; a newer snapshot list replaces older links", async () => {
-    const r = await repo();
+  it("linked pull requests: each number keeps its newest report, the list is the same in every arrival order (verifier DR-1)", async () => {
     const pr = (number: number, state: string) => ({
       number,
       url: `https://x/${number}`,
       state,
       base: "main",
     });
-    await apply(
-      db,
-      r,
+    const pushes = [
       snapshot({ sentAt: 100, issues: [issue(1, { pull_requests: [pr(10, "open")] })] }),
-    );
-    await apply(
-      db,
-      r,
       event("pull_request_linked", 200, { issue_number: 1, pull_request: pr(10, "merged") }),
-    );
-    await apply(
-      db,
-      r,
       event("pull_request_linked", 210, { issue_number: 1, pull_request: pr(11, "open") }),
-    );
-    expect((await issueRow(db, r, 1))!.pull_requests).toEqual([pr(10, "merged"), pr(11, "open")]);
-    // An older snapshot list arriving late does not undo newer links.
-    await apply(
-      db,
-      r,
-      snapshot({ sentAt: 150, issues: [issue(1, { pull_requests: [pr(10, "open")] })] }),
-    );
-    expect((await issueRow(db, r, 1))!.pull_requests).toEqual([pr(10, "merged"), pr(11, "open")]);
-    // A newer snapshot list is the truth at its time.
-    await apply(
-      db,
-      r,
-      snapshot({ sentAt: 300, issues: [issue(1, { pull_requests: [pr(12, "open")] })] }),
-    );
-    expect((await issueRow(db, r, 1))!.pull_requests).toEqual([pr(12, "open")]);
+      // A newer snapshot that omits pull_requests: keeps everything.
+      snapshot({ sentAt: 300, issues: [issue(1, { title: "newer" })] }),
+      // An older snapshot list arriving late: number 10 keeps the newer link.
+      snapshot({ sentAt: 150, issues: [issue(1, { pull_requests: [pr(10, "draft")] })] }),
+      // A newer snapshot list updates 11 and adds 12; it never removes 10.
+      snapshot({
+        sentAt: 400,
+        issues: [issue(1, { pull_requests: [pr(12, "open"), pr(11, "closed")] })],
+      }),
+    ];
+    const want = [
+      { ...pr(10, "merged"), observed_at: stored(at(200)) },
+      { ...pr(11, "closed"), observed_at: stored(at(400)) },
+      { ...pr(12, "open"), observed_at: stored(at(400)) },
+    ];
+    const orders = [
+      [0, 1, 2, 3, 4, 5],
+      [5, 4, 3, 2, 1, 0],
+      [3, 0, 2, 1, 5, 4],
+      [1, 2, 3, 4, 5, 0], // links held until the snapshot that creates the issue
+    ];
+    for (const order of orders) {
+      const r = await repo();
+      await applyAll(
+        db,
+        r,
+        order.map((k) => pushes[k]!),
+      );
+      expect((await issueRow(db, r, 1))!.pull_requests, `order ${order.join(",")}`).toEqual(want);
+    }
+    // The verifier's reproduction: a newer snapshot that omits the list, both orders.
+    const [a, b] = [await repo(), await repo()];
+    await applyAll(db, a, [pushes[0]!, pushes[2]!, pushes[3]!]);
+    await applyAll(db, b, [pushes[3]!, pushes[0]!, pushes[2]!]);
+    const numbers = async (r: string) =>
+      (await issueRow(db, r, 1))!.pull_requests.map((x) => x.number);
+    expect(await numbers(a)).toEqual([10, 11]);
+    expect(await numbers(b)).toEqual([10, 11]);
+  });
+
+  it("D-72: non-owner blocks give the same blocked flag and blocked_count in every arrival order", async () => {
+    const perms = <T>(xs: T[]): T[][] =>
+      xs.length <= 1
+        ? [xs]
+        : xs.flatMap((x, i) =>
+            perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]),
+          );
+    const cases: { name: string; pushes: () => TowerPush[]; blocked: boolean }[] = [
+      {
+        name: "raise, clear, raise",
+        pushes: () => [
+          event("block_raised", 100, { on_owner: false }),
+          event("block_cleared", 200),
+          event("block_raised", 300, { on_owner: false }),
+        ],
+        blocked: true,
+      },
+      {
+        name: "raise, raise, clear",
+        pushes: () => [
+          event("block_raised", 100, { on_owner: false }),
+          event("block_raised", 200, { on_owner: false }),
+          event("block_cleared", 300),
+        ],
+        blocked: false,
+      },
+      {
+        name: "orphan clear, raise",
+        pushes: () => [
+          event("block_cleared", 100),
+          event("block_raised", 200, { on_owner: false }),
+        ],
+        blocked: true,
+      },
+    ];
+    for (const c of cases) {
+      const pushes = c.pushes();
+      for (const order of perms(pushes.map((_, i) => i))) {
+        const r = await repo();
+        await knownIssues(r, [912]);
+        await applyAll(
+          db,
+          r,
+          order.map((k) => pushes[k]!),
+        );
+        const label = `${c.name}, order ${order.join(",")}`;
+        expect(await issueRow(db, r, 912), label).toMatchObject({
+          blocked: c.blocked,
+          waiting_reported: false,
+          waiting_seconds: 0,
+        });
+        expect(await blockedCount(r, "ops", "W"), label).toBe(c.blocked ? 1 : 0);
+        const other = (await observations(r, 912)).filter(
+          (o) => o.kind === "block" && o.key === "other",
+        );
+        expect(other.filter((o) => o.value === "raised").length, label).toBe(
+          pushes.filter((p) => p.kind === "event" && p.event.kind === "block_raised").length,
+        );
+        expect(other.filter((o) => o.value === "cleared").length, label).toBe(
+          pushes.filter((p) => p.kind === "event" && p.event.kind === "block_cleared").length,
+        );
+      }
+    }
   });
 
   // ---- S-222-AC-9: repository times and the change marker -----------------
@@ -1565,15 +1641,43 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
               (select prosecdef from pg_proc where oid = 'public.tower_apply_push(uuid, jsonb)'::regprocedure) as definer`,
     );
     expect(r.rows[0]).toEqual({ anon: false, authed: false, svc: true, definer: true });
-    const helpers = await db.query(
+    // The eight tower.apply_* helpers run inside the definer call as its
+    // owner; no API role, service_role included, may call one directly (DR-4).
+    const helpers = await db.query<{
+      fn: string;
+      anon: boolean;
+      authed: boolean;
+      svc: boolean;
+      owner: boolean;
+    }>(
       `select p.oid::regprocedure::text as fn,
-              has_function_privilege('anon', p.oid, 'execute') or
-              has_function_privilege('authenticated', p.oid, 'execute') as exposed
+              has_function_privilege('anon', p.oid, 'execute') as anon,
+              has_function_privilege('authenticated', p.oid, 'execute') as authed,
+              has_function_privilege('service_role', p.oid, 'execute') as svc,
+              has_function_privilege(p.proowner, p.oid, 'execute') as owner
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname = 'tower' and p.proname like 'apply%'`,
+        where n.nspname = 'tower' and p.proname like 'apply\\_%'
+        order by 1`,
     );
-    expect(helpers.rows.length).toBeGreaterThan(0);
-    expect(helpers.rows.filter((h) => h.exposed)).toEqual([]);
+    expect(helpers.rows.map((h) => h.fn.replace(/\(.*$/, ""))).toEqual([
+      "tower.apply_ensure_parent",
+      "tower.apply_log",
+      "tower.apply_merge_cell",
+      "tower.apply_place_event",
+      "tower.apply_prd",
+      "tower.apply_recompute_issue",
+      "tower.apply_snapshot_issue",
+      "tower.apply_wave",
+    ]);
+    for (const h of helpers.rows) {
+      expect({ fn: h.fn, anon: h.anon, authed: h.authed, svc: h.svc, owner: h.owner }).toEqual({
+        fn: h.fn,
+        anon: false,
+        authed: false,
+        svc: false,
+        owner: true,
+      });
+    }
   });
 
   it.skipIf(!ANON_KEY)(

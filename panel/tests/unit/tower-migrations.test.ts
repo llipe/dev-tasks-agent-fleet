@@ -238,6 +238,24 @@ describe("the rule sets themselves (probe SQL)", () => {
     ).toEqual([]);
   });
 
+  it("block comments are prose, like line comments (verifier S-222 DR-5)", () => {
+    expect(later("/* alter table public.runs add x int; drop table agents; */ select 1;")).toEqual(
+      [],
+    );
+    expect(later("/* a note */ alter table public.runs add x int; /* another\n note */")).toContain(
+      "alters non-tower object public.runs",
+    );
+  });
+
+  it("EXECUTE of a trigger function or a grant is not dynamic SQL (verifier S-222 DR-5)", () => {
+    expect(
+      later(`create trigger t after insert on tower_issues for each row execute function tower.f();
+             create trigger u after insert on tower_issues for each row execute procedure tower.f();
+             grant execute on function tower.f() to service_role;
+             revoke execute on function public.tower_apply_push(uuid, jsonb) from anon;`),
+    ).toEqual([]);
+  });
+
   it("a later migration may write, grant on, trigger on and view tower objects (S-222)", () => {
     expect(
       later(`insert into public.tower_observations (issue_id) values (null) on conflict do nothing;
@@ -324,6 +342,17 @@ describe("the rule sets themselves (probe SQL)", () => {
       "deletes from non-tower table public.runs",
     ],
     ["do $$ begin execute 'drop table public.runs'; end $$;", "runs dynamic SQL in a do block"],
+    // Verifier S-222 DR-5: dynamic SQL in a function body is refused too, in
+    // any function, since its target cannot be read from the text.
+    [
+      "create function tower.f() returns void language plpgsql as $$ begin execute 'delete from runs'; end $$;",
+      "runs dynamic SQL with EXECUTE",
+    ],
+    [
+      "create or replace function public.tower_x(t text) returns void language plpgsql as $body$ begin execute format('truncate %I', t); end $body$;",
+      "runs dynamic SQL with EXECUTE",
+    ],
+    ["execute some_prepared_statement;", "runs dynamic SQL in a function"],
     [
       "do language plpgsql $body$ begin execute format('alter table %I add x int', 'runs'); end $body$;",
       "runs dynamic SQL in a do block",

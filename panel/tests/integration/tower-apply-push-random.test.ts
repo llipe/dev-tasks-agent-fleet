@@ -19,6 +19,9 @@ import { mulberry32, testSeed } from "../helpers/prng";
 import type { TowerPush } from "@/lib/tower/contract";
 
 // Layer 2.5 — S-222 (#490): seeded properties of `public.tower_apply_push`.
+// RT-03 (monotonicity with ties and re-deliveries, seed 222003) was added on
+// the planner's qa-engineer audit; RT-09 also covers non-owner blocks (D-72)
+// and linked pull requests (verifier DR-1).
 //
 // Test plan: workstream/test-plan-control-tower-wave-a.md §7 (seed policy and
 // tactics): RT-01 (order independence of cells and scalars), RT-02
@@ -103,11 +106,17 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
 
   // ---- RT-09: rework and waiting do not depend on arrival order ----------
 
-  describe("RT-09 arrival-order independence of summaries (D-34, D-62)", () => {
+  describe("RT-09 arrival-order independence of summaries (D-34, D-62, D-72)", () => {
     const SEED = testSeed(222009);
     const ISSUES = [1, 2, 3, 4];
 
     /** One observation of the log as spec §8.3 defines it. */
+    interface PrReport {
+      issue: number;
+      t: number;
+      pr: { number: number; url: string; state: string; base: string };
+    }
+
     interface Obs {
       issue: number;
       kind: "step" | "block" | "review";
@@ -125,12 +134,24 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
      * results, `changes_requested` with repeated review ids, raises and
      * clears, clears before any raise included). Per issue every observed and
      * content time is distinct, except a repeated audit, which is the same
-     * audit by definition. Non-owner blocks are left out: they are not part of
-     * this walk (A-40).
+     * audit by definition. Raises are on the owner or not (key `other`,
+     * D-72), and linked pull requests come from snapshot lists (at the row's
+     * content time) and `pull_request_linked` events (verifier DR-1).
      */
-    function generate(rand: Rand): { pushes: TowerPush[]; log: Obs[] } {
+    function generate(rand: Rand): { pushes: TowerPush[]; log: Obs[]; prs: PrReport[] } {
       const pushes: TowerPush[] = [];
       const log: Obs[] = [];
+      const prs: PrReport[] = [];
+      const prOf = (n: number, number: number, time: number) => {
+        const p = {
+          number,
+          url: `https://x/${number}`,
+          state: pick(rand, ["open", "merged", "closed"]),
+          base: "main",
+        };
+        prs.push({ issue: n, t: time, pr: p });
+        return p;
+      };
       const times = new Map(ISSUES.map((n) => [n, distinctTimes(rand, 12)]));
       const nextTime = (n: number) => times.get(n)!.pop()!;
 
@@ -179,10 +200,18 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
               t: c,
               drift: null,
             });
+          const withPrs = rand() < 0.5;
           return {
             number: n,
             steps: { [key]: cell(result, c) },
             ...(blocked ? { blocked_on_owner: { since: at(1), note: null } } : {}),
+            ...(withPrs
+              ? {
+                  pull_requests: shuffle(rand, [1, 2, 3])
+                    .slice(0, 1 + int(rand, 2))
+                    .map((k) => prOf(n, k, c)),
+                }
+              : {}),
           };
         });
         pushes.push(
@@ -200,7 +229,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
       for (const n of ISSUES) {
         for (let e = 0; e < 4; e++) {
           const time = nextTime(n);
-          const kind = pick(rand, ["gate", "review", "raise", "clear"] as const);
+          const kind = pick(rand, ["gate", "review", "raise", "clear", "link"] as const);
           const id = uuid(rand);
           if (kind === "gate") {
             const step = pick(rand, GATES);
@@ -233,15 +262,28 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
               ),
             );
           } else if (kind === "raise") {
+            const onOwner = rand() < 0.6;
             log.push({
               issue: n,
               kind: "block",
-              key: "owner",
+              key: onOwner ? "owner" : "other",
               value: "raised",
               t: time,
               drift: null,
             });
-            pushes.push(event("block_raised", time, { issue_number: n }, { pushId: id }));
+            pushes.push(
+              event("block_raised", time, { issue_number: n, on_owner: onOwner }, { pushId: id }),
+            );
+          } else if (kind === "link") {
+            const pr = prOf(n, 1 + int(rand, 3), time);
+            pushes.push(
+              event(
+                "pull_request_linked",
+                time,
+                { issue_number: n, pull_request: pr },
+                { pushId: id },
+              ),
+            );
           } else {
             log.push({
               issue: n,
@@ -263,11 +305,11 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           }
         }
       }
-      return { pushes, log };
+      return { pushes, log, prs };
     }
 
     /** The §8.3 walk, independently of the SQL, over the de-duplicated log. */
-    function oracle(log: Obs[], n: number) {
+    function oracle(log: Obs[], prs: PrReport[], n: number) {
       const seen = new Map<string, Obs>();
       for (const o of log.filter((x) => x.issue === n)) {
         seen.set(`${o.kind}|${o.key}|${o.value}|${o.t}|${o.drift}`, o);
@@ -303,17 +345,34 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           open = null;
         }
       }
+      const others = obs
+        .filter((o) => o.kind === "block" && o.key === "other")
+        .sort(
+          (a, b) => a.t - b.t || (a.value === "cleared" ? 1 : 0) - (b.value === "cleared" ? 1 : 0),
+        );
+      let otherOpen = false;
+      for (const b of others) otherOpen = b.value === "raised" ? true : false;
+      // Linked pull requests: per number, the newest report wins; sorted by number.
+      const newest = new Map<number, PrReport>();
+      for (const p of prs.filter((x) => x.issue === n)) {
+        const cur = newest.get(p.pr.number);
+        if (!cur || p.t > cur.t) newest.set(p.pr.number, p);
+      }
       return {
         rework_count: rework,
         waiting_seconds: waiting,
         waiting_since: open,
         waiting_reported: blocks.some((b) => b.value === "raised"),
+        blocked: otherOpen,
+        pull_requests: [...newest.values()]
+          .sort((a, b) => a.pr.number - b.pr.number)
+          .map((p) => ({ ...p.pr, observed_at: stored(at(p.t)) })),
       };
     }
 
     it("RT-09: 10 permutations and one double delivery agree with the oracle", async () => {
       const rand = mulberry32(SEED);
-      const { pushes, log } = generate(rand);
+      const { pushes, log, prs } = generate(rand);
       expect(pushes, `RT-09 seed ${SEED}`).toHaveLength(25);
       const deliveries: TowerPush[][] = [];
       for (let i = 0; i < 10; i++) deliveries.push(shuffle(rand, pushes));
@@ -332,9 +391,11 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
                 ? null
                 : (t(row.blocked_on_owner_since)! - t(at(0))!) / 1000,
             waiting_reported: row.waiting_reported,
+            blocked: row.blocked,
+            pull_requests: row.pull_requests,
           };
           const label = `RT-09 seed ${SEED} delivery ${iteration} issue ${n}`;
-          expect(got, label).toEqual(oracle(log, n));
+          expect(got, label).toEqual(oracle(log, prs, n));
           expect(row.waiting_seconds, label).toBeGreaterThanOrEqual(0);
         }
       }
@@ -646,8 +707,12 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
    * and sent times are pairwise distinct, so no tie decides anything (§8.2
    * keeps the stored value on a tie, which is order-dependent by design).
    */
-  function universe(rand: Rand, count: number, allKinds: boolean): TowerPush[] {
-    const times = distinctTimes(rand, count * 12);
+  function universe(rand: Rand, count: number, allKinds: boolean, ties = false): TowerPush[] {
+    // With `ties`, times come from a small grid, so equal observed and sent
+    // times are frequent (RT-03); otherwise they are pairwise distinct.
+    const times = ties
+      ? Array.from({ length: count * 12 }, () => 1000 + 30 * int(rand, count))
+      : distinctTimes(rand, count * 12);
     const next = () => times.pop()!;
     const WAVES: [string, string][] = [
       ["a", "W1"],
@@ -721,6 +786,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
               "changes_requested",
               "session_ended",
               "session_ended_wave",
+              "pull_request_linked",
             ] as const)
           : (["step_result", "stage_result"] as const);
         const kind = pick(rand, kinds);
@@ -753,12 +819,132 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
                     ? { issue_number: n, review_id: `r${int(rand, 4)}` }
                     : kind === "block_raised"
                       ? { issue_number: n, on_owner: rand() < 0.7 }
-                      : { issue_number: n };
+                      : kind === "pull_request_linked"
+                        ? {
+                            issue_number: n,
+                            pull_request: {
+                              number: 100 + int(rand, 5),
+                              url: "https://x/pr",
+                              state: pick(rand, ["open", "merged", "closed"]),
+                              base: "main",
+                            },
+                          }
+                        : { issue_number: n };
         out.push(event(kind, sec, fields, { pushId: id, branch }));
       }
     }
     return out;
   }
+
+  it("RT-03: a walk with ties and re-deliveries never moves a count, a cell or the first observation backward", async () => {
+    const SEED = testSeed(222003);
+    const rand = mulberry32(SEED);
+    const pushes = universe(rand, 60, true, true);
+    const r = await repo();
+    const delivered: TowerPush[] = [];
+    let seq = 0;
+    let frozen: { number: number; digest: string } | null = null;
+    type Seen = {
+      rework: number;
+      events: number;
+      first: number | null;
+      cells: Record<string, number>;
+    };
+    const before = new Map<number, Seen>();
+
+    const deliveries: TowerPush[] = [];
+    for (const p of pushes) {
+      deliveries.push(p);
+      if (rand() < 0.15) deliveries.push(pick(rand, deliveries)); // a re-delivery
+    }
+
+    for (const [step, p] of deliveries.entries()) {
+      const where = `RT-03 seed ${SEED} delivery ${step}`;
+      const duplicate = delivered.some((d) => d.push_id === p.push_id);
+      const res = await apply(db, r, p);
+      expect(res.outcome, where).toBe(duplicate ? "duplicate" : "accepted");
+      delivered.push(p);
+      if (!duplicate) seq++;
+      const m = await db.query(`select seq from tower_change_markers where repository_id = $1`, [
+        r,
+      ]);
+      expect(Number(m.rows[0].seq), `${where} seq`).toBe(seq);
+
+      // Freeze one shipped-or-not issue by SQL once, as the prune job would (D-59).
+      if (step === 20 && frozen === null) {
+        const any = await db.query<{ number: number }>(
+          `select number from tower_issues where repository_id = $1 order by number limit 1`,
+          [r],
+        );
+        if (any.rows[0]) {
+          const n = any.rows[0].number;
+          await db.query(
+            `delete from tower_observations where issue_id = (select id from tower_issues where repository_id = $1 and number = $2)`,
+            [r, n],
+          );
+          await db.query(
+            `delete from tower_events where repository_id = $1 and issue_number = $2`,
+            [r, n],
+          );
+          await db.query(
+            `update tower_issues set summary_final_at = $3 where repository_id = $1 and number = $2`,
+            [r, n, at(27 * 86_400)],
+          );
+          const d = await db.query(
+            `select to_jsonb(i) as d from tower_issues i where repository_id = $1 and number = $2`,
+            [r, n],
+          );
+          frozen = { number: n, digest: JSON.stringify(d.rows[0].d) };
+          before.delete(n);
+        }
+      }
+
+      const rows = await db.query<{ number: number; j: Record<string, unknown> }>(
+        `select number, to_jsonb(i) as j from tower_issues i where repository_id = $1`,
+        [r],
+      );
+      for (const { number, j } of rows.rows) {
+        if (frozen?.number === number) {
+          expect(JSON.stringify(j), `${where} frozen #${number}`).toBe(frozen.digest);
+          continue;
+        }
+        const cells = Object.fromEntries(
+          Object.entries(j.steps as Record<string, { observed_at: string }>).map(([k, c]) => [
+            k,
+            Date.parse(c.observed_at),
+          ]),
+        );
+        const now: Seen = {
+          rework: j.rework_count as number,
+          events: j.event_count as number,
+          first: t(j.first_observed_at),
+          cells,
+        };
+        const prev = before.get(number);
+        if (prev) {
+          expect(now.rework, `${where} #${number} rework_count`).toBeGreaterThanOrEqual(
+            prev.rework,
+          );
+          expect(now.events, `${where} #${number} event_count`).toBeGreaterThanOrEqual(prev.events);
+          if (prev.first !== null) {
+            expect(now.first, `${where} #${number} first_observed_at`).not.toBeNull();
+            expect(now.first!, `${where} #${number} first_observed_at`).toBeLessThanOrEqual(
+              prev.first,
+            );
+          }
+          for (const [k, time] of Object.entries(prev.cells)) {
+            expect(now.cells[k], `${where} #${number}.${k} observed_at`).toBeGreaterThanOrEqual(
+              time,
+            );
+          }
+        }
+        before.set(number, now);
+      }
+    }
+    expect(deliveries.length, `RT-03 seed ${SEED}: re-deliveries happened`).toBeGreaterThan(
+      pushes.length,
+    );
+  });
 
   it("RT-01: 30 pushes in 12 shuffled orders leave the same cells and scalars, equal to the newest values", async () => {
     const SEED = testSeed(222001);
