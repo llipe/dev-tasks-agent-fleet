@@ -1,0 +1,22 @@
+{
+  "contract_version": 1,
+  "push_id": "6f1c2a9e-4b7d-4c3e-9a51-000000000011",
+  "repository": "llipe/riel",
+  "kind": "event",
+  "branch": "integration/ops-console",
+  "is_default_branch": false,
+  "sent_at": "2026-11-26T14:03:11Z",
+  "sender": {
+    "cli_version": "0.19.0",
+    "platform": "claude-code"
+  },
+  "event": {
+    "kind": "step_result",
+    "issue_number": 912,
+    "step": "coverage_gate",
+    "result": "skipped",
+    "reason": "docs-only change",
+    "observed_at": "2026-11-26T14:02:00Z",
+    "workflow_agent": "qa-engineer"
+  }
+}

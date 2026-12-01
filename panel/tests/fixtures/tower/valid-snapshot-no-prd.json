@@ -1,0 +1,42 @@
+{
+  "contract_version": 1,
+  "push_id": "6f1c2a9e-4b7d-4c3e-9a51-000000000003",
+  "repository": "llipe/riel",
+  "kind": "snapshot",
+  "branch": "integration/ops-console",
+  "is_default_branch": false,
+  "sent_at": "2026-11-26T14:03:11Z",
+  "prds": [],
+  "issues": [
+    {
+      "number": 1,
+      "title": "Fix the README badge",
+      "prd_slug": null,
+      "wave_key": null,
+      "steps": {
+        "build": {
+          "result": "passed",
+          "observed_at": "2026-11-25T16:00:00Z"
+        },
+        "shipped": {
+          "result": "passed",
+          "observed_at": "2026-11-25T18:00:00Z",
+          "reason": null,
+          "evidence": null
+        }
+      },
+      "pull_requests": [
+        {
+          "number": 2,
+          "url": "https://gitlab.example.com/llipe/riel/-/merge_requests/2",
+          "state": "merged",
+          "base": "main"
+        }
+      ]
+    }
+  ],
+  "lanes": {
+    "status": "unreadable",
+    "observed_at": "2026-11-26T14:00:00Z"
+  }
+}

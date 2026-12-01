@@ -1,0 +1,29 @@
+{
+  "contract_version": 1,
+  "push_id": "6f1c2a9e-4b7d-4c3e-9a51-000000000015",
+  "repository": "llipe/riel",
+  "kind": "event",
+  "branch": "integration/ops-console",
+  "is_default_branch": false,
+  "sent_at": "2026-11-26T14:03:11Z",
+  "sender": {
+    "cli_version": "0.19.0",
+    "platform": "claude-code"
+  },
+  "event": {
+    "kind": "pull_request_linked",
+    "issue_number": 912,
+    "pull_request": {
+      "number": 915,
+      "url": "https://github.com/llipe/riel/pull/915",
+      "state": "open",
+      "base": "integration/ops-console"
+    },
+    "observed_at": "2026-11-26T12:00:00Z",
+    "workflow_agent": "developer",
+    "evidence": {
+      "kind": "pull_request",
+      "ref": "915"
+    }
+  }
+}
