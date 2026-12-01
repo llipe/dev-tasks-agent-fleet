@@ -385,4 +385,26 @@ describe("proxy auth gate — the tower routes (S-223, TC-223-19)", () => {
     expect(res.status).toBe(401);
     await expect(res.json()).resolves.toEqual({ error: "UNAUTHORIZED" });
   });
+  // S-225 (#493), TC-225-20 (PRD AC-23, FR-4): both read paths refuse a
+  // request with no session, and a tower token is not a read credential. The
+  // gate answers itself: a pass-through would be a 200 from `NextResponse.next()`.
+  it("TC-225-20: both read paths answer 401 JSON with no cookie, and with only a tower bearer token", async () => {
+    const mw = createMiddleware(fakeFactory(NO_SESSION));
+    const token = `twr_abcdefghijkl.${"s".repeat(43)}`;
+    for (const path of [
+      "/api/tower/repositories",
+      "/api/tower/repositories/llipe/riel",
+      "/api/tower/repositories/Llipe/Riel?scope=all&show_hidden=true",
+    ]) {
+      const variants: Record<string, string>[] = [{}, { authorization: `Bearer ${token}` }];
+      for (const headers of variants) {
+        const res = await mw(
+          new NextRequest(new URL(path, "https://panel.example.com"), { headers }),
+        );
+        expect(res.status, path).toBe(401);
+        expect(res.headers.get("location")).toBeNull();
+        await expect(res.json()).resolves.toEqual({ error: "UNAUTHORIZED" });
+      }
+    }
+  });
 });
