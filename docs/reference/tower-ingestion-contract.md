@@ -6,6 +6,7 @@
 | ------- | ---------- | -------------------------------------------------------------- | --------- |
 | 1.0     | 2026-12-01 | First version: envelope, both push kinds, seven event kinds, limits, responses (S-221, #489). | developer |
 | 1.1     | 2026-12-01 | Text and timestamps must be storable: no NUL or unpaired surrogate, years 0001 to 9999, offsets within ±15:59 (verifier DR-1). | developer |
+| 1.2     | 2026-12-01 | The endpoint is live (S-223, #491): 405 carries `Allow: POST`; a refusal after the token check is recorded under its own outcome. | developer |
 
 This document is the contract a sender (the dev-tasks CLI, `dev-tasks tower sync` and `emit`) builds against. It describes one HTTP request, the two kinds of push it carries, and every answer the panel gives. You do not need to read the panel's code to send a push.
 
@@ -28,7 +29,7 @@ Content-Type: application/json
 - The token belongs to one repository. The owner creates, rotates and revokes it in the panel's `/tower` page.
 - The `Content-Type` header is not checked; the body must parse as JSON.
 - The body is at most 1 MiB (1,048,576 bytes). The panel stops reading one chunk past the limit.
-- `GET` and every other method answer 405.
+- `GET` and every other method answer 405 with `Allow: POST` and no body.
 - Every push is safe to retry with the same `push_id`: a push already accepted answers 200 `duplicate` and changes nothing.
 
 ## The push
@@ -702,7 +703,7 @@ The first failing check decides the answer:
 4. Repository match against the token's repository, both lowercased (403). A missing or non-string `repository` is answered 422 here.
 5. Contract validation, including `contract_version`, the timestamps and the limits above (422).
 
-Every refusal after the token check is counted against the repository and changes nothing else.
+Every refusal after the token check is counted against the repository and changes nothing else. The count records the refusal's kind — `rejected_size` (413), `rejected_payload` (422) or `rejected_repository` (403) — and, when they can be read, the push's `push_id` and `kind`. A refused `push_id` is not "seen": sending it again, corrected, is applied normally.
 
 ## Invalid examples
 

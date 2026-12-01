@@ -13,8 +13,10 @@
  * only. `details` and `hint` are dropped on purpose: for a failed insert they
  * can echo the row, and a token row holds the secret's hash.
  *
- * S-222 adds `applyTowerPush`, the `tower_apply_push` RPC call. Later
- * stories add the read queries (S-225) to this file.
+ * S-222 adds `applyTowerPush`, the `tower_apply_push` RPC call. S-223 adds
+ * the ingest route's context lookup and rejection record, and the store that
+ * bundles them for `lib/tower/ingest.ts`. Later stories add the read queries
+ * (S-225) to this file.
  */
 
 import "server-only";
@@ -22,6 +24,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DatabaseError } from "@/lib/supabase/errors";
 import type { TowerPush } from "@/lib/tower/contract";
 import type { TowerLifecycleStore } from "@/lib/domain/tower-repository-save";
+import type { TowerIngestContext, TowerIngestStore, TowerRejection } from "@/lib/tower/ingest";
 import {
   TOWER_LAST_USED_INTERVAL_MS,
   type TowerTokenLookupRow,
@@ -290,4 +293,71 @@ export async function applyTowerPush(
       return { outcome: "unknown_repository" };
   }
   throw dbError("applyTowerPush", { message: "unexpected outcome" });
+}
+
+/**
+ * The repository's name and `push_retention_days` in one call
+ * (`public.tower_ingest_context`, S-223), or null when the repository is gone,
+ * which the route answers with the fixed 401 (D-76). `tower.config` is not
+ * reachable through PostgREST, so the value comes through this function
+ * (D-71). Not retried: an outage answers 500 at once.
+ */
+export async function getTowerIngestContext(
+  client: SupabaseClient,
+  repositoryId: string,
+): Promise<TowerIngestContext | null> {
+  const r = await client
+    .rpc("tower_ingest_context", { p_repository_id: repositoryId })
+    .retry(false);
+  if (r.error) throw dbError("getTowerIngestContext", r.error);
+  const data = r.data as {
+    outcome?: unknown;
+    full_name?: unknown;
+    push_retention_days?: unknown;
+  } | null;
+  if (data?.outcome === "unknown_repository") return null;
+  if (
+    data?.outcome === "ok" &&
+    typeof data.full_name === "string" &&
+    Number.isInteger(data.push_retention_days) &&
+    (data.push_retention_days as number) >= 1
+  ) {
+    return { fullName: data.full_name, pushRetentionDays: data.push_retention_days as number };
+  }
+  throw dbError("getTowerIngestContext", { message: "unexpected outcome" });
+}
+
+/**
+ * Record one refusal after the token check (`public.tower_record_rejection`,
+ * S-223): one `tower_pushes` row with the outcome and the readable `push_id`
+ * and `kind`, and `last_received_at` / `last_push_outcome` on the repository,
+ * in one transaction; `last_accepted_at` and tower data are untouched (D-33,
+ * D-35, D-38). `unknown_repository` when the repository is gone (D-76).
+ */
+export async function recordTowerRejection(
+  client: SupabaseClient,
+  repositoryId: string,
+  rejection: TowerRejection,
+): Promise<"recorded" | "unknown_repository"> {
+  const r = await client
+    .rpc("tower_record_rejection", {
+      p_repository_id: repositoryId,
+      p_outcome: rejection.outcome,
+      p_push_id: rejection.pushId,
+      p_kind: rejection.kind,
+    })
+    .retry(false);
+  if (r.error) throw dbError("recordTowerRejection", r.error);
+  const outcome = (r.data as { outcome?: unknown } | null)?.outcome;
+  if (outcome === "recorded" || outcome === "unknown_repository") return outcome;
+  throw dbError("recordTowerRejection", { message: "unexpected outcome" });
+}
+
+/** The database side of `ingestTowerPush` (used by the S-223 route). */
+export function towerIngestStore(client: SupabaseClient): TowerIngestStore {
+  return {
+    context: (id) => getTowerIngestContext(client, id),
+    record: (id, rejection) => recordTowerRejection(client, id, rejection),
+    apply: (id, push) => applyTowerPush(client, id, push),
+  };
 }

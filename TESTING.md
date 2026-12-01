@@ -463,6 +463,24 @@ name and `shellcheck` on the wrapper script independently of the broader
 suite. RLS is asserted deny-all for the anon role in
 `tests/integration/rls-deny-all.test.ts` against the real local Postgres.
 
+**`panel` — tower ingest endpoint (S-223, `POST /api/tower/ingest`).**
+The bearer-token path is covered at three layers. Layer 1
+(`tests/unit/tower-ingest.test.ts`, `tests/unit/tower-ingest-route.test.ts`)
+drives the pipeline and the route with the database replaced at the query
+boundary: the six 401 variants (missing, malformed, lowercase scheme, unknown
+id, revoked, wrong secret) return byte-identical bodies and never read the
+body stream; a malformed header creates no database client; the check order
+token, size, JSON, repository, contract is asserted call by call; a
+repository removed mid-request answers the fixed 401 on every path; and no
+response or captured output (console and both process streams) carries the
+token, the secret, the header or a body string. The route policy
+(`tests/unit/auth-route-policy.test.ts`) and the proxy
+(`tests/component/proxy-gate.test.ts`) prove only the exact ingest path skips
+the session gate. Layer 2.5 (`tests/integration/tower-ingest.test.ts`, CI)
+repeats each refusal against real Postgres, including the cross-repository
+403, the 413 cap, rotation and removal, and asserts that no refusal writes
+tower data.
+
 ## Harness defects to track
 
 1. **Local/CI Node major-version mismatch (`panel`).** `panel/package.json` declares `engines.node: ">=24 <27"`; an ambient Node outside that range (e.g. 26) makes `pnpm install --frozen-lockfile` hard-fail with `ERR_PNPM_UNSUPPORTED_ENGINE` before any test can run — reproduced live during the 2026-09-15 PRD rollup. Expected state: a repo-root `.nvmrc`/Volta/mise pin, or a pre-flight check, so an ad-hoc contributor shell does not silently fail on the `panel` workspace.

@@ -358,3 +358,31 @@ describe("proxy auth gate — fail-closed getClaims() timeout (issue 217 D-15)",
     expect(res.status).toBe(302);
   });
 });
+
+describe("proxy auth gate — the tower routes (S-223, TC-223-19)", () => {
+  it("lets an unauthenticated POST /api/tower/ingest through to the handler, with no session check", async () => {
+    let called = false;
+    const mw = createMiddleware(
+      fakeFactory(() => {
+        called = true;
+        return Promise.resolve(NO_SESSION);
+      }),
+    );
+    const res = await mw(
+      new NextRequest(new URL("/api/tower/ingest", "https://panel.example.com"), {
+        method: "POST",
+      }),
+    );
+    // A pass-through, never a 401/302: the handler's bearer-token check decides.
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+    expect(called).toBe(false);
+  });
+
+  it("answers an unauthenticated GET /api/tower/repositories with 401 JSON", async () => {
+    const mw = createMiddleware(fakeFactory(NO_SESSION));
+    const res = await mw(req("/api/tower/repositories"));
+    expect(res.status).toBe(401);
+    await expect(res.json()).resolves.toEqual({ error: "UNAUTHORIZED" });
+  });
+});

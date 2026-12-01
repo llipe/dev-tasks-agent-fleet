@@ -22,6 +22,7 @@ export type RoutePolicy = "public" | "ui" | "api" | "internal";
  * | `/api/auth/logout`  | `public`   | (S-120 — session-ending, must be reachable)
  * | `/api/internal/**`  | `internal` | (S-153 — shared-secret, NOT session-gated)
  * | `/api/webhooks/**`  | `internal` | (S-169 — HMAC-signed, NOT session-gated)
+ * | `/api/tower/ingest` | `internal` | (S-223 — bearer tower token, NOT session-gated; exact path)
  * | `/api/**`           | `api`      |
  * | everything else     | `ui`       | (incl. `/dev/**`, unknown paths — fail-closed)
  *
@@ -63,6 +64,15 @@ export function classifyRoute(pathname: string): RoutePolicy {
   // signature verification is the authorization. Prefix-matched so
   // `/api/webhooksx` stays `api`; the `/webhooks` UI page stays `ui`.
   if (pathname === "/api/webhooks" || pathname.startsWith("/api/webhooks/")) {
+    return "internal";
+  }
+
+  // Tower ingest (S-223, spec §7). The dev-tasks CLI holds no session; the
+  // handler's fail-closed bearer-token check is the authorization, as the HMAC
+  // check is for webhooks. Matched EXACTLY, not by prefix: every other
+  // `/api/tower/**` path is a session-gated read and stays `api` below. A
+  // misclassified ingest route fails the release-gate probe (D-40).
+  if (pathname === "/api/tower/ingest") {
     return "internal";
   }
 
