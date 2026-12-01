@@ -8,7 +8,7 @@
 - Roadmap row: `prd-control-tower` — Wave A — Ingest (Not started)
 - Test plan: `workstream/test-plan-control-tower-wave-a.md` (v1.2); decision log `workstream/decisions-control-tower.md` (D-01–D-79; where a test case predates D-71–D-77, the decision governs)
 - Started: 2026-12-01
-- Last updated: 2026-12-01 (S-224 merged)
+- Last updated: 2026-12-01 (S-225 merged)
 
 ## Story Status
 
@@ -20,15 +20,15 @@
 | 4 | S-222 | #490 | ✅ Merged | #531 | story/S-222-apply-push |
 | 5 | S-223 | #491 | ✅ Merged | #532 | story/S-223-ingest-endpoint |
 | 6 | S-224 | #492 | ✅ Merged | #533 | story/S-224-retention-prune |
-| 7 | S-225 | #493 | ⏳ Pending | — | — |
+| 7 | S-225 | #493 | ✅ Merged | #534 | story/S-225-read-contract |
 | 8 | S-226 | #494 | ⏳ Pending | — | — |
 | 9 | S-227 | #495 | ⏳ Pending | — | — |
 
 ## Current Position
 
-- Next story: S-225 (#493)
-- Last merged PR: #533 (merge commit 5c2291e)
-- Integration branch HEAD: 5c2291e
+- Next story: S-226 (#494)
+- Last merged PR: #534 (merge commit f2a7fdf)
+- Integration branch HEAD: f2a7fdf
 
 ## Decisions Log
 
@@ -46,3 +46,6 @@
 - 2026-12-01: Carry-forward from S-223 to S-227: test the 1 MiB cap with an honest `Content-Length` (1048576 read, 1048577 → 413 before any read) and run a real-server smoke test of the ingest endpoint (open sub-task 5.15); the release-gate probe requires the body `{ "status": "unauthorized" }`. OWNER DECISIONS PENDING: (1) file an issue for the proxy image-extension gap (S-220 D-4); (2) what to do with the `next dev`-generated `panel/AGENTS.md` (commit, `.gitignore`, or leave untracked).
 - 2026-12-01: S-224 merged via PR #533 at b8e1e93. First round (4541bac): verifier High/Minor; qa-engineer FAIL (EC-18/22/23/24 untested). Sent back; tests added (EC-22 concurrency with both orders observed, 16/4 in CI). Re-check: coverage_gate PASS. Verifier not re-run: the fix round changed tests and workstream files only. The developer correctly declined the planner's request to assert `waiting_seconds` never falls (false by design under D-34). CI 11/11, no re-run. memo: skipped(memo-unavailable).
 - 2026-12-01: Carry-forward from S-224 — to S-225: AC-19's render check (a pruned issue's summary renders the same row via `buildRepositoryTree`). To S-227 runbook and S-228: the first live run of `tower.prune()` irreversibly deletes raw data past retention; do a rolled-back dry run (`begin; select tower.prune(); rollback;`) or apply with the job paused, and document it. Spec write-backs (product-engineer): D-36/§5.3 push-retention wording vs D-74; whether `service_role` keeps execute on `tower.prune()`.
+- 2026-12-01: S-225 merged via PR #534 at f3b1b69, first round. coverage_gate PASS; verifier High/Minor (ten developer choices all Intended). Added migration `20261201125000_tower_read.sql` (`public.tower_read_context`, read-only, service_role-only) although the task list said none. CI 11/11. memo: skipped(memo-unavailable).
+- 2026-12-01: Advisory follow-ups from S-225 (not fixed): name-test and document the never-accepted `rejected_since` fallback (D-35); RT-08 has an always-true assertion and checks only summed `issues_total`; `held_events`/`pushes_last_day` default to 0 when a repository has no counter row. Spec write-backs (product-engineer): §5.4/§11 added migration, §6.2 nullable scalars and `hidden`, §11 "one aggregate query", D-73 hidden work never counts toward staleness, §8.3 `recent` keep rules, EC-13 window 0 → 14.
+- 2026-12-01: To S-226: the page must not import tower actions into `(panel)/layout.tsx` or a dynamic-segment page (S-220 D-4); add the runtime test that an unauthenticated Server Action POST to `/tower` is refused (SN-09); map `rollback_failed`, `conflict`, `not_found` in the UI; show "pushes rejected since" and held events (D-35, D-37); reveal tokens once.
