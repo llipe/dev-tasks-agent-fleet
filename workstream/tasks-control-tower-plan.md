@@ -184,21 +184,21 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 5.2 [panel] `ingest.ts`, then the route handler
   - [x] 5.3 [panel] Integration cases for every response
   - [x] 5.4 [supabase, panel] Migration: `20261201123000_tower_ingest.sql` — two `service_role`-only definer functions, no table change (rollback: drop both functions). Apply locally via CI `supabase db reset`; the live apply is task 10.0, after explicit owner confirmation
-  - [ ] 5.5 [panel] Verify Acceptance Criterion: A valid push returns 202 `accepted`; the same `push_id` again returns 200 `duplicate` (AC-2, AC-6).
-  - [ ] 5.6 [panel] Verify Acceptance Criterion: A missing header, a malformed header, an unknown token and a revoked token each return 401 with the identical body, and nothing is stored (AC-3).
-  - [ ] 5.7 [panel] Verify Acceptance Criterion: A valid token with another repository's name (compared lowercased) returns 403 (a missing or non-string `repository` returns 422 instead), stores no tower data and is counted (AC-4, D-38, D-50).
-  - [ ] 5.8 [panel] Verify Acceptance Criterion: A body over 1 MiB returns 413, the reader stopping within one chunk past the cap and cancelling the stream with or without `Content-Length` (D-52); invalid JSON or a contract failure returns 422 with `supported_versions` and `errors` (AC-7).
-  - [ ] 5.9 [panel] Verify Acceptance Criterion: Checks run in the order token, size, JSON parse, repository match, contract validation; the first failure decides the answer, and the body is not read before the token is verified (D-38). GET and other methods answer 405; `Content-Type` is not checked; a repository removed mid-request gets 401 (D-51).
-  - [ ] 5.10 [panel] Verify Acceptance Criterion: Authenticated rejections (403, 413, 422) are recorded in `tower_pushes` with their outcome and set `last_received_at` and `last_push_outcome` to `rejected`, never `last_accepted_at` (D-35).
+  - [x] 5.5 [panel] Verify Acceptance Criterion: A valid push returns 202 `accepted`; the same `push_id` again returns 200 `duplicate` (AC-2, AC-6).
+  - [x] 5.6 [panel] Verify Acceptance Criterion: A missing header, a malformed header, an unknown token and a revoked token each return 401 with the identical body, and nothing is stored (AC-3).
+  - [x] 5.7 [panel] Verify Acceptance Criterion: A valid token with another repository's name (compared lowercased) returns 403 (a missing or non-string `repository` returns 422 instead), stores no tower data and is counted (AC-4, D-38, D-50).
+  - [x] 5.8 [panel] Verify Acceptance Criterion: A body over 1 MiB returns 413, the reader stopping within one chunk past the cap and cancelling the stream with or without `Content-Length` (D-52); invalid JSON or a contract failure returns 422 with `supported_versions` and `errors` (AC-7).
+  - [x] 5.9 [panel] Verify Acceptance Criterion: Checks run in the order token, size, JSON parse, repository match, contract validation; the first failure decides the answer, and the body is not read before the token is verified (D-38). GET and other methods answer 405; `Content-Type` is not checked; a repository removed mid-request gets 401 (D-51).
+  - [x] 5.10 [panel] Verify Acceptance Criterion: Authenticated rejections (403, 413, 422) are recorded in `tower_pushes` with their outcome and set `last_received_at` and `last_push_outcome` to `rejected`, never `last_accepted_at` (D-35).
   - [x] 5.11 [panel] Verify Acceptance Criterion: `/api/tower/ingest` is class `internal` in `route-policy.ts` and passes the login gate; every other `/api/tower/**` path stays class `api`.
   - [x] 5.12 [panel] Verify Acceptance Criterion: An unhandled error returns 500 and logs only the error name. The token, the header and the body are never logged.
   - [x] 5.13 [panel] Unit Tests: route policy classes; the pipeline with injected dependencies for ordering (no body read before auth)
-  - [ ] 5.14 [panel] Integration Tests: the HTTP pipeline end to end for 202, 200, each 401, 403, 413, 422
+  - [x] 5.14 [panel] Integration Tests: the HTTP pipeline end to end for 202, 200, each 401, 403, 413, 422
   - [ ] 5.15 [panel] Manual/UI Testing: `curl` a fixture at the local panel
-  - [ ] 5.16 [panel] Edge-Case Matrix: wrong content type; empty body; exactly 1 MiB; 1 MiB + 1; GET on the route; token valid but repository removed mid-request (401 with the fixed body and nothing recorded, on every path including rejection recording; D-66, D-76)
+  - [x] 5.16 [panel] Edge-Case Matrix: wrong content type; empty body; exactly 1 MiB; 1 MiB + 1; GET on the route; token valid but repository removed mid-request (401 with the fixed body and nothing recorded, on every path including rejection recording; D-66, D-76)
   - [x] 5.17 [panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-2, AC-3, AC-4, AC-6, AC-7 → `tower-ingest.test.ts` cases)
-  - [ ] 5.18 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
-  - [ ] 5.19 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 5.18 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
+  - [x] 5.19 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 6.0 Implement Story S-224: Retention: `tower.prune()` and its daily job — [#492](https://github.com/llipe/dev-tasks-agent-fleet/issues/492)
 
