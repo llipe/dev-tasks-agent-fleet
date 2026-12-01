@@ -207,7 +207,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 5.12 [panel] Verify Acceptance Criterion: An unhandled error returns 500 and logs only the error name. The token, the header and the body are never logged.
   - [x] 5.13 [panel] Unit Tests: route policy classes; the pipeline with injected dependencies for ordering (no body read before auth)
   - [x] 5.14 [panel] Integration Tests: the HTTP pipeline end to end for 202, 200, each 401, 403, 413, 422
-  - [ ] 5.15 [panel] Manual/UI Testing: `curl` a fixture at the local panel
+  - [x] 5.15 [panel] Manual/UI Testing: `curl` a fixture at the local panel — closed in S-227 (#495, PR #536) by TC-227-14: the same push against the Playwright job's production build, 202 then 200 duplicate
   - [x] 5.16 [panel] Edge-Case Matrix: wrong content type; empty body; exactly 1 MiB; 1 MiB + 1; GET on the route; token valid but repository removed mid-request (401 with the fixed body and nothing recorded, on every path including rejection recording; D-66, D-76)
   - [x] 5.17 [panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-2, AC-3, AC-4, AC-6, AC-7 → `tower-ingest.test.ts` cases)
   - [x] 5.18 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
@@ -306,22 +306,24 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want every release to prove that an unauthenticated push and an unauthenticated read are refused, and a runbook for operating the tower, so that the new public surface cannot regress silently.
 
-  - [ ] 9.1 [panel, repo root] Write the unit tests for the gate verdict with the two new probes (D-26, D-40)
-  - [ ] 9.2 [panel, repo root] Extend `evaluateAuthGate` in `panel-auth-check.mjs`
-  - [ ] 9.3 [panel, repo root] Add the two probes to `scripts/verify-panel-auth.sh`
-  - [ ] 9.4 [panel, repo root] Write `docs/runbooks/control-tower.md` and link it from the runbooks index
-  - [ ] 9.5 [panel, repo root] Migration: none — scripts and documentation only
-  - [ ] 9.6 [panel, repo root] Verify Acceptance Criterion: `scripts/verify-panel-auth.sh` sends a `POST /api/tower/ingest` with no token and requires 401 with the body `{ "status": "unauthorized" }` (D-40), and a `GET /api/tower/repositories` with no session and requires 401.
-  - [ ] 9.7 [panel, repo root] Verify Acceptance Criterion: `evaluateAuthGate` in `panel/scripts/panel-auth-check.mjs` fails the gate when either probe returns anything else, including 404, 302, and a 401 with the login gate's body (D-40).
-  - [ ] 9.8 [panel, repo root] Verify Acceptance Criterion: The parser's unit tests cover both probes passing, each failing, and both failing; CI runs them.
-  - [ ] 9.9 [panel, repo root] Verify Acceptance Criterion: `docs/runbooks/control-tower.md` covers: register a repository, rotate and revoke a token, send a hand-made snapshot and event with `curl`, read the push counters, and what to check when a repository shows stale.
-  - [ ] 9.10 [panel, repo root] Verify Acceptance Criterion: `docs/runbooks/` index links the new runbook.
-  - [ ] 9.11 [panel, repo root] Unit Tests: the verdict function with the new inputs
-  - [ ] 9.12 [panel, repo root] Manual/UI Testing: run the script against the local panel
-  - [ ] 9.13 [panel, repo root] Edge-Case Matrix: probe timeout; a 5xx from either probe fails the gate
-  - [ ] 9.14 [panel, repo root] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-3, AC-23 → gate unit tests and a local script run)
-  - [ ] 9.15 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`, `scripts/verify-panel-auth.sh`
-  - [ ] 9.16 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 9.1 [panel, repo root] Write the unit tests for the gate verdict with the two new probes (D-26, D-40)
+  - [x] 9.2 [panel, repo root] Extend `evaluateAuthGate` in `panel-auth-check.mjs`
+  - [x] 9.3 [panel, repo root] Add the two probes to `scripts/verify-panel-auth.sh`
+  - [x] 9.4 [panel, repo root] Write `docs/runbooks/control-tower.md` and link it from the runbooks index
+  - [x] 9.5 [panel, repo root] Migration: none — scripts and documentation only
+  - [x] 9.6 [panel, repo root] Verify Acceptance Criterion: `scripts/verify-panel-auth.sh` sends a `POST /api/tower/ingest` with no token and requires 401 with the body `{ "status": "unauthorized" }` (D-40), and a `GET /api/tower/repositories` with no session and requires 401.
+  - [x] 9.7 [panel, repo root] Verify Acceptance Criterion: `evaluateAuthGate` in `panel/scripts/panel-auth-check.mjs` fails the gate when either probe returns anything else, including 404, 302, and a 401 with the login gate's body (D-40).
+  - [x] 9.8 [panel, repo root] Verify Acceptance Criterion: The parser's unit tests cover both probes passing, each failing, and both failing; CI runs them.
+  - [x] 9.9 [panel, repo root] Verify Acceptance Criterion: `docs/runbooks/control-tower.md` covers: register a repository, rotate and revoke a token, send a hand-made snapshot and event with `curl`, read the push counters, and what to check when a repository shows stale.
+  - [x] 9.10 [panel, repo root] Verify Acceptance Criterion: `docs/runbooks/` index links the new runbook.
+  - [x] 9.11 [panel, repo root] Unit Tests: the verdict function with the new inputs
+  - [ ] 9.12 [panel, repo root] Manual/UI Testing: run the script against the local panel — NOT done against a real local panel (no Docker/Supabase; `next dev` exits; a local `next build` stopped). The script ran against a local stub server (pass and four failure modes); its two tower probes ran against CI's production build in `tower-ingest-smoke.spec.ts` (TC-227-01, passed in CI run 46747000295 attempt 1). The full live script run is S-228.
+  - [x] 9.13 [panel, repo root] Edge-Case Matrix: probe timeout; a 5xx from either probe fails the gate
+  - [x] 9.14 [panel, repo root] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-3, AC-23 → gate unit tests and a local script run)
+  - [x] 9.15 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`, `scripts/verify-panel-auth.sh` — `test:unit` green locally; `scripts/verify-panel-auth.sh` ran against a local stub only (see 9.12)
+  - [x] 9.16 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 9.17 [panel] Carried from S-223's audit: the 1 MiB cap with an honest `Content-Length` at the boundary, at the route (TC-227-13, `tower-ingest-route.test.ts`)
+  - [x] 9.18 [panel] Carried from S-223 sub-task 5.15: real-server ingest smoke in the Playwright job, 202 then 200 duplicate (TC-227-14, `tower-ingest-smoke.spec.ts`; passed in CI run 46747000295 attempt 1)
 
 - [ ] 10.0 Implement Story S-228: Wave A live: migrations pushed, panel deployed, one real push accepted — [#496](https://github.com/llipe/dev-tasks-agent-fleet/issues/496)
 
