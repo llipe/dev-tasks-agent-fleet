@@ -33,7 +33,8 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - `panel/lib/tower/token.ts`, `panel/lib/tower/queries.ts`
 - `panel/lib/domain/tower-repository-save.ts`
 - `panel/app/(panel)/tower/actions.ts`
-- `panel/tests/unit/tower-token.test.ts`, `panel/tests/integration/tower-repository.test.ts`
+- `supabase/migrations/20261201121500_tower_rotate_token.sql` (S-220)
+- `panel/tests/unit/tower-token.test.ts`, `panel/tests/unit/tower-repository-save.test.ts`, `panel/tests/unit/tower-actions.test.ts`, `panel/tests/unit/tower-queries.test.ts`, `panel/tests/unit/tower-migrations.test.ts` (narrowed), `panel/tests/integration/tower-repository.test.ts` (S-220)
 - `supabase/migrations/<ts>_tower_apply_push.sql`
 - `panel/lib/tower/queries.ts` (the RPC call)
 - `panel/tests/integration/tower-apply-push.test.ts`
@@ -104,28 +105,34 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 2.16 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`
   - [x] 2.17 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
-- [ ] 3.0 Implement Story S-220: Tower token and repository lifecycle (register, rotate, revoke, remove, threshold) — [#488](https://github.com/llipe/dev-tasks-agent-fleet/issues/488)
+- [x] 3.0 Implement Story S-220: Tower token and repository lifecycle (register, rotate, revoke, remove, threshold) — [#488](https://github.com/llipe/dev-tasks-agent-fleet/issues/488)
 
   > Note: As the owner, I want to register a repository and manage its token and stale threshold, so that its CLI can report and a leaked token can be stopped without touching other repositories.
 
-  - [ ] 3.1 [panel] Unit tests for `token.ts`, then the module (D-11, D-23, D-50, D-54, D-55)
-  - [ ] 3.2 [panel] Integration tests for the lifecycle, then `tower-repository-save.ts` and the queries
-  - [ ] 3.3 [panel] Server Actions returning typed results
-  - [ ] 3.4 [panel] Migration: none — uses S-219's tables unchanged
-  - [ ] 3.5 [panel] Verify Acceptance Criterion: `generateTowerToken()` returns `twr_<12 characters of a-z2-7>.<43 base64url>` (D-55) and the SHA-256 hash of the secret; the plain token is returned to the caller once and is not stored.
-  - [ ] 3.6 [panel] Verify Acceptance Criterion: `verifyTowerToken(header)` returns the repository id for a valid active token, and the same negative result for a missing header, a malformed header, an unknown id, a wrong secret and a revoked token.
-  - [ ] 3.7 [panel] Verify Acceptance Criterion: The comparison uses `timingSafeEqual`; for a well-formed token an unknown id still performs one comparison against a dummy hash and a revoked token is compared before it is refused; a malformed header, or a scheme other than case-sensitive `Bearer`, is refused without a database call (D-54, D-55).
-  - [ ] 3.8 [panel] Verify Acceptance Criterion: `registerTowerRepository` creates the repository, its token and its change marker, and returns the plain token; an uppercase name is normalized to lowercase; a duplicate (after normalization) returns `already_registered`; an invalid name returns `invalid_name` (D-50).
-  - [ ] 3.9 [panel] Verify Acceptance Criterion: `rotateTowerToken` revokes the old token and issues a new one atomically; the old one no longer verifies (AC-5).
-  - [ ] 3.10 [panel] Verify Acceptance Criterion: `revokeTowerToken` leaves the repository with no active token and is a no-op `ok` when none is active; rotating after a revoke issues a new token (D-51); `removeTowerRepository` deletes the repository and everything under it.
-  - [ ] 3.11 [panel] Verify Acceptance Criterion: `setTowerStaleThreshold` accepts 1–720 or null and rejects anything else.
-  - [ ] 3.12 [panel] Verify Acceptance Criterion: No function logs the token or the header.
-  - [ ] 3.13 [panel] Unit Tests: token format, parse, hash, every negative variant, the dummy-compare path (spy on `timingSafeEqual`)
-  - [ ] 3.14 [panel] Integration Tests: register, duplicate, rotate, revoke, remove with cascade, threshold bounds, against real Postgres
-  - [ ] 3.15 [panel] Edge-Case Matrix: header with extra whitespace, wrong prefix, two dots, 10 KB header; rotate twice; revoke with no active token
-  - [ ] 3.16 [panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-5 → rotation integration case; each story AC → a named case)
-  - [ ] 3.17 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
-  - [ ] 3.18 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 3.1 [panel] Unit tests for `token.ts`, then the module (D-11, D-23, D-50, D-54, D-55)
+  - [x] 3.2 [panel] Integration tests for the lifecycle, then `tower-repository-save.ts` and the queries
+  - [x] 3.3 [panel] Server Actions returning typed results
+  - [x] 3.4 [panel] Migration: none — uses S-219's tables unchanged (superseded by 3.19: one function migration for atomic rotation)
+  - [x] 3.5 [panel] Verify Acceptance Criterion: `generateTowerToken()` returns `twr_<12 characters of a-z2-7>.<43 base64url>` (D-55) and the SHA-256 hash of the secret; the plain token is returned to the caller once and is not stored.
+  - [x] 3.6 [panel] Verify Acceptance Criterion: `verifyTowerToken(header)` returns the repository id for a valid active token, and the same negative result for a missing header, a malformed header, an unknown id, a wrong secret and a revoked token.
+  - [x] 3.7 [panel] Verify Acceptance Criterion: The comparison uses `timingSafeEqual`; for a well-formed token an unknown id still performs one comparison against a dummy hash and a revoked token is compared before it is refused; a malformed header, or a scheme other than case-sensitive `Bearer`, is refused without a database call (D-54, D-55).
+  - [x] 3.8 [panel] Verify Acceptance Criterion: `registerTowerRepository` creates the repository, its token and its change marker, and returns the plain token; an uppercase name is normalized to lowercase; a duplicate (after normalization) returns `already_registered`; an invalid name returns `invalid_name` (D-50).
+  - [x] 3.9 [panel] Verify Acceptance Criterion: `rotateTowerToken` revokes the old token and issues a new one atomically; the old one no longer verifies (AC-5).
+  - [x] 3.10 [panel] Verify Acceptance Criterion: `revokeTowerToken` leaves the repository with no active token and is a no-op `ok` when none is active; rotating after a revoke issues a new token (D-51); `removeTowerRepository` deletes the repository and everything under it.
+  - [x] 3.11 [panel] Verify Acceptance Criterion: `setTowerStaleThreshold` accepts 1–720 or null and rejects anything else.
+  - [x] 3.12 [panel] Verify Acceptance Criterion: No function logs the token or the header.
+  - [x] 3.13 [panel] Unit Tests: token format, parse, hash, every negative variant, the dummy-compare path (spy on `timingSafeEqual`)
+  - [x] 3.14 [panel] Integration Tests: register, duplicate, rotate, revoke, remove with cascade, threshold bounds, against real Postgres
+  - [x] 3.15 [panel] Edge-Case Matrix: header with extra whitespace, wrong prefix, two dots, 10 KB header; rotate twice; revoke with no active token
+  - [x] 3.16 [panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-5 → rotation integration case; each story AC → a named case)
+  - [x] 3.17 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:integration`
+  - [x] 3.18 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 3.19 [supabase, panel] Migration `20261201121500_tower_rotate_token.sql`: `public.tower_rotate_token` (security definer, `service_role` only) revokes the active token and inserts the new one in one transaction (spec §5.1, S-220-AC-5); tests: exactly one active token after rotation, a forced insert failure (duplicate `public_id`) leaves the old token active and verifiable, concurrent rotations never leave two active tokens
+  - [x] 3.20 [panel] Narrow `panel/tests/unit/tower-migrations.test.ts`: S-219's two files keep the strict rules; later tower migrations may create `public.tower_*` functions; altering or dropping a non-tower object stays forbidden (verifier S-219 DR-1); shown failing on a probe migration
+  - [x] 3.21 [panel] The token lookup is not retried (`.retry(false)`), so a database outage fails fast (verifier D-2); test that a failing lookup errors after one attempt
+  - [x] 3.22 [panel] The token hash (hex) never appears in a thrown error or `logDetail`; register and rotate results have exactly their documented keys (qa gap 3)
+  - [x] 3.23 [panel] A failed cleanup delete after a failed register returns `rollback_failed`, not swallowed (verifier D-6)
+  - [x] 3.24 [panel] Re-run tests and quality gates (`test`, `lint`, `format:check`, `typecheck`, `audit`); integration tests in CI
 
 - [ ] 4.0 Implement Story S-222: `tower_apply_push`: merge, deduplicate, place events, summarize — [#490](https://github.com/llipe/dev-tasks-agent-fleet/issues/490)
 
