@@ -7,6 +7,7 @@
 | 1.0     | 2026-12-01 | First version: envelope, both push kinds, seven event kinds, limits, responses (S-221, #489). | developer |
 | 1.1     | 2026-12-01 | Text and timestamps must be storable: no NUL or unpaired surrogate, years 0001 to 9999, offsets within ±15:59 (verifier DR-1). | developer |
 | 1.2     | 2026-12-01 | The endpoint is live (S-223, #491): 405 carries `Allow: POST`; a refusal after the token check is recorded under its own outcome. | developer |
+| 1.3     | 2026-12-01 | Retention is live (S-224, #492): held events expire after `unplaced_event_days`; raw events of an issue or wave go 90 days after it ships; push records are kept `push_retention_days` + 1 day. | developer |
 
 This document is the contract a sender (the dev-tasks CLI, `dev-tasks tower sync` and `emit`) builds against. It describes one HTTP request, the two kinds of push it carries, and every answer the panel gives. You do not need to read the panel's code to send a push.
 
@@ -393,7 +394,7 @@ An `event` reports one thing that happened. It adds one `event` object. Every ev
 | `changes_requested`   | `issue_number`, `pull_request.number`, `review_id` (at most 100 characters), `observed_at`          | Counts one rework per distinct `review_id`              |
 | `session_ended`       | `observed_at`, `usage` (`model`, `input_tokens`, `output_tokens`); `issue_number` or `prd_slug` + `wave_key` | Adds input plus output tokens to the issue's or the wave's totals. Stored now, displayed in Wave C |
 
-`issue_number` and every pull request `number` are integers of 1 or more; `input_tokens` and `output_tokens` are integers of 0 or more. A `session_ended` names exactly one target: an issue, or a wave by `prd_slug` and `wave_key` together. An event for an issue or wave no snapshot has described yet is held and applied once it appears.
+`issue_number` and every pull request `number` are integers of 1 or more; `input_tokens` and `output_tokens` are integers of 0 or more. A `session_ended` names exactly one target: an issue, or a wave by `prd_slug` and `wave_key` together. An event for an issue or wave no snapshot has described yet is held and applied once it appears; one still held more than `unplaced_event_days` (a panel setting, 30 days by default) after it was received is deleted by the daily retention job.
 
 <!-- fixture: valid-event-step-result.json -->
 
@@ -689,7 +690,8 @@ Every answer is JSON `{ "status": "…" }` plus the fields shown.
 | 429 | Reserved. Not returned in version 1                                                        | —                                                                                                    |
 | 500 | Unhandled error. Safe to retry with the same `push_id`                                     | `{ "status": "error" }`                                                                              |
 
-- `placed_events` counts events applied to a known item; `ignored_events` counts events dropped because their issue's summary is final (its history was pruned). An event for an item not yet described is neither: it is held until a snapshot describes the item.
+- `placed_events` counts events applied to a known item; `ignored_events` counts events dropped because their issue's summary is final (its history was pruned). An event for an item not yet described is neither: it is held until a snapshot describes the item, for at most `unplaced_event_days` (30 days by default) after it was received, then deleted.
+- Retention. 90 days (`event_retention_days`) after an issue ships, the daily retention job deletes its raw events and freezes its summary; wave-level events go 90 days after their wave ships. A push is recognised as a duplicate by its `push_id` for `push_retention_days` plus one day after it was received.
 - `errors` holds at most 20 entries. A `path` names the field with keys and indexes, such as `issues[0].steps.build.observed_at`, truncated to 200 characters. A `message` never repeats a value from the request. When `contract_version` is missing or unsupported, it is the only error listed.
 - Retry a 500 or a timeout with the same `push_id`. Do not retry a 401, 403, 413 or 422 unchanged: the answer will not change.
 

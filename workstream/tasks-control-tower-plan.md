@@ -11,6 +11,7 @@
 | 1.4     | 2026-11-30 | Regenerated from stories v1.5 and spec v1.4 after the third verifier round (D-71 to D-79): retention parameter, non-owner blocks, hidden items, retention margin, number bounds, removed repository, PostgreSQL 15. | product-engineer |
 | 1.5     | 2026-12-01 | Task 4.0 (S-222) gains sub-tasks 4.23–4.30 for the planner's audit of PR #531: linked pull requests made order-independent (verifier DR-1), RT-03, D-72 arrival order, helper privileges (DR-4), migration-scan hardening (DR-5), DR-3 recorded as a spec gap. | developer |
 | 1.6     | 2026-12-01 | Task 5.0 (S-223): sub-task 5.4 corrected — the story needs a migration (`20261201123000_tower_ingest.sql`: `public.tower_ingest_context` for `push_retention_days` and the repository name, `public.tower_record_rejection` for atomic rejection records); Relevant Files updated. | developer |
+| 1.7     | 2026-12-01 | Task 6.0 (S-224): Relevant Files name the prune migration (`20261201124000_tower_prune.sql`), its suite, and the carry-forwards closed in this story (migration-scan `execute(` and pg_cron rules; RT-03 hardening). Test plan v1.3 amends the push-retention cases for D-74. | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
 
@@ -48,8 +49,10 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - `panel/lib/tower/queries.ts` (S-223: `getTowerIngestContext`, `recordTowerRejection`, `towerIngestStore`)
 - `panel/tests/unit/tower-ingest-route.test.ts`, `panel/tests/component/proxy-gate.test.ts` (extended, TC-223-19), `panel/tests/integration/definer-grants.test.ts` (extended)
 - `docs/reference/tower-ingestion-contract.md` (v1.2), `TESTING.md` (tower ingest security-negative coverage)
-- `supabase/migrations/<ts>_tower_prune.sql`
-- `panel/tests/integration/tower-prune.test.ts`
+- `supabase/migrations/20261201124000_tower_prune.sql` (S-224: `tower.prune()` and the `tower-prune` cron job)
+- `panel/tests/integration/tower-prune.test.ts` (S-224, TC-224-01 to TC-224-16, EC-21, EC-32)
+- `panel/tests/unit/tower-migrations.test.ts` (tightened in S-224: `execute(` with no space, pg_cron limited to `tower-` jobs running `tower.` functions), `panel/tests/integration/tower-apply-push-random.test.ts` (RT-03 hardened in S-224)
+- `docs/reference/tower-ingestion-contract.md` (v1.3: retention)
 - `panel/lib/tower/read.ts`, `panel/lib/tower/queries.ts`
 - `panel/app/api/tower/repositories/route.ts`, `panel/app/api/tower/repositories/[owner]/[name]/route.ts`
 - `panel/tests/fixtures/tower/read-*.json`, `panel/tests/unit/tower-read.test.ts`, `panel/tests/integration/tower-read.test.ts`
@@ -204,22 +207,22 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want raw tower events removed 90 days after an issue ships while its summary stays, so that the events table does not grow without limit and old waves remain comparable.
 
-  - [ ] 6.1 [supabase, panel] Write the integration tests for `tower.prune()` with rows dated by fixture (D-15, D-37, D-45, D-64, D-74)
-  - [ ] 6.2 [supabase, panel] Write `tower.prune()` in a new migration
-  - [ ] 6.3 [supabase, panel] Schedule the daily `tower-prune` job with `cron.schedule`
-  - [ ] 6.4 [supabase, panel] Migration: record rollback and impact notes in the PR (unschedule the job and drop the function; no data is restored by rollback)
+  - [x] 6.1 [supabase, panel] Write the integration tests for `tower.prune()` with rows dated by fixture (D-15, D-37, D-45, D-64, D-74)
+  - [x] 6.2 [supabase, panel] Write `tower.prune()` in a new migration
+  - [x] 6.3 [supabase, panel] Schedule the daily `tower-prune` job with `cron.schedule`
+  - [x] 6.4 [supabase, panel] Migration: record rollback and impact notes in the PR (unschedule the job and drop the function; no data is restored by rollback)
   - [ ] 6.5 [supabase, panel] Migration: apply locally with `supabase db reset` and verify (the job is listed in `cron.job`). The live apply is task 10.0, after explicit owner confirmation
-  - [ ] 6.6 [supabase, panel] Verify Acceptance Criterion: Events and observations of an issue shipped more than `event_retention_days` ago are deleted and its `summary_final_at` is set; its summary columns are unchanged (AC-19).
-  - [ ] 6.7 [supabase, panel] Verify Acceptance Criterion: Events of an open issue, and of an issue shipped inside the window, are kept whatever their age.
-  - [ ] 6.8 [supabase, panel] Verify Acceptance Criterion: Wave-level events are pruned by their wave's `shipped_at`.
-  - [ ] 6.9 [supabase, panel] Verify Acceptance Criterion: `tower_pushes` rows older than `push_retention_days` plus one day are deleted (D-74), and unplaced events received more than `unplaced_event_days` ago are deleted (D-37). Every age comparison is strict: an item exactly at a boundary is kept (D-45).
-  - [ ] 6.10 [supabase, panel] Verify Acceptance Criterion: The job `tower-prune` is scheduled daily and running the function twice changes nothing the second time.
-  - [ ] 6.11 [supabase, panel] Verify Acceptance Criterion: Changing a `tower.config` value changes the behavior without a migration.
-  - [ ] 6.12 [supabase, panel] Integration Tests: the five behaviors above with rows dated by fixture
-  - [ ] 6.13 [supabase, panel] Edge-Case Matrix: unplaced events of an issue that never appeared (kept for `unplaced_event_days`, then deleted, D-64); issue shipped exactly at the boundary; missing or non-numeric config value falls back to the default (D-67)
-  - [ ] 6.14 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-19 → `tower-prune.test.ts`)
+  - [x] 6.6 [supabase, panel] Verify Acceptance Criterion: Events and observations of an issue shipped more than `event_retention_days` ago are deleted and its `summary_final_at` is set; its summary columns are unchanged (AC-19).
+  - [x] 6.7 [supabase, panel] Verify Acceptance Criterion: Events of an open issue, and of an issue shipped inside the window, are kept whatever their age.
+  - [x] 6.8 [supabase, panel] Verify Acceptance Criterion: Wave-level events are pruned by their wave's `shipped_at`.
+  - [x] 6.9 [supabase, panel] Verify Acceptance Criterion: `tower_pushes` rows older than `push_retention_days` plus one day are deleted (D-74), and unplaced events received more than `unplaced_event_days` ago are deleted (D-37). Every age comparison is strict: an item exactly at a boundary is kept (D-45).
+  - [x] 6.10 [supabase, panel] Verify Acceptance Criterion: The job `tower-prune` is scheduled daily and running the function twice changes nothing the second time.
+  - [x] 6.11 [supabase, panel] Verify Acceptance Criterion: Changing a `tower.config` value changes the behavior without a migration.
+  - [x] 6.12 [supabase, panel] Integration Tests: the five behaviors above with rows dated by fixture
+  - [x] 6.13 [supabase, panel] Edge-Case Matrix: unplaced events of an issue that never appeared (kept for `unplaced_event_days`, then deleted, D-64); issue shipped exactly at the boundary; missing or non-numeric config value falls back to the default (D-67)
+  - [x] 6.14 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-19 → `tower-prune.test.ts`)
   - [ ] 6.15 [supabase, panel] Run Tests: `pnpm --filter panel run test:integration`
-  - [ ] 6.16 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 6.16 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 7.0 Implement Story S-225: Read contract version 1: module, endpoints, document — [#493](https://github.com/llipe/dev-tasks-agent-fleet/issues/493)
 
