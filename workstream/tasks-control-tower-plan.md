@@ -317,13 +317,18 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 9.9 [panel, repo root] Verify Acceptance Criterion: `docs/runbooks/control-tower.md` covers: register a repository, rotate and revoke a token, send a hand-made snapshot and event with `curl`, read the push counters, and what to check when a repository shows stale.
   - [x] 9.10 [panel, repo root] Verify Acceptance Criterion: `docs/runbooks/` index links the new runbook.
   - [x] 9.11 [panel, repo root] Unit Tests: the verdict function with the new inputs
-  - [ ] 9.12 [panel, repo root] Manual/UI Testing: run the script against the local panel — NOT done against a real local panel (no Docker/Supabase; `next dev` exits; a local `next build` stopped). The script ran against a local stub server (pass and four failure modes); its two tower probes ran against CI's production build in `tower-smoke-ingest.spec.ts` (TC-227-01, passed in CI run 46747000295 attempt 1). The full live script run is S-228.
+  - [ ] 9.12 [panel, repo root] Manual/UI Testing: run the script against the local panel — NOT done against a real local panel (no Docker/Supabase; `next dev` exits; a local `next build` stopped). The script ran against a local stub server (pass and four failure modes); its two tower probes ran against CI's production build in `tower-ingest-smoke.spec.ts` (TC-227-01, passed in CI run 46747000295 attempt 1). The full live script run is S-228.
   - [x] 9.13 [panel, repo root] Edge-Case Matrix: probe timeout; a 5xx from either probe fails the gate
   - [x] 9.14 [panel, repo root] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-3, AC-23 → gate unit tests and a local script run)
   - [x] 9.15 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`, `scripts/verify-panel-auth.sh` — `test:unit` green locally; `scripts/verify-panel-auth.sh` ran against a local stub only (see 9.12)
   - [x] 9.16 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
   - [x] 9.17 [panel] Carried from S-223's audit: the 1 MiB cap with an honest `Content-Length` at the boundary, at the route (TC-227-13, `tower-ingest-route.test.ts`)
-  - [x] 9.18 [panel] Carried from S-223 sub-task 5.15: real-server ingest smoke in the Playwright job, 202 then 200 duplicate (TC-227-14, `tower-smoke-ingest.spec.ts`; passed in CI run 46747000295 attempt 1)
+  - [x] 9.18 [panel] Carried from S-223 sub-task 5.15: real-server ingest smoke in the Playwright job, 202 then 200 duplicate (TC-227-14, `tower-ingest-smoke.spec.ts`; passed in CI run 46747000295 attempt 1)
+  - [ ] 9.19 [panel] S-226 SC-01 flake (planner audit of PR #536): capture the register and rotate Server Action responses on the Node side (`page.route` + `route.fetch` + `route.fulfill`) in SC-01/SC-02 and SC-05, and assert the token against the stored body
+  - [ ] 9.20 [panel] `bodyOf` records why a body could not be read (CDP rejection or 5 s timeout) instead of `null`
+  - [ ] 9.21 [panel] Rename the smoke spec back to `tower-ingest-smoke.spec.ts` (runs before `tower-repositories.spec.ts`) and drop the ordering-workaround note
+  - [ ] 9.22 [panel] Prove the failing order: a temporary CI step runs the two specs with `--repeat-each=5` and five times in sequence; record the run id; remove the step
+  - Deferred to S-228 (sub-task 10.19): TC-227-08's live walkthrough of `docs/runbooks/control-tower.md` against the deployed panel — rotate, revoke, the wrong-token 401, the push counters after the `curl` sequence, and the stale checklist. The shell side of gate probes 7 and 8 has run only against a local stub (S-227) and runs for real only in S-228's live gate (10.3, 10.10).
 
 - [ ] 10.0 Implement Story S-228: Wave A live: migrations pushed, panel deployed, one real push accepted — [#496](https://github.com/llipe/dev-tasks-agent-fleet/issues/496)
 
@@ -347,6 +352,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [ ] 10.16 [repo root] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-2, AC-3, AC-6 → recorded live responses)
   - [ ] 10.17 [repo root] Run Tests: `scripts/verify-panel-auth.sh`, the runbook's `curl` lines
   - [ ] 10.18 [repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [ ] 10.19 [repo root] Carried from S-227 (TC-227-08): walk `docs/runbooks/control-tower.md` against the live panel — register, rotate, revoke, the `curl` sequence (202, 202, 200, wrong-token 401), the push counters, and the stale checklist — and record that probes 7 and 8 of `scripts/verify-panel-auth.sh` pass on the live host (their shell side has only run against a stub)
 
 ## Decisions Consumed
 
