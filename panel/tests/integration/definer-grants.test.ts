@@ -56,6 +56,9 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — #357 SECURITY DEFINER gra
         "scheduler_record_fire_failure(uuid,text)",
         // S-222 (#490, TC-222-35): the tower apply function is enumerated too.
         "tower_apply_push(uuid,jsonb)",
+        // S-223 (#491): the ingest route's context lookup and rejection record.
+        "tower_ingest_context(uuid)",
+        "tower_record_rejection(uuid,text,uuid,text)",
       ]),
     );
     expect(names.some((n) => n.startsWith("scheduler_preview_next_runs("))).toBe(true);
