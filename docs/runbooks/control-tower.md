@@ -35,7 +35,7 @@ revoked; it cannot read anything.
   ```bash
   PANEL='https://dt-agent-fleet-panel.fly.dev'
   ```
-- `curl` and `jq` on the machine you push from, and a checkout of this
+- `curl` 7.55 or later (for `-H @-`) and `jq` on the machine you push from, and a checkout of this
   repository (the hand-made pushes use the fixtures in
   `panel/tests/fixtures/tower/`).
 - For the SQL steps: read access to the project's SQL editor (Supabase
@@ -112,10 +112,16 @@ stamp() {  # stamp <fixture>: the fixture for $REPO, with a new push_id and sent
 }
 
 push() {  # push <file> [token]: POST it, print the status and the response body
-  curl -sS -o /dev/stderr -w '\nHTTP %{http_code}\n' -X POST "$PANEL/api/tower/ingest" \
-    -H "Authorization: Bearer ${2:-$TOWER_TOKEN}" -H 'Content-Type: application/json' \
-    --data-binary @"$1"
+  # The Authorization header goes to curl on stdin (`-H @-`), not in its
+  # arguments, so the token never shows in the process list. `printf` is a
+  # shell builtin: it starts no process of its own.
+  printf 'Authorization: Bearer %s\n' "${2:-$TOWER_TOKEN}" |
+    curl -sS -o /dev/stderr -w '\nHTTP %{http_code}\n' -X POST "$PANEL/api/tower/ingest" \
+      -H @- -H 'Content-Type: application/json' --data-binary @"$1"
 }
+
+# SYNTHETIC token for the 401 check: well-formed, never issued by any panel.
+SYNTHETIC_TOKEN="twr_aaaaaaaaaaaa.$(printf 'A%.0s' {1..43})"
 
 stamp "$FIX/valid-snapshot.json"         > /tmp/tower-snapshot.json
 stamp "$FIX/valid-event-step-result.json" > /tmp/tower-event.json
@@ -123,10 +129,10 @@ stamp "$FIX/valid-event-step-result.json" > /tmp/tower-event.json
 push /tmp/tower-snapshot.json   # expect HTTP 202 {"status":"accepted","placed_events":0,"ignored_events":0}
 push /tmp/tower-event.json      # expect HTTP 202 {"status":"accepted","placed_events":1,"ignored_events":0}
 push /tmp/tower-snapshot.json   # the same push_id again: expect HTTP 200 {"status":"duplicate"}
-push /tmp/tower-snapshot.json "twr_aaaaaaaaaaaa.$(printf 'A%.0s' {1..43})"
-                                # a well-formed but unknown token: expect HTTP 401 {"status":"unauthorized"}
+push /tmp/tower-snapshot.json "$SYNTHETIC_TOKEN"
+                                # the synthetic token: expect HTTP 401 {"status":"unauthorized"}
 
-unset TOWER_TOKEN; rm -f /tmp/tower-snapshot.json /tmp/tower-event.json
+unset TOWER_TOKEN SYNTHETIC_TOKEN; rm -f /tmp/tower-snapshot.json /tmp/tower-event.json
 ```
 
 The event names issue 912, which the snapshot creates, so it is placed
@@ -216,26 +222,41 @@ repositories are never deleted. Nothing restores deleted rows.
 
 **Before the job's first scheduled run on a project with real data**, see what
 it would delete, with the owner's go-ahead for this step, and record the
-counts in the S-228 evidence:
+counts in the S-228 evidence.
 
-1. Dry run, rolled back (deletes nothing):
+**The first live run, in S-228, deletes nothing.** The tower tables are new
+there, so no row is past any retention period yet (the oldest possible row is
+the hand-made push of section 3). Its counts must all be 0; any other value is
+a reason to stop and escalate. The procedure still applies to that run, so the
+counts are on record.
+
+1. Record the row counts before anything runs (read-only):
+   ```sql
+   select 'tower_pushes' as tbl, count(*) from tower_pushes
+   union all select 'tower_events', count(*) from tower_events
+   union all select 'tower_observations', count(*) from tower_observations
+   union all select 'tower_issues (final)', count(*) from tower_issues where summary_final_at is not null;
+   ```
+2. Dry run, rolled back (deletes nothing):
    ```sql
    begin;
    select tower.prune();   -- the counts this run WOULD delete or finalize
    rollback;
    ```
    It returns `{ "pushes", "issue_events", "observations", "issues_finalized",
-   "wave_events", "unplaced_events" }`. The run locks the repositories it would
+   "wave_events", "unplaced_events" }`. Compare it with step 1: `pushes` is at
+   most the `tower_pushes` count, and the three event counts together at most
+   the `tower_events` count. The run locks the repositories it would
    change until `rollback`, so pushes for them wait: run the three statements
    together, at a quiet time.
-2. If the counts are what you expect, let the job run, or apply it now with the
+3. If the counts are what you expect, let the job run, or apply it now with the
    job paused so the two cannot overlap:
    ```sql
    select cron.alter_job((select jobid from cron.job where jobname = 'tower-prune'), active := false);
    select tower.prune();   -- record the returned counts
    select cron.alter_job((select jobid from cron.job where jobname = 'tower-prune'), active := true);
    ```
-3. If the counts are not what you expect (for example, far more `pushes` than
+4. If the counts are not what you expect (for example, far more `pushes` than
    the last month of activity), keep the job paused (only the first statement
    above) and escalate before anything runs.
 
@@ -271,8 +292,9 @@ Anything else, a 5xx or a timeout fails the gate. The verdict logic is
 - Section 2: after **Rotate token**, the old token's push gets `HTTP 401` and
   the new one's `HTTP 202`. After **Revoke token**, the new token gets
   `HTTP 401`.
-- Section 6: the dry run returns a counts object and, after `rollback`,
-  `select count(*) from tower_pushes` is unchanged. After a paused apply,
+- Section 6: the dry run returns a counts object and, after `rollback`, the
+  step-1 query returns the same counts. After a committed run, each table's
+  count fell by the matching returned count. After a paused apply,
   `select jobname, active from cron.job where jobname = 'tower-prune'` shows
   `active = true` again.
 - Section 7: the gate prints `tower ingest → handler 401, tower read → 401`
