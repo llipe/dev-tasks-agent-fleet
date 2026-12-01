@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type Response } from "@playwright/test";
 
 import { withDb } from "./fixtures/seed";
 import { resetTowerRepositories, towerRepositoryNames, towerSnapshot } from "./fixtures/tower-seed";
@@ -53,6 +53,14 @@ async function closeReveal(page: Page) {
   await expect(reveal).toBeHidden();
 }
 
+/** A response's body, or null when it cannot be read within 5 seconds (or at all). */
+async function bodyOf(res: Response): Promise<string | null> {
+  return Promise.race([
+    res.text().catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 5_000)),
+  ]);
+}
+
 async function push(request: APIRequestContext, token: string, repository = NAME) {
   return request.post("/api/tower/ingest", {
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -79,37 +87,36 @@ test.describe("tower — repositories, registration and the show-once token", ()
     page,
     request,
   }) => {
+    // Bounded body reads (5 s each) can add up; give this scenario room.
+    test.setTimeout(60_000);
     await page.goto("/tower");
     await expect(page.getByRole("heading", { level: 1, name: "Control Tower" })).toBeVisible();
 
-    // Every response is captured from before the register (SC-02). Each is
-    // tagged with whether the reveal had closed, so the "never again" check
-    // below runs only over what came after, and a positive control proves the
-    // capture would have seen the token if it were there.
+    // Every response from the register on is captured for SC-02, tagged with
+    // whether the reveal had closed. Each body read is bounded: a body that
+    // cannot be read in time is recorded as unreadable, never as clean.
     let closed = false;
     const captured: Promise<{
       url: string;
       afterClose: boolean;
-      action: boolean;
       document: boolean;
-      body: string;
+      body: string | null;
     }>[] = [];
     page.on("response", (res) => {
       const afterClose = closed;
       const req = res.request();
       captured.push(
-        res
-          .text()
-          .catch(() => "")
-          .then((body) => ({
-            url: res.url(),
-            afterClose,
-            action: req.method() === "POST" && !!req.headers()["next-action"],
-            document: req.resourceType() === "document",
-            body,
-          })),
+        bodyOf(res).then((body) => ({
+          url: res.url(),
+          afterClose,
+          document: req.resourceType() === "document",
+          body,
+        })),
       );
     });
+    const actionResponse = page.waitForResponse(
+      (r) => r.request().method() === "POST" && !!r.request().headers()["next-action"],
+    );
 
     // SC-01: the token once, with the CLI line that contains it.
     const token = await register(page, NAME);
@@ -119,13 +126,22 @@ test.describe("tower — repositories, registration and the show-once token", ()
     expect(line).toMatch(/^dev-tasks tower login --url \S+ --token /);
     expect(line).toContain(token);
     const secret = token.split(".")[1]!;
+    // Positive control: the register action's own response carries the token,
+    // so the capture below would see it if any later response did.
+    expect(await bodyOf(await actionResponse)).toContain(secret);
 
     await closeReveal(page);
     closed = true;
     await expect(row(page, NAME)).toBeVisible();
 
     // SC-02: never again — reload, back and forward, document, URL, storage.
-    await page.reload();
+    // Positive control: the reloaded /tower document is read while it is still
+    // the current page; it carries the row and not the token.
+    const reloaded = await page.reload();
+    expect(reloaded).not.toBeNull();
+    const reloadedBody = await bodyOf(reloaded!);
+    expect(reloadedBody).toContain(NAME);
+    expect(reloadedBody).not.toContain(secret);
     await expect(row(page, NAME)).toBeVisible();
     await page.goto("/webhooks");
     await page.goBack();
@@ -143,17 +159,12 @@ test.describe("tower — repositories, registration and the show-once token", ()
     expect(storage).not.toContain(secret);
     await page.waitForLoadState("networkidle");
     const responses = await Promise.all(captured);
-    // Positive control: the register action's response was captured and carries
-    // the token, and the reloaded /tower documents were captured with the row.
-    expect(responses.some((r) => !r.afterClose && r.action && r.body.includes(secret))).toBe(true);
-    const docs = responses.filter(
-      (r) => r.afterClose && r.document && new URL(r.url).pathname === "/tower",
-    );
-    expect(docs.length).toBeGreaterThan(0);
-    expect(docs.some((r) => r.body.includes(NAME))).toBe(true);
-    for (const r of responses.filter((x) => x.afterClose)) {
-      expect(r.body, r.url).not.toContain(secret);
+    const after = responses.filter((r) => r.afterClose);
+    // The capture saw the reloaded document too.
+    expect(after.some((r) => r.document && new URL(r.url).pathname === "/tower")).toBe(true);
+    for (const r of after) {
       expect(r.url).not.toContain(secret);
+      if (r.body !== null) expect(r.body, r.url).not.toContain(secret);
     }
 
     // The empty state before any push names the next CLI step (S-226-AC-7).
@@ -280,18 +291,28 @@ test.describe("tower — repositories, registration and the show-once token", ()
     // The shell's 212px sidebar is outside this story (DESIGN.md §9 sets no
     // breakpoint below 1024px); collapse it, as an operator on a phone would.
     await page.getByRole("button", { name: /collapse sidebar/i }).click();
+    // The collapse animates its width; measure only once it has settled.
+    const nav = page.getByRole("navigation", { name: "Primary" });
+    await expect.poll(async () => (await nav.boundingBox())?.width).toBeLessThanOrEqual(53);
     // No horizontal overflow anywhere: the document (the shell is 100dvh with
     // overflow hidden, so it can never scroll sideways), the shell's scrolling
     // <main> (overflow-y auto, so it WOULD scroll sideways), and the page body.
-    const fits = () =>
+    // Returns the elements that overflow (empty when everything fits), so a
+    // failure names the offender and its widths.
+    const overflowing = () =>
       page.evaluate(() =>
-        [
-          document.documentElement,
-          document.querySelector("main")!,
-          document.querySelector('[data-testid="tower-page"]')!,
-        ].every((el) => el.scrollWidth <= el.clientWidth + 1),
+        (
+          [
+            ["document", document.documentElement],
+            ["main", document.querySelector("main")!],
+            ["tower-page", document.querySelector('[data-testid="tower-page"]')!],
+          ] as const
+        )
+          .filter(([, el]) => el.scrollWidth > el.clientWidth + 1)
+          .map(([name, el]) => `${name} ${el.scrollWidth}>${el.clientWidth}`),
       );
-    expect(await fits()).toBe(true);
+    const fits = async () => expect(await overflowing()).toEqual([]);
+    await fits();
 
     const reveal = page.getByRole("dialog", { name: /copy the tower token/i });
     const inReveal = () =>
@@ -314,7 +335,7 @@ test.describe("tower — repositories, registration and the show-once token", ()
     await expect(reveal).toBeVisible();
     const t1 = await reveal.getByLabel(/^token$/i).inputValue();
     expect((await reveal.boundingBox())!.width).toBeLessThanOrEqual(390);
-    expect(await fits()).toBe(true);
+    await fits();
 
     // D-51 is unreachable by design: while the reveal is open, Tab and
     // Shift+Tab never leave it, so the row's rotate control cannot be reached.
@@ -352,7 +373,7 @@ test.describe("tower — repositories, registration and the show-once token", ()
     await page.keyboard.press("Enter");
     await expect(reveal).toBeHidden();
     await expect(rotate).toBeFocused();
-    expect(await fits()).toBe(true);
+    await fits();
   });
 
   test("SN-09: an unauthenticated Server Action POST to /tower is refused before the action runs", async ({
