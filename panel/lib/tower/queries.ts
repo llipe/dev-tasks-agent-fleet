@@ -13,13 +13,14 @@
  * only. `details` and `hint` are dropped on purpose: for a failed insert they
  * can echo the row, and a token row holds the secret's hash.
  *
- * Later stories add the `tower_apply_push` RPC call (S-222) and the read
- * queries (S-225) to this file.
+ * S-222 adds `applyTowerPush`, the `tower_apply_push` RPC call. Later
+ * stories add the read queries (S-225) to this file.
  */
 
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DatabaseError } from "@/lib/supabase/errors";
+import type { TowerPush } from "@/lib/tower/contract";
 import type { TowerLifecycleStore } from "@/lib/domain/tower-repository-save";
 import {
   TOWER_LAST_USED_INTERVAL_MS,
@@ -241,4 +242,52 @@ export function towerTokenVerifyDeps(client: SupabaseClient): VerifyTowerTokenDe
     lookup: (publicId) => findTowerTokenByPublicId(client, publicId),
     touch: (tokenId, now) => touchTowerTokenLastUsed(client, tokenId, now),
   };
+}
+
+/** What `public.tower_apply_push` did with one push (spec §8.1, §6.1 responses). */
+export type TowerApplyResult =
+  | { outcome: "accepted"; placedEvents: number; ignoredEvents: number }
+  | { outcome: "duplicate" }
+  | { outcome: "unknown_repository" };
+
+/**
+ * Apply one validated push in one transaction (`public.tower_apply_push`,
+ * S-222). `repositoryId` is the token's repository, never a value from the
+ * payload (spec §7 "Scope"). The route (S-223) maps `accepted` to 202,
+ * `duplicate` to 200 and `unknown_repository` to the fixed 401 body (D-76).
+ *
+ * Not retried: an outage answers 500 at once and the CLI resends with the
+ * same `push_id`, which the function recognises (D-25). On any error nothing
+ * was applied, `tower_pushes` included.
+ */
+export async function applyTowerPush(
+  client: SupabaseClient,
+  repositoryId: string,
+  push: TowerPush,
+): Promise<TowerApplyResult> {
+  const r = await client
+    .rpc("tower_apply_push", { p_repository_id: repositoryId, p_push: push })
+    .retry(false);
+  if (r.error) throw dbError("applyTowerPush", r.error);
+  const data = r.data as {
+    outcome?: unknown;
+    placed_events?: unknown;
+    ignored_events?: unknown;
+  } | null;
+  switch (data?.outcome) {
+    case "accepted":
+      if (Number.isInteger(data.placed_events) && Number.isInteger(data.ignored_events)) {
+        return {
+          outcome: "accepted",
+          placedEvents: data.placed_events as number,
+          ignoredEvents: data.ignored_events as number,
+        };
+      }
+      break;
+    case "duplicate":
+      return { outcome: "duplicate" };
+    case "unknown_repository":
+      return { outcome: "unknown_repository" };
+  }
+  throw dbError("applyTowerPush", { message: "unexpected outcome" });
 }
