@@ -1641,7 +1641,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
               (select prosecdef from pg_proc where oid = 'public.tower_apply_push(uuid, jsonb)'::regprocedure) as definer`,
     );
     expect(r.rows[0]).toEqual({ anon: false, authed: false, svc: true, definer: true });
-    // The eight tower.apply_* helpers run inside the definer call as its
+    // The nine tower.apply_* helpers run inside the definer call as its
     // owner; no API role, service_role included, may call one directly (DR-4).
     const helpers = await db.query<{
       fn: string;
@@ -1663,6 +1663,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
       "tower.apply_ensure_parent",
       "tower.apply_log",
       "tower.apply_merge_cell",
+      "tower.apply_merge_pull_requests",
       "tower.apply_place_event",
       "tower.apply_prd",
       "tower.apply_recompute_issue",

@@ -26,8 +26,10 @@ import { describe, expect, it } from "vitest";
 //   - CREATE VIEW with a non-tower name, or reading a non-tower relation;
 //   - INSERT, UPDATE, DELETE, TRUNCATE, MERGE or COPY against a non-tower
 //     table, in a statement or in a function body;
-//   - a DO block that runs dynamic SQL (EXECUTE): its target cannot be read
-//     from the text, so it is refused whatever it names.
+//   - dynamic SQL (EXECUTE) in a DO block, a function body or a prepared
+//     statement: its target cannot be read from the text, so it is refused
+//     whatever it names (verifier S-222 DR-5).
+// Block comments are stripped like line comments before scanning (DR-5).
 
 const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
 const SCHEMA_FILE = /^\d{14}_tower_schema\.sql$/;
@@ -38,12 +40,13 @@ const towerFiles = readdirSync(MIGRATIONS)
   .filter((f) => /^\d{14}_tower_[a-z_]+\.sql$/.test(f))
   .sort();
 
-/** The SQL with `--` line comments removed, so prose can name anything. */
+/** The SQL with line comments (`--`) and block comments removed, so prose can name anything. */
 function stripComments(text: string): string {
   return text
     .split("\n")
     .map((line) => line.replace(/--.*$/, ""))
     .join("\n")
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
     .toLowerCase();
 }
 
@@ -202,6 +205,13 @@ function reachViolations(sql: string): string[] {
   for (const m of sql.matchAll(/\bdo\s+(?:language\s+[a-z]+\s+)?(\$[a-z_]*\$)([\s\S]*?)\1/g)) {
     if (/\bexecute\b/.test(m[2]!)) out.push("runs dynamic SQL in a do block");
   }
+  // Outside DO blocks, EXECUTE runs dynamic SQL in a function body or a
+  // prepared statement; neither target can be read from the text. Trigger
+  // `execute function|procedure` and `grant|revoke execute on` are not that.
+  const outsideDo = sql.replace(/\bdo\s+(?:language\s+[a-z]+\s+)?(\$[a-z_]*\$)[\s\S]*?\1/g, " ");
+  if (/\bexecute\s+(?!(?:function|procedure|on)\b)/.test(outsideDo)) {
+    out.push("runs dynamic SQL with EXECUTE");
+  }
 
   return out;
 }
@@ -225,8 +235,8 @@ describe("S-219 tower migrations are additive (TC-219-17)", () => {
 });
 
 describe("the rule sets themselves (probe SQL)", () => {
-  const later = (sql: string) => violations(sql, false);
-  const strict = (sql: string) => violations(sql, true);
+  const later = (sql: string) => violations(stripComments(sql), false);
+  const strict = (sql: string) => violations(stripComments(sql), true);
 
   it("a later migration may create public.tower_* and tower.* functions and drop or alter tower objects", () => {
     expect(
@@ -352,7 +362,7 @@ describe("the rule sets themselves (probe SQL)", () => {
       "create or replace function public.tower_x(t text) returns void language plpgsql as $body$ begin execute format('truncate %I', t); end $body$;",
       "runs dynamic SQL with EXECUTE",
     ],
-    ["execute some_prepared_statement;", "runs dynamic SQL in a function"],
+    ["execute some_prepared_statement;", "runs dynamic SQL with EXECUTE"],
     [
       "do language plpgsql $body$ begin execute format('alter table %I add x int', 'runs'); end $body$;",
       "runs dynamic SQL in a do block",

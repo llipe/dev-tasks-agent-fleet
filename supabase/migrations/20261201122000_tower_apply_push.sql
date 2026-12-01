@@ -63,6 +63,7 @@
 --   drop function tower.apply_wave(uuid, jsonb, timestamptz, text, timestamptz);
 --   drop function tower.apply_prd(uuid, jsonb, timestamptz);
 --   drop function tower.apply_ensure_parent(uuid, text, text);
+--   drop function tower.apply_merge_pull_requests(jsonb, jsonb, timestamptz);
 --   drop function tower.apply_log(uuid, text, text, text, timestamptz, integer);
 --   drop function tower.apply_merge_cell(jsonb, text, jsonb, text, timestamptz);
 -- =====================================================================
@@ -124,6 +125,52 @@ as $$
   insert into public.tower_observations (issue_id, kind, key, value, observed_at, drift_findings)
   values (p_issue_id, p_kind, p_key, p_value, p_observed_at, p_drift)
   on conflict do nothing
+$$;
+
+-- ---------------------------------------------------------------------
+-- tower.apply_merge_pull_requests(stored, incoming, observed_at)
+--   Linked pull requests (verifier DR-1). Every report -- a snapshot row's
+--   list at that row's content time, or a pull_request_linked event at its
+--   observed_at -- is merged by number: a number not stored is added; a
+--   stored one is replaced only by a strictly newer report (a tie keeps the
+--   stored one). Nothing is removed (D-58). Each element keeps the time of
+--   the report that won (`observed_at`, UTC), and the list is sorted by
+--   number, so the result depends on the set of reports, never on the order
+--   they arrive in. Within one list a repeated number counts once (the last).
+-- ---------------------------------------------------------------------
+create or replace function tower.apply_merge_pull_requests(
+  p_stored      jsonb,
+  p_incoming    jsonb,
+  p_observed_at timestamptz
+)
+returns jsonb
+language sql
+stable
+set search_path = pg_catalog, pg_temp
+as $$
+  with cur as (
+    select x from jsonb_array_elements(coalesce(p_stored, '[]'::jsonb)) as t(x)
+  ),
+  inc as (
+    select distinct on (t.x ->> 'number')
+           t.x || jsonb_build_object('observed_at', to_jsonb(p_observed_at)) as x
+      from jsonb_array_elements(coalesce(p_incoming, '[]'::jsonb)) with ordinality as t(x, ord)
+     order by t.x ->> 'number', t.ord desc
+  ),
+  merged as (
+    select cur.x
+      from cur
+     where not exists (select 1 from inc
+                        where inc.x ->> 'number' = cur.x ->> 'number'
+                          and p_observed_at > (cur.x ->> 'observed_at')::timestamptz)
+    union all
+    select inc.x
+      from inc
+     where not exists (select 1 from cur
+                        where cur.x ->> 'number' = inc.x ->> 'number'
+                          and not (p_observed_at > (cur.x ->> 'observed_at')::timestamptz))
+  )
+  select coalesce(jsonb_agg(x order by (x ->> 'number')::bigint), '[]'::jsonb) from merged
 $$;
 
 -- ---------------------------------------------------------------------
@@ -339,7 +386,7 @@ begin
       insert into public.tower_issues (
         repository_id, number, title, prd_id, wave_id,
         subtasks_done, subtasks_total, coverage_gate, coverage_gate_reason,
-        drift_findings, pull_requests, content_observed_at)
+        drift_findings, content_observed_at)
       values (
         p_repository_id, v_number, p_issue ->> 'title',
         v_prd_id,
@@ -349,7 +396,6 @@ begin
         p_issue -> 'coverage_gate' ->> 'value',
         p_issue -> 'coverage_gate' ->> 'reason',
         (p_issue ->> 'drift_findings')::integer,
-        coalesce(p_issue -> 'pull_requests', '[]'::jsonb),
         v_content)
       returning * into v_row;
     else
@@ -380,9 +426,6 @@ begin
              drift_findings       = case when p_issue ? 'drift_findings'
                                          then (p_issue ->> 'drift_findings')::integer
                                          else i.drift_findings end,
-             pull_requests        = case when p_issue ? 'pull_requests'
-                                         then p_issue -> 'pull_requests'
-                                         else i.pull_requests end,
              content_observed_at  = v_content
        where i.id = v_row.id
        returning * into v_row;
@@ -393,7 +436,16 @@ begin
   for v_step in select key, value from jsonb_each(v_steps) loop
     v_cells := tower.apply_merge_cell(v_cells, v_step.key, v_step.value, p_branch, p_received_at);
   end loop;
-  update public.tower_issues set steps = v_cells where id = v_row.id;
+  -- Linked pull requests merge by number whether or not the row is newer,
+  -- like cells (verifier DR-1); an omitted list reports nothing.
+  update public.tower_issues
+     set steps         = v_cells,
+         pull_requests = case when p_issue ? 'pull_requests'
+                              then tower.apply_merge_pull_requests(pull_requests,
+                                                                   p_issue -> 'pull_requests',
+                                                                   v_content)
+                              else pull_requests end
+   where id = v_row.id;
 
   v_drift := (p_issue ->> 'drift_findings')::integer;
   for v_step in select key, value from jsonb_each(v_steps) loop
@@ -423,7 +475,7 @@ $$;
 --     block_raised        -> log a raise under `owner` (on_owner) or `other`
 --     block_cleared       -> log a clear under both `owner` and `other` (D-63)
 --     changes_requested   -> log the review id
---     pull_request_linked -> folded into pull_requests by the recompute
+--     pull_request_linked -> merged into pull_requests by number (DR-1)
 --     session_ended       -> issue: summed by the recompute; wave: added to
 --                            the wave's tokens_total and models here (D-46)
 -- ---------------------------------------------------------------------
@@ -479,8 +531,13 @@ begin
       when 'changes_requested' then
         perform tower.apply_log(o_issue_id, 'review', v_ev ->> 'review_id', 'changes_requested',
                                 v_e.observed_at, null);
+      when 'pull_request_linked' then
+        update public.tower_issues
+           set pull_requests = tower.apply_merge_pull_requests(
+                 pull_requests, jsonb_build_array(v_ev -> 'pull_request'), v_e.observed_at)
+         where id = o_issue_id;
       else
-        null;  -- pull_request_linked, session_ended: read by the recompute
+        null;  -- session_ended: summed by the recompute
     end case;
   else
     select w.id into o_wave_id
@@ -545,9 +602,6 @@ $$;
 --   Counts: placed events, their distinct workflow agents, tokens (input plus
 --     output) and models of their session_ended usage; tokens stay null when
 --     no session ended (FR-27).
---   pull_requests: the stored list (the newest snapshot's) updated by number
---     with every placed pull_request_linked newer than the row's content
---     time, in observed_at order; folding twice gives the same list.
 -- ---------------------------------------------------------------------
 create or replace function tower.apply_recompute_issue(p_issue_id uuid)
 returns void
@@ -564,9 +618,6 @@ declare
   v_open        timestamptz;
   v_total       interval := interval '0';
   v_open_other  timestamptz;
-  v_prs         jsonb;
-  v_pr          jsonb;
-  v_ev          record;
 begin
   select * into v_row from public.tower_issues where id = p_issue_id;
   if not found or v_row.summary_final_at is not null then
@@ -623,25 +674,6 @@ begin
     end if;
   end loop;
 
-  v_prs := v_row.pull_requests;
-  for v_ev in
-    select e.payload -> 'event' -> 'pull_request' as pr
-      from public.tower_events e
-     where e.repository_id = v_row.repository_id and e.issue_number = v_row.number
-       and e.placed and e.kind = 'pull_request_linked'
-       and (v_row.content_observed_at is null or e.observed_at > v_row.content_observed_at)
-     order by e.observed_at, e.push_id
-  loop
-    v_pr := v_ev.pr;
-    if exists (select 1 from jsonb_array_elements(v_prs) x where x ->> 'number' = v_pr ->> 'number') then
-      select jsonb_agg(case when x ->> 'number' = v_pr ->> 'number' then v_pr else x end order by ord)
-        into v_prs
-        from jsonb_array_elements(v_prs) with ordinality as t(x, ord);
-    else
-      v_prs := v_prs || jsonb_build_array(v_pr);
-    end if;
-  end loop;
-
   update public.tower_issues i
      set rework_count           = cardinality(v_gate_keys) + cardinality(v_audit_keys)
                                   + cardinality(v_review_keys),
@@ -652,7 +684,6 @@ begin
                                              and o.key = 'owner' and o.value = 'raised'),
          blocked_on_owner_since = v_open,
          blocked                = v_open_other is not null,
-         pull_requests          = v_prs,
          first_observed_at      = least(
            (select min(o.observed_at) from public.tower_observations o where o.issue_id = p_issue_id),
            (select min(e.observed_at) from public.tower_events e
@@ -841,6 +872,8 @@ revoke execute on function tower.apply_merge_cell(jsonb, text, jsonb, text, time
 revoke execute on function tower.apply_log(uuid, text, text, text, timestamptz, integer)
   from public, anon, authenticated, service_role;
 revoke execute on function tower.apply_ensure_parent(uuid, text, text)
+  from public, anon, authenticated, service_role;
+revoke execute on function tower.apply_merge_pull_requests(jsonb, jsonb, timestamptz)
   from public, anon, authenticated, service_role;
 revoke execute on function tower.apply_prd(uuid, jsonb, timestamptz)
   from public, anon, authenticated, service_role;

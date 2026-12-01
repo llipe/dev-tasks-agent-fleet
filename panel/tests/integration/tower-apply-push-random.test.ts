@@ -229,7 +229,14 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
       for (const n of ISSUES) {
         for (let e = 0; e < 4; e++) {
           const time = nextTime(n);
-          const kind = pick(rand, ["gate", "review", "raise", "clear", "link"] as const);
+          // Every issue gets one non-owner raise and one clear (at random times),
+          // so the D-72 walk is exercised at every seed; the rest are random.
+          const kind =
+            e === 0
+              ? ("raise_other" as const)
+              : e === 1
+                ? ("clear" as const)
+                : pick(rand, ["gate", "review", "raise", "clear", "link"] as const);
           const id = uuid(rand);
           if (kind === "gate") {
             const step = pick(rand, GATES);
@@ -261,8 +268,8 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
                 { pushId: id },
               ),
             );
-          } else if (kind === "raise") {
-            const onOwner = rand() < 0.6;
+          } else if (kind === "raise" || kind === "raise_other") {
+            const onOwner = kind === "raise" && rand() < 0.6;
             log.push({
               issue: n,
               kind: "block",
