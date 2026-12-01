@@ -220,18 +220,6 @@ jobs:
       - name: E2E (Playwright)
         run: pnpm --filter panel run test:e2e
 
-      # TEMPORARY (S-227, PR #536): proves the SC-01 fix in the order that
-      # failed (tower-ingest-smoke before tower-repositories). Removed in the
-      # next commit once the run id is recorded.
-      - name: TEMP S-227 — tower specs in the failing order, repeated
-        run: |
-          pnpm --filter panel exec playwright test tower-ingest-smoke tower-repositories --repeat-each=5
-          for i in 1 2 3 4 5; do
-            echo "::group::failing-order sequence $i of 5"
-            pnpm --filter panel exec playwright test tower-ingest-smoke tower-repositories
-            echo "::endgroup::"
-          done
-
       - name: Dependency audit (pnpm audit)
         # Runs a resilient wrapper (panel/scripts/audit.mjs): a real high/
         # critical advisory fails the gate, a clean/moderate-only audit passes,
