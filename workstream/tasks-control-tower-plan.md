@@ -169,7 +169,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 4.27 [panel] DR-4: TC-222-35 shows the `tower.apply_*` helpers are not executable by `service_role`, anon or authenticated (owner only); `definer-grants.test.ts` lists `tower_apply_push(uuid,jsonb)`
   - [x] 4.28 [panel] DR-5: `tower-migrations.test.ts` strips block comments and refuses dynamic `EXECUTE` outside DO blocks too; proven with a temporary probe migration
   - [x] 4.29 [repo root] Name DR-3 (an omitted scalar on first insert is order-dependent under spec §8.2; routed to `product-engineer`) in the PR's known limitations; no code change
-  - [ ] 4.30 [supabase, panel] Re-run the local gates and CI on the new head
+  - [x] 4.30 [supabase, panel] Re-run the local gates and CI on the new head
 
 - [ ] 5.0 Implement Story S-223: `POST /api/tower/ingest`: authenticate, cap, validate, apply — [#491](https://github.com/llipe/dev-tasks-agent-fleet/issues/491)
 
