@@ -26,6 +26,12 @@
  *     (D-67, D-75). Integers stored in `integer` columns are also capped at
  *     2,147,483,647 and token counts at 2^53 − 1, so a valid push can never
  *     overflow a column of the S-219 schema.
+ *   - Every string kept in the normalized push, and every key and string in
+ *     `lanes`, is free of U+0000 and unpaired UTF-16 surrogates; a timestamp
+ *     has a year from 0001 to 9999 and a UTC offset within ±15:59. These are
+ *     the values PostgreSQL accepts, so a valid push never fails in the apply
+ *     function as a 500 (verifier DR-1). Timestamps keep the offset as sent;
+ *     S-222 compares them as `timestamptz`, never as text.
  *   - A PRD slug, a wave key within its PRD and an issue number appear at most
  *     once per snapshot, since each is the natural key the apply function
  *     upserts on (S-222).
@@ -254,6 +260,43 @@ const BAD = Symbol("bad");
 type Checked<V> = V | typeof BAD;
 
 const DAY_MS = 86_400_000;
+
+/**
+ * PostgreSQL `text` and `jsonb` refuse U+0000, and a lone UTF-16 surrogate
+ * cannot be encoded as UTF-8, so either would fail inside the apply function
+ * (S-222) as a 500 instead of a 422 (verifier DR-1).
+ */
+const UNSAFE_TEXT = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const UNSAFE_TEXT_MESSAGE = "must not contain a NUL character or an unpaired UTF-16 surrogate";
+
+/** PostgreSQL `timestamptz` input refuses a UTC offset of 16 hours or more (DR-1). */
+const MAX_OFFSET_HOURS = 15;
+
+function isStorableText(value: string): boolean {
+  return !UNSAFE_TEXT.test(value);
+}
+
+/**
+ * Every key and string anywhere inside `value` is storable. Iterative, so a
+ * deeply nested block cannot overflow the stack.
+ */
+function isStorableJson(value: unknown): boolean {
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (typeof node === "string") {
+      if (!isStorableText(node)) return false;
+    } else if (Array.isArray(node)) {
+      for (const item of node) stack.push(item);
+    } else if (node !== null && typeof node === "object") {
+      for (const [name, item] of Object.entries(node)) {
+        if (!isStorableText(name)) return false;
+        stack.push(item);
+      }
+    }
+  }
+  return true;
+}
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const TIMESTAMP =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/;
@@ -316,6 +359,7 @@ function checkString(
   min = 1,
 ): Checked<string> {
   if (typeof value !== "string") return ctx.fail(path, "must be a string");
+  if (!isStorableText(value)) return ctx.fail(path, UNSAFE_TEXT_MESSAGE);
   if (value.length < min) return ctx.fail(path, "must not be empty");
   if (value.length > max) return ctx.fail(path, `must be at most ${max} characters`);
   return value;
@@ -366,7 +410,8 @@ function checkTimestamp(ctx: Context, value: unknown, path: string): Checked<str
     hour > 23 ||
     minute > 59 ||
     second > 59 ||
-    offH > 23 ||
+    year < 1 ||
+    offH > MAX_OFFSET_HOURS ||
     offM > 59
   ) {
     return ctx.fail(path, "must be a valid date and time");
@@ -720,6 +765,8 @@ function checkLanes(ctx: Context, value: unknown, path: string): Checked<Lanes> 
     );
   }
   if (ctx.errors.length !== before) return BAD;
+  // The block is stored untouched, so every key and string in it must be storable.
+  if (!isStorableJson(value)) return ctx.fail(path, UNSAFE_TEXT_MESSAGE);
   try {
     // A deep copy, so the stored block cannot alias the caller's object.
     return JSON.parse(JSON.stringify(value)) as Lanes;

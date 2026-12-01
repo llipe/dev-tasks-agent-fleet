@@ -5,6 +5,7 @@
 | Version | Date       | Summary                                                        | Author    |
 | ------- | ---------- | -------------------------------------------------------------- | --------- |
 | 1.0     | 2026-12-01 | First version: envelope, both push kinds, seven event kinds, limits, responses (S-221, #489). | developer |
+| 1.1     | 2026-12-01 | Text and timestamps must be storable: no NUL or unpaired surrogate, years 0001 to 9999, offsets within ±15:59 (verifier DR-1). | developer |
 
 This document is the contract a sender (the dev-tasks CLI, `dev-tasks tower sync` and `emit`) builds against. It describes one HTTP request, the two kinds of push it carries, and every answer the panel gives. You do not need to read the panel's code to send a push.
 
@@ -51,7 +52,7 @@ A push is one JSON object: an envelope plus the fields of its kind.
 
 ### Timestamps
 
-A timestamp is an RFC 3339 date-time with a time zone: `2026-11-26T14:03:11Z` or `2026-11-26T16:03:11.123+02:00`. Up to nine fractional digits are accepted.
+A timestamp is an RFC 3339 date-time with a time zone: `2026-11-26T14:03:11Z` or `2026-11-26T16:03:11.123+02:00`. Up to nine fractional digits are accepted. The year is from 0001 to 9999 (year 0000 is refused) and the UTC offset is at most 15:59 either way (`+16:00` is refused), which is the range PostgreSQL stores. A timestamp is stored with the instant it names; the offset you send is not kept as text.
 
 - Every timestamp in a push — `sent_at`, every `observed_at`, `blocked_on_owner.since` and `lanes.observed_at` — is refused when it is more than 5 minutes after the panel's clock. Exactly 5 minutes is accepted.
 - `sent_at` is refused when it is more than `push_retention_days` (a panel setting, 30 days by default) before the panel's clock, because a push that old could no longer be recognised as a duplicate. Exactly `push_retention_days` is accepted. Only `sent_at` is checked against this; an old `observed_at` is fine.
@@ -664,6 +665,8 @@ An `event` reports one thing that happened. It adds one `event` object. Every ev
 | `pull_requests` per issue                                                           | 20                            |
 | `lanes.crew`; `lanes.waiting_on_owner`                                              | 20; 50                        |
 | Body                                                                                | 1 MiB                         |
+
+**Storable text.** No string may contain the NUL character (U+0000) or an unpaired UTF-16 surrogate (a JSON escape such as `\ud800` with no partner). This applies to every field above and to every key and string anywhere inside `lanes`, which is stored untouched; it is refused with 422 and the path of the field, or `lanes` for anything inside the lanes block. A properly paired surrogate (any emoji) is fine. Unknown fields outside `lanes` are dropped before storage, so they are not checked.
 
 Lengths count UTF-16 code units, as JavaScript's `String.length` does. Identifiers (`push_id`, `repository`, `branch`, `slug`, `key`, `review_id`, `model`, `url`, `ref`, `state`, `base`, `workflow_agent`) must not be empty.
 
