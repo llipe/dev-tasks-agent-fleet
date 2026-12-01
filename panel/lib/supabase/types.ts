@@ -356,3 +356,200 @@ export interface VScheduleRow extends ScheduleRow {
   last_run_outcome: RunOutcome | null;
   last_run_finished_at: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// Control Tower Wave A (S-219, #487). Hand-written to match
+// `supabase/migrations/20261201120000_tower_schema.sql` (spec §5.1, §5.2).
+// The token's `secret_hash` is deliberately absent from `TowerTokenRow`: only
+// the token module (S-220) reads it, server-side, and it must never appear in a
+// row type the panel can pass to the client.
+// ---------------------------------------------------------------------------
+
+/** The result of one issue step or wave stage (spec §5.2, D-08, D-31). */
+export type TowerResult = "passed" | "failed" | "skipped" | "in_progress" | "pending";
+/** Issue-step keys, in contract order (spec §5.2, D-49). */
+export type TowerStepKey =
+  | "plan"
+  | "test_design"
+  | "build"
+  | "quality_gates"
+  | "coverage_gate"
+  | "fidelity_audit"
+  | "merged"
+  | "shipped";
+/** Wave-stage keys, in contract order (spec §5.2, D-49). */
+export type TowerStageKey =
+  | "refine"
+  | "spec"
+  | "stories"
+  | "publish"
+  | "plan"
+  | "build"
+  | "audit"
+  | "ship";
+export type TowerEvidenceKind = "file" | "pull_request" | "gate" | "issue";
+export type TowerPushKind = "snapshot" | "event";
+export type TowerPushOutcome =
+  | "accepted"
+  | "duplicate"
+  | "rejected_payload"
+  | "rejected_size"
+  | "rejected_repository";
+export type TowerRoadmapStatus = "not_started" | "in_progress" | "done";
+export type TowerCoverageGate = "PASS" | "FAIL" | "SKIPPED";
+export type TowerEventKind =
+  | "step_result"
+  | "stage_result"
+  | "block_raised"
+  | "block_cleared"
+  | "pull_request_linked"
+  | "changes_requested"
+  | "session_ended";
+export type TowerObservationKind = "step" | "block" | "review";
+
+/**
+ * One result cell. The database enforces only the key and `result`; the
+ * ingestion contract (S-221) enforces the rest, including `reason` on `skipped`.
+ */
+export interface TowerCell {
+  result: TowerResult;
+  observed_at: string;
+  received_at: string;
+  reason: string | null;
+  evidence: { kind: TowerEvidenceKind; ref: string } | null;
+  branch: string;
+}
+
+/** A missing key means "not reported" (FR-27), distinct from `pending`. */
+export type TowerSteps = Partial<Record<TowerStepKey, TowerCell>>;
+export type TowerStages = Partial<Record<TowerStageKey, TowerCell>>;
+
+export interface TowerRepositoryRow {
+  id: string;
+  /** Lowercase `owner/name` (D-50). */
+  full_name: string;
+  /** Per-repository override, 1–720, or null for the `tower.config` default (D-29). */
+  stale_threshold_hours: number | null;
+  last_accepted_at: string | null;
+  last_received_at: string | null;
+  last_push_outcome: TowerPushOutcome | null;
+  /** Reserved for Wave C (D-18). */
+  lanes: Json | null;
+  lanes_observed_at: string | null;
+  created_at: string;
+}
+
+export interface TowerTokenRow {
+  id: string;
+  repository_id: string;
+  public_id: string;
+  created_at: string;
+  revoked_at: string | null;
+  last_used_at: string | null;
+}
+
+export interface TowerChangeMarkerRow {
+  repository_id: string;
+  seq: number;
+  changed_at: string;
+}
+
+export interface TowerPushRow {
+  id: number;
+  repository_id: string;
+  push_id: string | null;
+  kind: TowerPushKind | null;
+  outcome: TowerPushOutcome;
+  contract_version: number | null;
+  branch: string | null;
+  is_default_branch: boolean | null;
+  received_at: string;
+}
+
+export interface TowerPrdRow {
+  id: string;
+  repository_id: string;
+  slug: string;
+  title: string | null;
+  roadmap_status: TowerRoadmapStatus | null;
+  content_observed_at: string | null;
+  last_activity_at: string | null;
+  hidden_at: string | null;
+  created_at: string;
+}
+
+export interface TowerWaveRow {
+  id: string;
+  prd_id: string;
+  key: string;
+  name: string | null;
+  scope: string | null;
+  position: number;
+  stages: TowerStages;
+  content_observed_at: string | null;
+  first_observed_at: string | null;
+  shipped_at: string | null;
+  tokens_total: number | null;
+  models: string[];
+  hidden_at: string | null;
+  created_at: string;
+}
+
+export interface TowerIssueRow {
+  id: string;
+  repository_id: string;
+  prd_id: string | null;
+  wave_id: string | null;
+  number: number;
+  title: string | null;
+  steps: TowerSteps;
+  subtasks_done: number | null;
+  subtasks_total: number | null;
+  coverage_gate: TowerCoverageGate | null;
+  coverage_gate_reason: string | null;
+  drift_findings: number | null;
+  pull_requests: Json[];
+  blocked_on_owner_since: string | null;
+  blocked: boolean;
+  content_observed_at: string | null;
+  first_observed_at: string | null;
+  shipped_at: string | null;
+  rework_count: number;
+  rework_keys: string[];
+  waiting_seconds: number;
+  waiting_reported: boolean;
+  event_count: number;
+  workflow_agents: string[];
+  tokens_total: number | null;
+  models: string[];
+  summary_final_at: string | null;
+  hidden_at: string | null;
+  created_at: string;
+}
+
+export interface TowerEventRow {
+  id: string;
+  repository_id: string;
+  push_id: string;
+  kind: TowerEventKind;
+  issue_number: number | null;
+  prd_slug: string | null;
+  wave_key: string | null;
+  workflow_agent: string | null;
+  observed_at: string;
+  received_at: string;
+  payload: Json;
+  placed: boolean;
+}
+
+export interface TowerObservationRow {
+  id: number;
+  issue_id: string;
+  kind: TowerObservationKind;
+  /** A step key, `owner` / `other` for a block (D-72), or a review id. */
+  key: string;
+  /** A result, `raised` / `cleared`, or `changes_requested`. */
+  value: string;
+  observed_at: string;
+  drift_findings: number | null;
+}
