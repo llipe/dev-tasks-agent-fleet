@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   TOWER_REPOSITORY_NAME_MAX,
@@ -26,6 +27,7 @@ function fakeStore(overrides: Partial<TowerLifecycleStore> = {}): TowerLifecycle
     insertRepository: vi.fn(async () => ({ id: ID })),
     insertChangeMarker: vi.fn(async () => {}),
     insertToken: vi.fn(async () => "ok" as const),
+    rotateToken: vi.fn(async () => "ok" as const),
     revokeActiveToken: vi.fn(async () => 1),
     repositoryExists: vi.fn(async () => true),
     deleteRepository: vi.fn(async () => true),
@@ -137,6 +139,33 @@ describe("resolveRegisterTowerRepository", () => {
     }
   });
 
+  it("returns exactly ok, repositoryId, fullName and token: no hash or secret field", async () => {
+    const r = await resolveRegisterTowerRepository("llipe/riel", { store: fakeStore(), generate });
+    expect(Object.keys(r).sort()).toEqual(["fullName", "ok", "repositoryId", "token"]);
+  });
+
+  it("returns rollback_failed, not database_error, when the cleanup delete also fails (D-6)", async () => {
+    const store = fakeStore({ insertToken: throws(), deleteRepository: throws() });
+    const r = await resolveRegisterTowerRepository("llipe/riel", {
+      store,
+      generate: markedGenerate,
+    });
+    expect(Object.keys(r).sort()).toEqual(["code", "message", "ok"]);
+    expect(r).toMatchObject({ ok: false, code: "rollback_failed" });
+    expect(!r.ok && r.message).toMatch(/remove it/i);
+    expect(store.deleteRepository).toHaveBeenCalledWith(ID);
+    expect(JSON.stringify(r)).not.toContain(SECRET_MARK);
+  });
+
+  it("a token insert that reports not_found or active_exists also rolls back", async () => {
+    for (const outcome of ["not_found", "active_exists"] as const) {
+      const store = fakeStore({ insertToken: vi.fn(async () => outcome) });
+      const r = await resolveRegisterTowerRepository("llipe/riel", { store, generate });
+      expect(r).toMatchObject({ ok: false, code: "database_error" });
+      expect(store.deleteRepository).toHaveBeenCalledWith(ID);
+    }
+  });
+
   it("a failing repository insert is a database_error", async () => {
     const r = await resolveRegisterTowerRepository("llipe/riel", {
       generate,
@@ -146,60 +175,47 @@ describe("resolveRegisterTowerRepository", () => {
   });
 });
 
-describe("resolveRotateTowerToken", () => {
-  it("revokes the active token before inserting the new one, and returns it", async () => {
-    const order: string[] = [];
-    const store = fakeStore({
-      revokeActiveToken: vi.fn(async () => {
-        order.push("revoke");
-        return 1;
-      }),
-      insertToken: vi.fn(async () => {
-        order.push("insert");
-        return "ok" as const;
-      }),
-    });
+describe("resolveRotateTowerToken (one atomic store call, S-220-AC-5)", () => {
+  it("rotates in one store call with the new public id and hash, and returns the token once", async () => {
+    const store = fakeStore();
     const r = await resolveRotateTowerToken(ID, { store, generate });
-    expect(r).toMatchObject({ ok: true });
-    expect(order).toEqual(["revoke", "insert"]);
+    expect(Object.keys(r).sort()).toEqual(["ok", "token"]);
+    if (!r.ok) throw new Error("expected ok");
+    expect(store.rotateToken).toHaveBeenCalledTimes(1);
+    const [repoId, publicId, hash] = vi.mocked(store.rotateToken).mock.calls[0]!;
+    expect(repoId).toBe(ID);
+    expect(r.token.startsWith(`twr_${publicId}.`)).toBe(true);
+    expect(
+      Buffer.from(hash).equals(createHash("sha256").update(r.token.split(".")[1]!).digest()),
+    ).toBe(true);
+    // No separate revoke or insert: the two happen in one transaction.
+    expect(store.revokeActiveToken).not.toHaveBeenCalled();
+    expect(store.insertToken).not.toHaveBeenCalled();
   });
 
-  it("issues a token after a revoke (no active token, D-51)", async () => {
-    const store = fakeStore({ revokeActiveToken: vi.fn(async () => 0) });
-    await expect(resolveRotateTowerToken(ID, { store, generate })).resolves.toMatchObject({
-      ok: true,
-    });
-  });
-
-  it("maps a missing repository to not_found and a lost race to conflict", async () => {
-    await expect(
-      resolveRotateTowerToken(ID, {
+  it("maps not_found and conflict, and returns no token with them", async () => {
+    for (const [outcome, code] of [
+      ["not_found", "not_found"],
+      ["conflict", "conflict"],
+    ] as const) {
+      const r = await resolveRotateTowerToken(ID, {
+        store: fakeStore({ rotateToken: vi.fn(async () => outcome) }),
         generate,
-        store: fakeStore({ insertToken: vi.fn(async () => "not_found" as const) }),
-      }),
-    ).resolves.toMatchObject({ ok: false, code: "not_found" });
-    await expect(
-      resolveRotateTowerToken(ID, {
-        generate,
-        store: fakeStore({ insertToken: vi.fn(async () => "active_exists" as const) }),
-      }),
-    ).resolves.toMatchObject({ ok: false, code: "conflict" });
+      });
+      expect(Object.keys(r).sort()).toEqual(["code", "message", "ok"]);
+      expect(r).toMatchObject({ ok: false, code });
+    }
   });
 
-  it("says whether the old token is still active when the database fails", async () => {
-    const beforeRevoke = await resolveRotateTowerToken(ID, {
-      store: fakeStore({ revokeActiveToken: throws() }),
+  it("a failed rotation says the old token is still active and leaks nothing", async () => {
+    const r = await resolveRotateTowerToken(ID, {
+      store: fakeStore({ rotateToken: throws() }),
       generate: markedGenerate,
     });
-    expect(beforeRevoke).toMatchObject({ ok: false, code: "database_error" });
-    expect(!beforeRevoke.ok && beforeRevoke.message).toMatch(/still active/);
-    const afterRevoke = await resolveRotateTowerToken(ID, {
-      store: fakeStore({ insertToken: throws() }),
-      generate: markedGenerate,
-    });
-    expect(afterRevoke).toMatchObject({ ok: false, code: "database_error" });
-    expect(!afterRevoke.ok && afterRevoke.message).toMatch(/revoked/);
-    expect(JSON.stringify([beforeRevoke, afterRevoke])).not.toContain(SECRET_MARK);
+    expect(Object.keys(r).sort()).toEqual(["code", "message", "ok"]);
+    expect(r).toMatchObject({ ok: false, code: "database_error" });
+    expect(!r.ok && r.message).toMatch(/old token is still active/);
+    expect(JSON.stringify(r)).not.toContain(SECRET_MARK);
   });
 
   it("rejects an id that is not a UUID", async () => {
@@ -210,7 +226,7 @@ describe("resolveRotateTowerToken", () => {
         code: "invalid_id",
       });
     }
-    expect(store.revokeActiveToken).not.toHaveBeenCalled();
+    expect(store.rotateToken).not.toHaveBeenCalled();
   });
 });
 

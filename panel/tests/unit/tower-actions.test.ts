@@ -15,6 +15,7 @@ const store = {
   insertRepository: vi.fn(async () => ({ id: ID })),
   insertChangeMarker: vi.fn(async () => {}),
   insertToken: vi.fn(async () => "ok" as const),
+  rotateToken: vi.fn(async () => "ok" as const),
   revokeActiveToken: vi.fn(async () => 1),
   repositoryExists: vi.fn(async () => true),
   deleteRepository: vi.fn(async () => true),
@@ -57,15 +58,17 @@ describe("tower Server Actions", () => {
   it("registerTowerRepository returns the plain token once, through the service-role store", async () => {
     const r = await actions.registerTowerRepository("Llipe/Riel");
     expect(r).toMatchObject({ ok: true, repositoryId: ID, fullName: "llipe/riel" });
+    expect(Object.keys(r).sort()).toEqual(["fullName", "ok", "repositoryId", "token"]);
     expect(towerLifecycleStore).toHaveBeenCalledWith(fakeClient);
     expect(store.insertRepository).toHaveBeenCalledWith("llipe/riel");
     if (r.ok) expect(r.token).toMatch(/^twr_[a-z2-7]{12}\.[A-Za-z0-9_-]{43}$/);
   });
 
-  it("rotateTowerToken returns a new token", async () => {
+  it("rotateTowerToken returns a new token from one atomic store call", async () => {
     const r = await actions.rotateTowerToken(ID);
-    expect(r).toMatchObject({ ok: true });
-    expect(store.revokeActiveToken).toHaveBeenCalledWith(ID);
+    expect(Object.keys(r).sort()).toEqual(["ok", "token"]);
+    expect(store.rotateToken).toHaveBeenCalledTimes(1);
+    expect(store.revokeActiveToken).not.toHaveBeenCalled();
   });
 
   it("revoke, remove and threshold return typed results", async () => {

@@ -2,14 +2,16 @@
  * S-220 (#488) — Control Tower lifecycle queries (spec §5.1, §6.3, §7).
  *
  * PostgREST through the service-role client (the tower tables are RLS
- * deny-all, D-22). Each helper is one request, so each is one statement. The
- * schema is the final authority: the name pattern, the threshold range, the
- * public-id alphabet, the 32-byte hash and the one-active-token index are all
- * CHECKs or indexes of `20261201120000_tower_schema.sql`.
+ * deny-all, D-22). Each helper is one request, so each is one transaction;
+ * rotation is the `public.tower_rotate_token` RPC so that its revoke and insert
+ * share one. The schema is the final authority: the name pattern, the
+ * threshold range, the public-id alphabet, the 32-byte hash and the
+ * one-active-token index are all CHECKs or indexes of
+ * `20261201120000_tower_schema.sql`.
  *
  * Errors become a `DatabaseError` built from the Postgres code and message
- * only. The `details` field is dropped on purpose: for a failed insert it can
- * echo the row, and a token row holds the secret's hash.
+ * only. `details` and `hint` are dropped on purpose: for a failed insert they
+ * can echo the row, and a token row holds the secret's hash.
  *
  * Later stories add the `tower_apply_push` RPC call (S-222) and the read
  * queries (S-225) to this file.
@@ -94,6 +96,29 @@ export async function insertTowerToken(
   return "ok";
 }
 
+/**
+ * Revoke the active token and insert the new one in one transaction
+ * (`public.tower_rotate_token`, spec §5.1, S-220-AC-5). Only the public id and
+ * the hash reach the database. On any error nothing changed: the old token is
+ * still active.
+ */
+export async function rotateTowerTokenAtomically(
+  client: SupabaseClient,
+  repositoryId: string,
+  publicId: string,
+  secretHash: Uint8Array,
+): Promise<"ok" | "not_found" | "conflict"> {
+  const r = await client.rpc("tower_rotate_token", {
+    p_repository_id: repositoryId,
+    p_public_id: publicId,
+    p_secret_hash: toBytea(secretHash),
+  });
+  if (r.error) throw dbError("rotateTowerTokenAtomically", r.error);
+  const outcome = (r.data as { outcome?: unknown } | null)?.outcome;
+  if (outcome === "ok" || outcome === "not_found" || outcome === "conflict") return outcome;
+  throw dbError("rotateTowerTokenAtomically", { message: "unexpected outcome" });
+}
+
 /** Revoke the repository's active token, if any; returns how many rows were revoked (0 or 1). */
 export async function revokeActiveTowerToken(
   client: SupabaseClient,
@@ -156,7 +181,10 @@ export async function findTowerTokenByPublicId(
     .from("tower_tokens")
     .select("id, repository_id, secret_hash, revoked_at, last_used_at")
     .eq("public_id", publicId)
-    .maybeSingle();
+    .maybeSingle()
+    // Fail fast: during an outage the ingest route answers 500 at once instead
+    // of waiting out postgrest-js's backoff on an idempotent read (verifier D-2).
+    .retry(false);
   if (r.error) throw dbError("findTowerTokenByPublicId", r.error);
   if (!r.data) return null;
   const row = r.data as {
@@ -199,6 +227,7 @@ export function towerLifecycleStore(client: SupabaseClient): TowerLifecycleStore
     insertRepository: (fullName) => insertTowerRepository(client, fullName),
     insertChangeMarker: (id) => insertTowerChangeMarker(client, id),
     insertToken: (id, publicId, hash) => insertTowerToken(client, id, publicId, hash),
+    rotateToken: (id, publicId, hash) => rotateTowerTokenAtomically(client, id, publicId, hash),
     revokeActiveToken: (id) => revokeActiveTowerToken(client, id),
     repositoryExists: (id) => towerRepositoryExists(client, id),
     deleteRepository: (id) => deleteTowerRepository(client, id),

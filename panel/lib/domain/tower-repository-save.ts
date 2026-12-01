@@ -11,9 +11,11 @@
  *   error maps to `database_error` with a fixed message.
  * - Imports nothing server-only: names and thresholds can be checked in the
  *   browser with the same functions (spec §10.2).
- * - Rotate revokes the active token, then inserts the new one. The one-active
- *   index is partial and cannot be deferred, so the order matters. A lost race
- *   with a concurrent rotation is `conflict`, never two active tokens (D-11).
+ * - Rotate revokes the active token and inserts the new one in one transaction
+ *   (`public.tower_rotate_token`, spec §5.1): a failure leaves the old token
+ *   active, and concurrent rotations never leave two active tokens (D-11).
+ * - A register that fails after the repository row exists deletes it again;
+ *   if that delete fails too, the result is `rollback_failed`, not swallowed.
  * - Revoke with no active token is a no-op `ok`; rotate after revoke issues a
  *   token (D-51).
  * - The stale threshold is an integer 1–720, or null for the panel default (D-29).
@@ -39,7 +41,8 @@ export type TowerErrorCode =
   | "not_found"
   | "invalid_threshold"
   | "conflict"
-  | "database_error";
+  | "database_error"
+  | "rollback_failed";
 
 export type TowerFailure = { ok: false; code: TowerErrorCode; message: string };
 export type TowerActionResult = { ok: true } | TowerFailure;
@@ -59,6 +62,17 @@ export interface TowerLifecycleStore {
     publicId: string,
     secretHash: Uint8Array,
   ): Promise<"ok" | "not_found" | "active_exists">;
+  /**
+   * Revoke the active token and insert the new one in ONE transaction
+   * (`public.tower_rotate_token`). On any failure nothing changes: the old token
+   * stays active. `not_found`: the repository is gone. `conflict`: another token
+   * became active in between.
+   */
+  rotateToken(
+    repositoryId: string,
+    publicId: string,
+    secretHash: Uint8Array,
+  ): Promise<"ok" | "not_found" | "conflict">;
   /** Revoke the active token, if any. Returns the number of rows revoked. */
   revokeActiveToken(repositoryId: string): Promise<number>;
   repositoryExists(repositoryId: string): Promise<boolean>;
@@ -140,7 +154,15 @@ export async function resolveRegisterTowerRepository(
     if (outcome !== "ok") throw new Error(outcome);
   } catch {
     // Leave nothing half-made behind: the repository row cascades to the rest.
-    await store.deleteRepository(repositoryId).catch(() => false);
+    // If that cleanup fails too, say so: the owner must remove it by hand.
+    try {
+      await store.deleteRepository(repositoryId);
+    } catch {
+      return fail(
+        "rollback_failed",
+        "The repository was created without a token and could not be cleaned up. Remove it, then register it again.",
+      );
+    }
     return fail("database_error", "Could not register the repository. Try again.");
   }
   return { ok: true, repositoryId, fullName, token: g.token };
@@ -152,29 +174,18 @@ export async function resolveRotateTowerToken(
 ): Promise<RotateTowerTokenResult> {
   const id = idOf(rawId);
   if (!id) return invalidId();
-  const { store } = deps;
-
+  const g = deps.generate();
+  let outcome: "ok" | "not_found" | "conflict";
   try {
-    await store.revokeActiveToken(id);
+    outcome = await deps.store.rotateToken(id, g.publicId, g.secretHash);
   } catch {
     return fail("database_error", "Could not rotate the token. The old token is still active.");
   }
-
-  const g = deps.generate();
-  let outcome: "ok" | "not_found" | "active_exists";
-  try {
-    outcome = await store.insertToken(id, g.publicId, g.secretHash);
-  } catch {
-    return fail(
-      "database_error",
-      "Could not issue a new token. The old token is revoked; rotate again to issue one.",
-    );
-  }
   if (outcome === "not_found") return notFound();
-  if (outcome === "active_exists") {
+  if (outcome === "conflict") {
     return fail(
       "conflict",
-      "Another rotation finished first. Use the token it issued, or rotate again.",
+      "Another change finished first. The old token is still active; rotate again.",
     );
   }
   return { ok: true, token: g.token };

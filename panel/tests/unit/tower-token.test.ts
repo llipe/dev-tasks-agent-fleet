@@ -251,6 +251,23 @@ describe("verifyTowerToken", () => {
     expect(text).not.toContain(active.token.split(".")[1]!);
   });
 
+  it("a lookup error carrying the stored hash is rethrown without it (qa gap 3)", async () => {
+    const hex = Buffer.from(active.secretHash).toString("hex");
+    const cause = Object.assign(new Error(`row \\x${hex}`), {
+      pgCode: "23514",
+      logDetail: `details=Failing row contains (\\x${hex})`,
+    });
+    const err = (await verifyTowerToken(`Bearer ${active.token}`, {
+      lookup: async () => Promise.reject(cause),
+    }).catch((e: unknown) => e)) as Error & { logDetail?: string };
+    expect(err).toBeInstanceOf(Error);
+    expect(Object.keys(err)).not.toContain("secretHash");
+    for (const text of [err.message, String(err.logDetail), String(err.stack)]) {
+      expect(text.toLowerCase()).not.toContain(hex);
+    }
+    expect(err.logDetail).toContain("pgCode=23514");
+  });
+
   describe("last_used_at (spec §7: at most once a minute)", () => {
     const NOW = new Date("2026-12-01T12:00:00.000Z");
 

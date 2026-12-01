@@ -238,7 +238,7 @@ describe.skipIf(!probe.available)(
       expect(old.revoked_at).not.toBeNull();
     });
 
-    it("TC-220-14: rotate twice, then two rotations together, always one active token", async () => {
+    it("TC-220-14: rotate twice, then five rotations together, always exactly one active token", async () => {
       const { id } = await register("s220/riel");
       const a = await resolveRotateTowerToken(id, { store: store(), generate });
       const b = await resolveRotateTowerToken(id, { store: store(), generate });
@@ -247,20 +247,61 @@ describe.skipIf(!probe.available)(
       await expect(verify(b.token)).resolves.toMatchObject({ ok: true, repositoryId: id });
       expect(await activeTokens(id)).toBe(1);
 
-      const pair = await Promise.all([
-        resolveRotateTowerToken(id, { store: store(), generate }),
-        resolveRotateTowerToken(id, { store: store(), generate }),
-      ]);
+      // Five rotations started together: the repository row lock in
+      // public.tower_rotate_token runs them one after the other.
+      const many = await Promise.all(
+        Array.from({ length: 5 }, () => resolveRotateTowerToken(id, { store: store(), generate })),
+      );
       expect(await activeTokens(id)).toBe(1);
-      expect(pair.some((r) => r.ok)).toBe(true);
-      for (const r of pair) {
+      for (const r of many) {
         if (!r.ok) expect(r.code).toBe("conflict");
       }
-      const verified = await Promise.all(
-        pair.filter((r) => r.ok).map((r) => verify((r as { token: string }).token)),
-      );
+      const issuedTokens = many.flatMap((r) => (r.ok ? [r.token] : []));
+      expect(issuedTokens.length).toBeGreaterThanOrEqual(1);
+      const verified = await Promise.all(issuedTokens.map((t) => verify(t)));
       expect(verified.filter((v) => v.ok)).toHaveLength(1);
       await expect(verify(b.token)).resolves.toEqual(TOWER_TOKEN_REFUSED);
+    });
+
+    it("S-220-AC-5: a rotation whose insert fails leaves the OLD token active and verifiable", async () => {
+      const { id, token: t1 } = await register("s220/riel");
+      const other = await register("s220/other");
+      const rows = () => withDb((c) => count(c, `select 1 from tower_tokens`));
+      const before = await rows();
+      // Force the insert to fail inside the transaction: reuse a public id that
+      // already exists (this repository's own, and another repository's).
+      for (const taken of [t1, other.token]) {
+        const clash = () => {
+          const g = generateTowerToken();
+          return { ...g, publicId: taken.slice(4, 16) };
+        };
+        const r = await resolveRotateTowerToken(id, { store: store(), generate: clash });
+        expect(Object.keys(r).sort()).toEqual(["code", "message", "ok"]);
+        expect(r).toMatchObject({ ok: false, code: "database_error" });
+        expect(await activeTokens(id)).toBe(1);
+        await expect(verify(t1)).resolves.toMatchObject({ ok: true, repositoryId: id });
+      }
+      expect(await rows()).toBe(before);
+      await expect(verify(other.token)).resolves.toMatchObject({
+        ok: true,
+        repositoryId: other.id,
+      });
+    });
+
+    it("S-220-AC-5: rotation is the service_role-only public.tower_rotate_token function", async () => {
+      const privs = await withDb((c) =>
+        c
+          .query(
+            `select p.prosecdef as definer,
+                    has_function_privilege('anon', p.oid, 'execute') as anon,
+                    has_function_privilege('authenticated', p.oid, 'execute') as authed,
+                    has_function_privilege('service_role', p.oid, 'execute') as svc
+               from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = 'tower_rotate_token'`,
+          )
+          .then((r) => r.rows),
+      );
+      expect(privs).toEqual([{ definer: true, anon: false, authed: false, svc: true }]);
     });
 
     it("TC-220-15: rotating A leaves B's token and token row unchanged", async () => {
