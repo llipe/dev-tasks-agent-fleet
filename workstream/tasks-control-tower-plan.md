@@ -9,6 +9,7 @@
 | 1.2     | 2026-11-29 | Regenerated from stories v1.3 and spec v1.2 after the verifier Design Mode findings were resolved (D-32 to D-57). Each task now starts its tests from `workstream/test-plan-control-tower-wave-a.md`. | product-engineer |
 | 1.3     | 2026-11-30 | Regenerated from stories v1.4 and spec v1.3 after the second verifier round (D-58 to D-70): no snapshot removal, frozen final summaries, explicit block observations, stale-push refusal, numeric bounds. | product-engineer |
 | 1.4     | 2026-11-30 | Regenerated from stories v1.5 and spec v1.4 after the third verifier round (D-71 to D-79): retention parameter, non-owner blocks, hidden items, retention margin, number bounds, removed repository, PostgreSQL 15. | product-engineer |
+| 1.5     | 2026-12-01 | Task 4.0 (S-222) gains sub-tasks 4.23–4.30 for the planner's audit of PR #531: linked pull requests made order-independent (verifier DR-1), RT-03, D-72 arrival order, helper privileges (DR-4), migration-scan hardening (DR-5), DR-3 recorded as a spec gap. | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
 
@@ -161,6 +162,14 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 4.20 [supabase, panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-6, AC-8, AC-13 → named cases; story ACs → one case each in `tower-apply-push.test.ts`)
   - [x] 4.21 [supabase, panel] Run Tests: `supabase db reset`, `pnpm --filter panel run test:integration`
   - [x] 4.22 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 4.23 [supabase, panel] Audit fixes (PR #531), test-first: write the failing cases for linked pull requests in every arrival order (verifier DR-1), non-owner blocks in every order (D-72), RT-03, helper privileges (DR-4) and the migration-scan probes (DR-5)
+  - [x] 4.24 [supabase, panel] Fix DR-1: merge linked pull requests by number, newest report wins, from snapshot lists and `pull_request_linked` alike, so the list depends on the set of reports and not on arrival order; add pull-request links to RT-09
+  - [x] 4.25 [panel] Implement RT-03 in `tower-apply-push-random.test.ts` (seed 222003, `TEST_SEED` overrides): ties on `observed_at` and re-deliveries; `rework_count` and `event_count` never fall, `first_observed_at` never rises, `seq` +1 per accepted push and +0 per duplicate
+  - [x] 4.26 [panel] D-72: non-owner blocks in every arrival order give the same `blocked` flag and wave `blocked_count`, and write the `other` observations; RT-09 includes non-owner blocks (A-40 exclusion removed)
+  - [x] 4.27 [panel] DR-4: TC-222-35 shows the `tower.apply_*` helpers are not executable by `service_role`, anon or authenticated (owner only); `definer-grants.test.ts` lists `tower_apply_push(uuid,jsonb)`
+  - [x] 4.28 [panel] DR-5: `tower-migrations.test.ts` strips block comments and refuses dynamic `EXECUTE` outside DO blocks too; proven with a temporary probe migration
+  - [x] 4.29 [repo root] Name DR-3 (an omitted scalar on first insert is order-dependent under spec §8.2; routed to `product-engineer`) in the PR's known limitations; no code change
+  - [ ] 4.30 [supabase, panel] Re-run the local gates and CI on the new head
 
 - [ ] 5.0 Implement Story S-223: `POST /api/tower/ingest`: authenticate, cap, validate, apply — [#491](https://github.com/llipe/dev-tasks-agent-fleet/issues/491)
 
