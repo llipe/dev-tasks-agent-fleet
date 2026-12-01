@@ -3,7 +3,7 @@
 import { useId, type CSSProperties } from "react";
 
 import { formatRelative } from "@/lib/format";
-import type { TowerRepositoryView } from "@/lib/tower/ui";
+import { TOKEN_PLACEHOLDER, towerLoginLine, type TowerRepositoryView } from "@/lib/tower/ui";
 
 import { RepositorySettings, type RepositorySettingsProps } from "./RepositorySettings";
 import styles from "./Tower.module.css";
@@ -50,7 +50,6 @@ function RepositoryCard({
 >) {
   const uid = useId();
   const s = repository.summary;
-  const url = origin.replace(/\/+$/, "") || "<panel-url>";
 
   return (
     <article className={styles.card} aria-labelledby={`${uid}-name`}>
@@ -110,9 +109,7 @@ function RepositoryCard({
             No accepted push yet. In a clone of this repository, run the line shown when it was
             registered (rotate the token if you no longer have it), then sync:
           </p>
-          <code className={styles.code}>
-            dev-tasks tower login --url {url} --token &lt;token&gt;
-          </code>
+          <code className={styles.code}>{towerLoginLine(origin, TOKEN_PLACEHOLDER)}</code>
           <code className={styles.code}>dev-tasks tower sync</code>
         </div>
       )}

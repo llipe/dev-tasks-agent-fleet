@@ -6,6 +6,7 @@ import { Button } from "@/components/Button";
 import { CopyIcon } from "@/components/icons";
 import { towerLoginLine } from "@/lib/tower/ui";
 
+import { useModalFocus } from "./useModalFocus";
 import styles from "./Tower.module.css";
 
 /**
@@ -13,7 +14,9 @@ import styles from "./Tower.module.css";
  * of `/DESIGN.md` §5.9.2. The token exists only in the parent's state while
  * this dialog is open; closing drops it, and nothing can fetch it again: rotate
  * to get a new one. Only the explicit button closes it — no Escape, no
- * backdrop click — so the token can't be lost by accident.
+ * backdrop click — so the token can't be lost by accident. It is a true modal
+ * (`useModalFocus`): focus is trapped inside and the page behind is inert, so
+ * nothing on the page (rotate included) is reachable while a token is shown.
  */
 export interface TokenRevealProps {
   fullName: string;
@@ -27,6 +30,8 @@ export function TokenReveal({ fullName, token, origin, rotated, onDone }: TokenR
   const uid = useId();
   const [copied, setCopied] = useState<"token" | "line" | null>(null);
   const lineRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef);
   const line = towerLoginLine(origin, token);
 
   useEffect(() => {
@@ -46,6 +51,7 @@ export function TokenReveal({ fullName, token, origin, rotated, onDone }: TokenR
   return (
     <div className={styles.overlay}>
       <div
+        ref={dialogRef}
         className={styles.dialog}
         role="dialog"
         aria-modal="true"
@@ -79,6 +85,7 @@ export function TokenReveal({ fullName, token, origin, rotated, onDone }: TokenR
             <div className={styles.secretRow}>
               <input
                 ref={lineRef}
+                data-initial-focus
                 id={`${uid}-line`}
                 className={`${styles.input} ${styles.secretInput}`}
                 value={line}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/Button";
@@ -13,11 +13,17 @@ import {
   rotateTowerToken,
   setTowerStaleThreshold,
 } from "@/app/(panel)/tower/actions";
-import { towerErrorMessage, type TowerRepositoryView } from "@/lib/tower/ui";
+import {
+  TOKEN_PLACEHOLDER,
+  towerErrorMessage,
+  towerLoginLine,
+  type TowerRepositoryView,
+} from "@/lib/tower/ui";
 
 import { RegisterRepositoryDialog } from "./RegisterRepositoryDialog";
 import { RepositoryList } from "./RepositoryList";
 import { TokenReveal } from "./TokenReveal";
+import { useModalFocus } from "./useModalFocus";
 import styles from "./Tower.module.css";
 
 /**
@@ -102,7 +108,6 @@ export function TowerClient({ repositories, origin, nowMs }: TowerClientProps) {
       <NewScheduleIcon size={14} aria-hidden="true" /> Register repository
     </Button>
   );
-  const url = origin.replace(/\/+$/, "") || "<panel-url>";
 
   return (
     <>
@@ -129,9 +134,7 @@ export function TowerClient({ repositories, origin, nowMs }: TowerClientProps) {
             No repository reports here yet. Register a repository to get its token, then run these
             in a clone of it:
           </p>
-          <code className={styles.code}>
-            dev-tasks tower login --url {url} --token &lt;token&gt;
-          </code>
+          <code className={styles.code}>{towerLoginLine(origin, TOKEN_PLACEHOLDER)}</code>
           <code className={styles.code}>dev-tasks tower sync</code>
           {registerButton}
         </div>
@@ -241,9 +244,12 @@ function ConfirmDialog({
   onConfirm: () => void;
 }) {
   const c = CONFIRM[confirming.kind];
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef);
   return (
     <div className={styles.overlay}>
       <div
+        ref={dialogRef}
         className={styles.dialog}
         role="alertdialog"
         aria-modal="true"
@@ -259,7 +265,7 @@ function ConfirmDialog({
           <p className={styles.dialogBody}>{c.body(confirming.repository.summary.full_name)}</p>
         </div>
         <div className={styles.footer}>
-          <Button variant="ghost" size="sm" onClick={onCancel} autoFocus>
+          <Button variant="ghost" size="sm" onClick={onCancel} data-initial-focus>
             Cancel
           </Button>
           <Button

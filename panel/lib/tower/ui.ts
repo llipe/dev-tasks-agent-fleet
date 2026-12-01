@@ -85,7 +85,13 @@ export function parseTowerThresholdInput(
   return v.ok ? { ok: true, value: v.value } : { ok: false, message: MESSAGES.invalid_threshold };
 }
 
-/** The exact `dev-tasks tower login` line for the reveal. */
+/** What the empty states show in place of a token they never have. */
+export const TOKEN_PLACEHOLDER = "<token>";
+
+/**
+ * The exact `dev-tasks tower login` line: the reveal shows it with the real
+ * token, the empty states with `TOKEN_PLACEHOLDER`. The only place it is built.
+ */
 export function towerLoginLine(origin: string, token: string): string {
   const url = origin.replace(/\/+$/, "") || "<panel-url>";
   return `dev-tasks tower login --url ${url} --token ${token}`;
