@@ -14,6 +14,7 @@
 | 1.7     | 2026-12-01 | Task 6.0 (S-224): Relevant Files name the prune migration (`20261201124000_tower_prune.sql`), its suite, and the carry-forwards closed in this story (migration-scan `execute(` and pg_cron rules; RT-03 hardening). Test plan v1.3 amends the push-retention cases for D-74. 6.5 was verified in CI (`supabase start` + `supabase db reset --local`, TC-224-09 against `cron.job`), since this environment has no Docker. | developer |
 | 1.8     | 2026-12-01 | Task 6.0 (S-224) gains sub-tasks 6.17–6.24 for the planner's audit of PR #533: the four planned edge cases EC-18, EC-22, EC-23, EC-24 (qa-engineer), the quoted-schema and S-219 cron gaps in the migration scan (verifier DR-6), the test plan changelog order (DR-5), and a reader-ordering fix in TC-224-07. None deferred. | developer |
 | 1.9     | 2026-12-01 | Task 7.0 (S-225): sub-task 7.6 corrected — the read needs a migration (`20261201125000_tower_read.sql`: `public.tower_read_context` returns `stale_threshold_hours`, `default_window_days` and per-repository held events, pushes of the last 24 hours and `rejected_since`, since `tower.config` is not reachable through PostgREST, as for S-223); the handlers live in `panel/lib/tower/read-handlers.ts` so the route files only wire the client and clock. Relevant Files updated. 7.18 and 7.21 were verified in CI (PR #534: `supabase start` + `supabase db reset --local`, `REQUIRE_LOCAL_DB=1`; `tower-read.test.ts` 20/20), since this environment has no Docker. | developer |
+| 1.10    | 2026-12-01 | Task 8.0 (S-226): sub-tasks 8.1–8.20 done in PR #535. Relevant Files add `TokenReveal.tsx`, `TowerClient.tsx`, `lib/tower/ui.ts` and the S-226 test files. 8.16 (manual register → reveal → reload) was covered by the CI Playwright run, not by hand: `next dev` does not stay up in this environment. 8.19's E2E ran in CI (7/7 tower scenarios, 58/58 E2E). | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/test-plan-control-tower-wave-a.md`.
 
@@ -62,9 +63,12 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - `panel/tests/unit/tower-queries.test.ts`, `panel/tests/component/proxy-gate.test.ts` (TC-225-20), `panel/tests/integration/definer-grants.test.ts`, `panel/tests/unit/tower-contract.test.ts` (ingestion-fixture filter) (S-225)
 - `docs/reference/tower-read-contract.md`, `TESTING.md` (tower read security-negative coverage)
 - `panel/app/(panel)/tower/page.tsx`, `page.module.css`
-- `panel/components/tower/RepositoryList.tsx`, `RegisterRepositoryDialog.tsx`, `RepositorySettings.tsx`
-- `panel/components/shell/Sidebar.tsx`
-- `panel/tests/e2e/tower-repositories.spec.ts`
+- `panel/components/tower/RepositoryList.tsx`, `RegisterRepositoryDialog.tsx`, `RepositorySettings.tsx`, `TokenReveal.tsx`, `TowerClient.tsx`, `Tower.module.css` (S-226)
+- `panel/lib/tower/ui.ts` (S-226: name check, threshold field, action messages, CLI line)
+- `panel/components/shell/Sidebar.tsx`, `panel/components/icons.tsx` (S-226: `ControlTowerIcon`)
+- `panel/tests/e2e/tower-repositories.spec.ts`, `panel/tests/e2e/fixtures/tower-seed.ts` (S-226, incl. the runtime SN-09)
+- `panel/tests/unit/tower-repository-input.test.ts`, `panel/tests/component/tower-repositories.test.tsx`, `panel/tests/component/Sidebar.test.tsx`, `panel/tests/component/proxy-gate.test.ts` (SN-09), `panel/tests/unit/tower-actions.test.ts` (TC-226-13, S-220 D-4 import boundary) (S-226)
+- `DESIGN.md` §5.10 (S-226)
 - `scripts/verify-panel-auth.sh`, `panel/scripts/panel-auth-check.mjs`
 - `panel/tests/unit/panel-auth-check.test.ts`
 - `docs/runbooks/control-tower.md`, `docs/runbooks/README.md`
@@ -267,26 +271,26 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want a Control Tower page where I register a repository, copy its token once and manage it, so that I can connect a repository without a script.
 
-  - [ ] 8.1 [panel] Write the E2E test for register and reveal-once (D-11, D-30, D-35)
-  - [ ] 8.2 [panel] Build the `/tower` page and the repository list
-  - [ ] 8.3 [panel] Build the register dialog, the reveal-once dialog and the repository settings
-  - [ ] 8.4 [panel] Add the Control Tower entry to the sidebar
-  - [ ] 8.5 [panel] Migration: none — UI only
-  - [ ] 8.6 [panel] Verify Acceptance Criterion: The sidebar has a "Control Tower" entry leading to `/tower`.
-  - [ ] 8.7 [panel] Verify Acceptance Criterion: The page lists tower repositories with last-reported time (last accepted push), last push outcome, "pushes rejected since" when rejections followed the last accepted push, pushes accepted and rejected in the last day, and the count of held events (D-35, D-37).
-  - [ ] 8.8 [panel] Verify Acceptance Criterion: Registering `owner/name` reveals the token once with the CLI line to paste; closing the dialog and reloading never shows it again (AC-1).
-  - [ ] 8.9 [panel] Verify Acceptance Criterion: A duplicate or invalid name shows the named error and creates nothing; an uppercase name is shown normalized; a double submit creates one repository; rotate while a reveal is open closes it first (D-50, D-51).
-  - [ ] 8.10 [panel] Verify Acceptance Criterion: Rotate reveals a new token once after a confirmation; revoke and remove each ask for confirmation, and remove states what is deleted.
-  - [ ] 8.11 [panel] Verify Acceptance Criterion: The stale threshold field shows the value in effect and whether it comes from the default or the repository; clearing it returns to the default.
-  - [ ] 8.12 [panel] Verify Acceptance Criterion: With no repository, and for a repository with no push yet, the page shows the empty state with the next CLI step, and says the hierarchy arrives with the next wave.
-  - [ ] 8.13 [panel] Verify Acceptance Criterion: A logged-out visit to `/tower` redirects to `/login` (AC-23).
-  - [ ] 8.14 [panel] Unit Tests: name validation; threshold field logic
-  - [ ] 8.15 [panel] Integration Tests: covered by S-220
-  - [ ] 8.16 [panel] Manual/UI Testing: the full register → reveal → reload flow at `/tower`
-  - [ ] 8.17 [panel] Edge-Case Matrix: name with uppercase or spaces; double submit; rotate while the reveal dialog is open; narrow viewport
-  - [ ] 8.18 [panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-1, AC-23 → `tower-repositories.spec.ts`)
-  - [ ] 8.19 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
-  - [ ] 8.20 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 8.1 [panel] Write the E2E test for register and reveal-once (D-11, D-30, D-35)
+  - [x] 8.2 [panel] Build the `/tower` page and the repository list
+  - [x] 8.3 [panel] Build the register dialog, the reveal-once dialog and the repository settings
+  - [x] 8.4 [panel] Add the Control Tower entry to the sidebar
+  - [x] 8.5 [panel] Migration: none — UI only
+  - [x] 8.6 [panel] Verify Acceptance Criterion: The sidebar has a "Control Tower" entry leading to `/tower`.
+  - [x] 8.7 [panel] Verify Acceptance Criterion: The page lists tower repositories with last-reported time (last accepted push), last push outcome, "pushes rejected since" when rejections followed the last accepted push, pushes accepted and rejected in the last day, and the count of held events (D-35, D-37).
+  - [x] 8.8 [panel] Verify Acceptance Criterion: Registering `owner/name` reveals the token once with the CLI line to paste; closing the dialog and reloading never shows it again (AC-1).
+  - [x] 8.9 [panel] Verify Acceptance Criterion: A duplicate or invalid name shows the named error and creates nothing; an uppercase name is shown normalized; a double submit creates one repository; rotate while a reveal is open closes it first (D-50, D-51).
+  - [x] 8.10 [panel] Verify Acceptance Criterion: Rotate reveals a new token once after a confirmation; revoke and remove each ask for confirmation, and remove states what is deleted.
+  - [x] 8.11 [panel] Verify Acceptance Criterion: The stale threshold field shows the value in effect and whether it comes from the default or the repository; clearing it returns to the default.
+  - [x] 8.12 [panel] Verify Acceptance Criterion: With no repository, and for a repository with no push yet, the page shows the empty state with the next CLI step, and says the hierarchy arrives with the next wave.
+  - [x] 8.13 [panel] Verify Acceptance Criterion: A logged-out visit to `/tower` redirects to `/login` (AC-23).
+  - [x] 8.14 [panel] Unit Tests: name validation; threshold field logic
+  - [x] 8.15 [panel] Integration Tests: covered by S-220
+  - [x] 8.16 [panel] Manual/UI Testing: the full register → reveal → reload flow at `/tower`
+  - [x] 8.17 [panel] Edge-Case Matrix: name with uppercase or spaces; double submit; rotate while the reveal dialog is open; narrow viewport
+  - [x] 8.18 [panel] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-1, AC-23 → `tower-repositories.spec.ts`)
+  - [x] 8.19 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
+  - [x] 8.20 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 9.0 Implement Story S-227: Release-gate probes and the Control Tower runbook — [#495](https://github.com/llipe/dev-tasks-agent-fleet/issues/495)
 
