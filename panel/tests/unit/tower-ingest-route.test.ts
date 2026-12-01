@@ -241,6 +241,56 @@ describe("S-223 route: methods and content type (D-51)", () => {
   });
 });
 
+describe("S-227 route: the 1 MiB cap with an honest Content-Length (TC-227-13, D-52)", () => {
+  // Carried from S-223's audit: `new Request(url, { body })` sets no
+  // Content-Length, so the boundary was only ever tested on the streamed path.
+  // Here the header is set explicitly and is TRUE at both sizes.
+  const MIB = 1_048_576;
+
+  function padded(bytes: number): string {
+    const text = body();
+    const pad = bytes - Buffer.byteLength(text);
+    expect(pad).toBeGreaterThan(0);
+    return text + " ".repeat(pad);
+  }
+
+  it("exactly 1,048,576 bytes with Content-Length: 1048576 is read and accepted", async () => {
+    const text = padded(MIB);
+    expect(Buffer.byteLength(text)).toBe(MIB);
+    const { request, state } = tracked("POST", text, {
+      ...bearer(active.token),
+      "content-length": String(MIB),
+    });
+    expect(request.headers.get("content-length")).toBe("1048576");
+    const res = await route.POST(request);
+    expect(res.status).toBe(202);
+    expect(state.pulled).toBeGreaterThan(0);
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it("1,048,577 bytes with Content-Length: 1048577 is 413 before any read", async () => {
+    const text = padded(MIB + 1);
+    expect(Buffer.byteLength(text)).toBe(MIB + 1);
+    const { request, state } = tracked("POST", text, {
+      ...bearer(active.token),
+      "content-length": String(MIB + 1),
+    });
+    expect(request.headers.get("content-length")).toBe("1048577");
+    const res = await route.POST(request);
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ status: "too_large", limit_bytes: MIB });
+    // Refused on the declared length: the stream was never pulled.
+    expect(state.pulled).toBe(0);
+    expect(request.bodyUsed).toBe(false);
+    expect(record).toHaveBeenCalledWith(REPO_ID, {
+      outcome: "rejected_size",
+      pushId: null,
+      kind: null,
+    });
+    expect(apply).not.toHaveBeenCalled();
+  });
+});
+
 describe("S-223 route: nothing secret in any output (TC-223-21)", () => {
   it("drives 202, 200, six 401s, 403, 405, 413, 422 and 500 without leaking", async () => {
     const responses: string[] = [];
