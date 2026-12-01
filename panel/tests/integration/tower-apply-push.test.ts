@@ -19,6 +19,7 @@ import {
   ms,
   newPushId,
   snapshot,
+  stored,
   t,
   towerDigest,
   validated,
@@ -221,7 +222,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     });
     expect(i912.steps.build).toMatchObject({
       result: "in_progress",
-      observed_at: "2026-11-26T13:50:00Z",
+      observed_at: stored("2026-11-26T13:50:00Z"),
       reason: null,
       evidence: { kind: "pull_request", ref: "915" },
       branch: "main",
@@ -365,7 +366,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     const build = (await issueRow(db, r, 1))!.steps.build!;
     expect(stripped(build)).toEqual({
       result: "passed",
-      observed_at: at(200),
+      observed_at: stored(at(200)),
       reason: null,
       evidence,
       branch: "b",
@@ -432,12 +433,12 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     );
     await apply(db, r, snapshot({ issues: [issue(1, { steps: { plan: cell("passed", 60) } })] }));
     const row = (await issueRow(db, r, 1))!;
-    expect(row.steps.build).toMatchObject({ result: "failed", observed_at: at(100.001) });
-    expect(row.steps.plan).toMatchObject({ observed_at: at(60) });
+    expect(row.steps.build).toMatchObject({ result: "failed", observed_at: stored(at(100.001)) });
+    expect(row.steps.plan).toMatchObject({ observed_at: stored(at(60)) });
     const wave = (await waveRow(db, r, "ops", "W"))!;
     expect((wave.stages as Record<string, unknown>).build).toMatchObject({
       result: "failed",
-      observed_at: at(100.001),
+      observed_at: stored(at(100.001)),
     });
   });
 
@@ -479,7 +480,11 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
         ],
       }),
     );
-    expect((await issueRow(db, r, 1))!.steps.build).toMatchObject({ result: "skipped" });
+    // Stored as the instant in UTC; the sender's offset is not kept as text.
+    expect((await issueRow(db, r, 1))!.steps.build).toMatchObject({
+      result: "skipped",
+      observed_at: "2026-11-05T11:30:00+00:00",
+    });
   });
 
   // ---- S-222-AC-3: branches that disagree --------------------------------
@@ -501,7 +506,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     const row = (await issueRow(db, r, 1))!;
     expect(stripped(row.steps.quality_gates)).toMatchObject({
       result: "passed",
-      observed_at: at(200),
+      observed_at: stored(at(200)),
       branch: "y",
     });
     expect(row.rework_count).toBe(1);
@@ -621,7 +626,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     );
     const i3 = (await issueRow(db, r, 3))!;
     expect(i3.title).toBe("Newer");
-    expect(i3.steps.build).toMatchObject({ observed_at: at(12 * 86_400) });
+    expect(i3.steps.build).toMatchObject({ observed_at: stored(at(12 * 86_400)) });
     expect(t(i3.hidden_at)).toBe(Date.parse(h));
     const w2 = (await waveRow(db, r, "ops", "W2"))!;
     expect(w2.name).toBe("Newer");
@@ -789,7 +794,10 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     ev = await db.query(`select placed from tower_events where repository_id = $1`, [r]);
     expect(ev.rows).toEqual([{ placed: true }]);
     const row = (await issueRow(db, r, 912))!;
-    expect(row.steps.quality_gates).toMatchObject({ result: "passed", observed_at: at(100) });
+    expect(row.steps.quality_gates).toMatchObject({
+      result: "passed",
+      observed_at: stored(at(100)),
+    });
     expect(row.event_count).toBe(1);
   });
 

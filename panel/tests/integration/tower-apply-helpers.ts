@@ -30,6 +30,19 @@ export const VALIDATION_CLOCK = new Date("2026-11-30T00:00:00Z");
 
 /** ISO timestamp `sec` seconds after the base instant. */
 export const at = (sec: number): string => new Date(BASE_MS + sec * 1000).toISOString();
+/**
+ * A sent timestamp as a stored cell holds it: the same instant in UTC, written
+ * the way PostgreSQL writes a timestamptz into jsonb (`…T00:01:40.001+00:00`).
+ * The offset a sender used is not kept (ingestion contract document).
+ */
+export function stored(iso: string): string {
+  const d = new Date(Date.parse(iso));
+  const base = d.toISOString().slice(0, 19);
+  const frac = d.getUTCMilliseconds();
+  const fraction = frac === 0 ? "" : `.${String(frac).padStart(3, "0").replace(/0+$/, "")}`;
+  return `${base}${fraction}+00:00`;
+}
+
 /** Milliseconds since the epoch of `at(sec)`. */
 export const ms = (sec: number): number => BASE_MS + sec * 1000;
 

@@ -46,8 +46,9 @@
 --
 -- Times: received_at is the database clock (clock_timestamp() once the lock
 -- is held). Every timestamp from the payload is compared as timestamptz,
--- never as text, because senders may use any UTC offset (S-221 DR-4); cells
--- keep the sender's text.
+-- never as text, because senders may use any UTC offset (S-221 DR-4). Cells
+-- store the instant in UTC, as docs/reference/tower-ingestion-contract.md
+-- promises ("the offset you send is not kept as text").
 --
 -- SECURITY DEFINER with a fixed search_path and schema-qualified names, as
 -- public.tower_rotate_token (S-220); executable by service_role only (#357).
@@ -71,7 +72,9 @@
 --   Spec §8.2: no stored cell -> store; incoming observed_at strictly newer
 --   -> store; otherwise keep the stored cell, so a tie or a replay never moves
 --   a result backward. The stored cell is the incoming one plus received_at
---   and the push's branch (§5.2).
+--   and the push's branch (§5.2). Both times are stored as the instant in UTC
+--   (`2026-11-26T14:03:11+00:00`), not the sender's text: the ingestion
+--   contract document says the offset sent is not kept.
 -- ---------------------------------------------------------------------
 create or replace function tower.apply_merge_cell(
   p_cells       jsonb,
@@ -92,7 +95,7 @@ as $$
       then p_cells
     else p_cells || jsonb_build_object(p_key, jsonb_build_object(
       'result',      p_cell -> 'result',
-      'observed_at', p_cell -> 'observed_at',
+      'observed_at', to_jsonb((p_cell ->> 'observed_at')::timestamptz),
       'received_at', to_jsonb(p_received_at),
       'reason',      coalesce(p_cell -> 'reason', 'null'::jsonb),
       'evidence',    coalesce(p_cell -> 'evidence', 'null'::jsonb),

@@ -11,6 +11,7 @@ import {
   event,
   issueRow,
   snapshot,
+  stored,
   t,
   towerDigest,
 } from "./tower-apply-helpers";
@@ -830,7 +831,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           `RT-01 seed ${SEED} #${i.number}.${s}`,
         ).toEqual({
           result: want.result,
-          observed_at: want.observed_at,
+          observed_at: stored(want.observed_at),
           branch: want.branch,
         });
       }
@@ -843,7 +844,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push pr
           `RT-01 seed ${SEED} ${w.prd}/${w.key}.${s}`,
         ).toEqual({
           result: want.result,
-          observed_at: want.observed_at,
+          observed_at: stored(want.observed_at),
         });
       }
     }
