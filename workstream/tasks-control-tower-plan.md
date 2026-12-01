@@ -33,7 +33,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - `panel/lib/tower/token.ts`, `panel/lib/tower/queries.ts`
 - `panel/lib/domain/tower-repository-save.ts`
 - `panel/app/(panel)/tower/actions.ts`
-- `panel/tests/unit/tower-token.test.ts`, `panel/tests/integration/tower-repository.test.ts`
+- `panel/tests/unit/tower-token.test.ts`, `panel/tests/unit/tower-repository-save.test.ts`, `panel/tests/unit/tower-actions.test.ts`, `panel/tests/integration/tower-repository.test.ts` (S-220)
 - `supabase/migrations/<ts>_tower_apply_push.sql`
 - `panel/lib/tower/queries.ts` (the RPC call)
 - `panel/tests/integration/tower-apply-push.test.ts`
@@ -108,10 +108,10 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want to register a repository and manage its token and stale threshold, so that its CLI can report and a leaked token can be stopped without touching other repositories.
 
-  - [ ] 3.1 [panel] Unit tests for `token.ts`, then the module (D-11, D-23, D-50, D-54, D-55)
-  - [ ] 3.2 [panel] Integration tests for the lifecycle, then `tower-repository-save.ts` and the queries
+  - [x] 3.1 [panel] Unit tests for `token.ts`, then the module (D-11, D-23, D-50, D-54, D-55)
+  - [x] 3.2 [panel] Integration tests for the lifecycle, then `tower-repository-save.ts` and the queries
   - [ ] 3.3 [panel] Server Actions returning typed results
-  - [ ] 3.4 [panel] Migration: none — uses S-219's tables unchanged
+  - [x] 3.4 [panel] Migration: none — uses S-219's tables unchanged
   - [ ] 3.5 [panel] Verify Acceptance Criterion: `generateTowerToken()` returns `twr_<12 characters of a-z2-7>.<43 base64url>` (D-55) and the SHA-256 hash of the secret; the plain token is returned to the caller once and is not stored.
   - [ ] 3.6 [panel] Verify Acceptance Criterion: `verifyTowerToken(header)` returns the repository id for a valid active token, and the same negative result for a missing header, a malformed header, an unknown id, a wrong secret and a revoked token.
   - [ ] 3.7 [panel] Verify Acceptance Criterion: The comparison uses `timingSafeEqual`; for a well-formed token an unknown id still performs one comparison against a dummy hash and a revoked token is compared before it is refused; a malformed header, or a scheme other than case-sensitive `Bearer`, is refused without a database call (D-54, D-55).

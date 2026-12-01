@@ -35,20 +35,29 @@ interface PgError {
 }
 
 function dbError(operation: string, error: PgError | null | undefined): DatabaseError {
-  return new DatabaseError(operation, error ? { code: error.code, message: error.message } : undefined);
+  return new DatabaseError(
+    operation,
+    error ? { code: error.code, message: error.message } : undefined,
+  );
 }
 
 /** PostgREST sends `bytea` as `\x` + hex in both directions. */
 const toBytea = (b: Uint8Array) => `\\x${Buffer.from(b).toString("hex")}`;
 function fromBytea(v: unknown): Buffer {
-  return typeof v === "string" && v.startsWith("\\x") ? Buffer.from(v.slice(2), "hex") : Buffer.alloc(0);
+  return typeof v === "string" && v.startsWith("\\x")
+    ? Buffer.from(v.slice(2), "hex")
+    : Buffer.alloc(0);
 }
 
 export async function insertTowerRepository(
   client: SupabaseClient,
   fullName: string,
 ): Promise<{ id: string } | "duplicate"> {
-  const r = await client.from("tower_repositories").insert({ full_name: fullName }).select("id").single();
+  const r = await client
+    .from("tower_repositories")
+    .insert({ full_name: fullName })
+    .select("id")
+    .single();
   if (r.error) {
     if (r.error.code === UNIQUE_VIOLATION) return "duplicate";
     throw dbError("insertTowerRepository", r.error);
@@ -56,7 +65,10 @@ export async function insertTowerRepository(
   return { id: (r.data as { id: string }).id };
 }
 
-export async function insertTowerChangeMarker(client: SupabaseClient, repositoryId: string): Promise<void> {
+export async function insertTowerChangeMarker(
+  client: SupabaseClient,
+  repositoryId: string,
+): Promise<void> {
   const r = await client.from("tower_change_markers").insert({ repository_id: repositoryId });
   if (r.error) throw dbError("insertTowerChangeMarker", r.error);
 }
@@ -98,14 +110,24 @@ export async function revokeActiveTowerToken(
   return (r.data ?? []).length;
 }
 
-export async function towerRepositoryExists(client: SupabaseClient, repositoryId: string): Promise<boolean> {
-  const r = await client.from("tower_repositories").select("id").eq("id", repositoryId).maybeSingle();
+export async function towerRepositoryExists(
+  client: SupabaseClient,
+  repositoryId: string,
+): Promise<boolean> {
+  const r = await client
+    .from("tower_repositories")
+    .select("id")
+    .eq("id", repositoryId)
+    .maybeSingle();
   if (r.error) throw dbError("towerRepositoryExists", r.error);
   return r.data !== null;
 }
 
 /** Everything under the repository cascades (spec §5.1). */
-export async function deleteTowerRepository(client: SupabaseClient, repositoryId: string): Promise<boolean> {
+export async function deleteTowerRepository(
+  client: SupabaseClient,
+  repositoryId: string,
+): Promise<boolean> {
   const r = await client.from("tower_repositories").delete().eq("id", repositoryId).select("id");
   if (r.error) throw dbError("deleteTowerRepository", r.error);
   return (r.data ?? []).length > 0;

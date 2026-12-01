@@ -99,380 +99,419 @@ const CHILD_COUNTS = `
     (select count(*) from tower_events where repository_id = $1)::int as events,
     (select count(*) from tower_observations o join tower_issues i on i.id = o.issue_id where i.repository_id = $1)::int as observations`;
 
-describe.skipIf(!probe.available)("panel Layer 2.5 — S-220 tower token and repository lifecycle", () => {
-  beforeAll(() => {
-    console.log(`[integration] ${probe.reason}`);
-    const { url, serviceKey } = localRestConfig();
-    client = createClient(url, serviceKey, { auth: { persistSession: false } });
-  });
-  beforeEach(cleanup);
-  afterEach(cleanup);
-  afterAll(cleanup);
+describe.skipIf(!probe.available)(
+  "panel Layer 2.5 — S-220 tower token and repository lifecycle",
+  () => {
+    beforeAll(() => {
+      console.log(`[integration] ${probe.reason}`);
+      const { url, serviceKey } = localRestConfig();
+      client = createClient(url, serviceKey, { auth: { persistSession: false } });
+    });
+    beforeEach(cleanup);
+    afterEach(cleanup);
+    afterAll(cleanup);
 
-  // ---- S-220-AC-1, S-220-AC-2, S-220-AC-4 ---------------------------------
+    // ---- S-220-AC-1, S-220-AC-2, S-220-AC-4 ---------------------------------
 
-  it("TC-220-09: register creates one repository, one active token and one change marker", async () => {
-    const { id, token } = await register("s220/riel");
-    const counts = await withDb((c) => c.query(CHILD_COUNTS, [id]).then((r) => r.rows[0]));
-    expect(counts).toMatchObject({ tokens: 1, markers: 1 });
-    expect(await activeTokens(id)).toBe(1);
-    const marker = await withDb((c) =>
-      c
-        .query(`select seq::int as seq from tower_change_markers where repository_id = $1`, [id])
-        .then((r) => r.rows[0]),
-    );
-    expect(marker).toEqual({ seq: 0 });
-    // TC-220-04: the returned token verifies to the new repository id.
-    await expect(verify(token)).resolves.toMatchObject({ ok: true, repositoryId: id });
-  });
+    it("TC-220-09: register creates one repository, one active token and one change marker", async () => {
+      const { id, token } = await register("s220/riel");
+      const counts = await withDb((c) => c.query(CHILD_COUNTS, [id]).then((r) => r.rows[0]));
+      expect(counts).toMatchObject({ tokens: 1, markers: 1 });
+      expect(await activeTokens(id)).toBe(1);
+      const marker = await withDb((c) =>
+        c
+          .query(`select seq::int as seq from tower_change_markers where repository_id = $1`, [id])
+          .then((r) => r.rows[0]),
+      );
+      expect(marker).toEqual({ seq: 0 });
+      // TC-220-04: the returned token verifies to the new repository id.
+      await expect(verify(token)).resolves.toMatchObject({ ok: true, repositoryId: id });
+    });
 
-  it("TC-220-03: no column of any tower row holds the plain token or the secret", async () => {
-    const { id, token } = await register("s220/riel");
-    const rows = await withDb((c) =>
-      c
-        .query<{ t: string }>(
-          `select row_to_json(r)::text as t from tower_repositories r where id = $1
+    it("TC-220-03: no column of any tower row holds the plain token or the secret", async () => {
+      const { id, token } = await register("s220/riel");
+      const rows = await withDb((c) =>
+        c
+          .query<{ t: string }>(
+            `select row_to_json(r)::text as t from tower_repositories r where id = $1
            union all select row_to_json(t)::text from tower_tokens t where repository_id = $1
            union all select row_to_json(m)::text from tower_change_markers m where repository_id = $1`,
-          [id],
-        )
-        .then((r) => r.rows.map((x) => x.t)),
-    );
-    expect(rows).toHaveLength(3);
-    for (const text of rows) {
-      expect(text).not.toContain(token);
-      expect(text).not.toContain(secretOf(token));
-    }
-    const stored = await withDb((c) =>
-      c
-        .query<{
-          h: Buffer;
-        }>(`select secret_hash as h from tower_tokens where repository_id = $1`, [id])
-        .then((r) => r.rows[0]!.h),
-    );
-    expect(stored.equals(sha(secretOf(token)))).toBe(true);
-  });
+            [id],
+          )
+          .then((r) => r.rows.map((x) => x.t)),
+      );
+      expect(rows).toHaveLength(3);
+      for (const text of rows) {
+        expect(text).not.toContain(token);
+        expect(text).not.toContain(secretOf(token));
+      }
+      const stored = await withDb((c) =>
+        c
+          .query<{
+            h: Buffer;
+          }>(`select secret_hash as h from tower_tokens where repository_id = $1`, [id])
+          .then((r) => r.rows[0]!.h),
+      );
+      expect(stored.equals(sha(secretOf(token)))).toBe(true);
+    });
 
-  it("TC-220-25: uppercase is normalized; later case variants are already_registered (D-50)", async () => {
-    const first = await resolveRegisterTowerRepository("S220/Riel", { store: store(), generate });
-    expect(first).toMatchObject({ ok: true, fullName: "s220/riel" });
-    const stored = await withDb((c) =>
-      c
-        .query(`select full_name from tower_repositories where full_name like 's220%'`)
-        .then((r) => r.rows),
-    );
-    expect(stored).toEqual([{ full_name: "s220/riel" }]);
-    for (const again of ["s220/riel", "S220/RIEL"]) {
+    it("TC-220-25: uppercase is normalized; later case variants are already_registered (D-50)", async () => {
+      const first = await resolveRegisterTowerRepository("S220/Riel", { store: store(), generate });
+      expect(first).toMatchObject({ ok: true, fullName: "s220/riel" });
+      const stored = await withDb((c) =>
+        c
+          .query(`select full_name from tower_repositories where full_name like 's220%'`)
+          .then((r) => r.rows),
+      );
+      expect(stored).toEqual([{ full_name: "s220/riel" }]);
+      for (const again of ["s220/riel", "S220/RIEL"]) {
+        await expect(
+          resolveRegisterTowerRepository(again, { store: store(), generate }),
+        ).resolves.toMatchObject({ ok: false, code: "already_registered" });
+      }
+      expect(
+        await withDb((c) =>
+          count(c, `select 1 from tower_repositories where full_name like 's220%'`),
+        ),
+      ).toBe(1);
+    });
+
+    it("TC-220-10: a duplicate changes no row and the first token still verifies", async () => {
+      const { id, token } = await register("s220/riel");
+      const before = await withDb((c) => c.query(CHILD_COUNTS, [id]).then((r) => r.rows[0]));
       await expect(
-        resolveRegisterTowerRepository(again, { store: store(), generate }),
+        resolveRegisterTowerRepository("s220/riel", { store: store(), generate }),
       ).resolves.toMatchObject({ ok: false, code: "already_registered" });
-    }
-    expect(
-      await withDb((c) => count(c, `select 1 from tower_repositories where full_name like 's220%'`)),
-    ).toBe(1);
-  });
-
-  it("TC-220-10: a duplicate changes no row and the first token still verifies", async () => {
-    const { id, token } = await register("s220/riel");
-    const before = await withDb((c) => c.query(CHILD_COUNTS, [id]).then((r) => r.rows[0]));
-    await expect(
-      resolveRegisterTowerRepository("s220/riel", { store: store(), generate }),
-    ).resolves.toMatchObject({ ok: false, code: "already_registered" });
-    expect(await withDb((c) => c.query(CHILD_COUNTS, [id]).then((r) => r.rows[0]))).toEqual(
-      before,
-    );
-    await expect(verify(token)).resolves.toMatchObject({ ok: true, repositoryId: id });
-  });
-
-  it("TC-220-11: invalid names return invalid_name and create nothing", async () => {
-    for (const name of ["s220", "s220/riel/x", "s220/ri el", "/riel", "", "s".repeat(500)]) {
-      await expect(resolveRegisterTowerRepository(name, { store: store(), generate })).resolves.toMatchObject(
-        { ok: false, code: "invalid_name" },
+      expect(await withDb((c) => c.query(CHILD_COUNTS, [id]).then((r) => r.rows[0]))).toEqual(
+        before,
       );
-    }
-    expect(
-      await withDb((c) => count(c, `select 1 from tower_repositories where full_name like 's220%'`)),
-    ).toBe(0);
-  });
+      await expect(verify(token)).resolves.toMatchObject({ ok: true, repositoryId: id });
+    });
 
-  it("TC-220-12: two registrations started together create one repository (D-51)", async () => {
-    const results = await Promise.all([
-      resolveRegisterTowerRepository("s220/riel", { store: store(), generate }),
-      resolveRegisterTowerRepository("s220/riel", { store: store(), generate }),
-    ]);
-    expect(results.filter((r) => r.ok)).toHaveLength(1);
-    expect(results.filter((r) => !r.ok && r.code === "already_registered")).toHaveLength(1);
-    const winner = results.find((r) => r.ok)!;
-    if (!winner.ok) throw new Error("unreachable");
-    expect(await activeTokens(winner.repositoryId)).toBe(1);
-    expect(
-      await withDb((c) => count(c, `select 1 from tower_repositories where full_name = 's220/riel'`)),
-    ).toBe(1);
-  });
+    it("TC-220-11: invalid names return invalid_name and create nothing", async () => {
+      for (const name of ["s220", "s220/riel/x", "s220/ri el", "/riel", "", "s".repeat(500)]) {
+        await expect(
+          resolveRegisterTowerRepository(name, { store: store(), generate }),
+        ).resolves.toMatchObject({ ok: false, code: "invalid_name" });
+      }
+      expect(
+        await withDb((c) =>
+          count(c, `select 1 from tower_repositories where full_name like 's220%'`),
+        ),
+      ).toBe(0);
+    });
 
-  // ---- S-220-AC-5 (PRD AC-5) ------------------------------------------------
+    it("TC-220-12: two registrations started together create one repository (D-51)", async () => {
+      const results = await Promise.all([
+        resolveRegisterTowerRepository("s220/riel", { store: store(), generate }),
+        resolveRegisterTowerRepository("s220/riel", { store: store(), generate }),
+      ]);
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expect(results.filter((r) => !r.ok && r.code === "already_registered")).toHaveLength(1);
+      const winner = results.find((r) => r.ok)!;
+      if (!winner.ok) throw new Error("unreachable");
+      expect(await activeTokens(winner.repositoryId)).toBe(1);
+      expect(
+        await withDb((c) =>
+          count(c, `select 1 from tower_repositories where full_name = 's220/riel'`),
+        ),
+      ).toBe(1);
+    });
 
-  it("TC-220-13 (AC-5): rotate revokes T1 and issues T2; only T2 verifies", async () => {
-    const { id, token: t1 } = await register("s220/riel");
-    const r = await resolveRotateTowerToken(id, { store: store(), generate });
-    expect(r).toMatchObject({ ok: true });
-    if (!r.ok) throw new Error("expected ok");
-    const t2 = r.token;
-    expect(t2).not.toBe(t1);
-    await expect(verify(t1)).resolves.toEqual(TOWER_TOKEN_REFUSED);
-    await expect(verify(t2)).resolves.toMatchObject({ ok: true, repositoryId: id });
-    expect(await activeTokens(id)).toBe(1);
-    const old = await withDb((c) =>
-      c
-        .query(`select revoked_at from tower_tokens where public_id = $1`, [t1.slice(4, 16)])
-        .then((x) => x.rows[0]),
-    );
-    expect(old.revoked_at).not.toBeNull();
-  });
+    // ---- S-220-AC-5 (PRD AC-5) ------------------------------------------------
 
-  it("TC-220-14: rotate twice, then two rotations together, always one active token", async () => {
-    const { id } = await register("s220/riel");
-    const a = await resolveRotateTowerToken(id, { store: store(), generate });
-    const b = await resolveRotateTowerToken(id, { store: store(), generate });
-    if (!a.ok || !b.ok) throw new Error("expected ok");
-    await expect(verify(a.token)).resolves.toEqual(TOWER_TOKEN_REFUSED);
-    await expect(verify(b.token)).resolves.toMatchObject({ ok: true, repositoryId: id });
-    expect(await activeTokens(id)).toBe(1);
-
-    const pair = await Promise.all([
-      resolveRotateTowerToken(id, { store: store(), generate }),
-      resolveRotateTowerToken(id, { store: store(), generate }),
-    ]);
-    expect(await activeTokens(id)).toBe(1);
-    expect(pair.some((r) => r.ok)).toBe(true);
-    for (const r of pair) {
-      if (!r.ok) expect(r.code).toBe("conflict");
-    }
-    const verified = await Promise.all(
-      pair.filter((r) => r.ok).map((r) => verify((r as { token: string }).token)),
-    );
-    expect(verified.filter((v) => v.ok)).toHaveLength(1);
-    await expect(verify(b.token)).resolves.toEqual(TOWER_TOKEN_REFUSED);
-  });
-
-  it("TC-220-15: rotating A leaves B's token and token row unchanged", async () => {
-    const a = await register("s220/alpha");
-    const b = await register("s220/beta");
-    const rowOf = () =>
-      withDb((c) =>
+    it("TC-220-13 (AC-5): rotate revokes T1 and issues T2; only T2 verifies", async () => {
+      const { id, token: t1 } = await register("s220/riel");
+      const r = await resolveRotateTowerToken(id, { store: store(), generate });
+      expect(r).toMatchObject({ ok: true });
+      if (!r.ok) throw new Error("expected ok");
+      const t2 = r.token;
+      expect(t2).not.toBe(t1);
+      await expect(verify(t1)).resolves.toEqual(TOWER_TOKEN_REFUSED);
+      await expect(verify(t2)).resolves.toMatchObject({ ok: true, repositoryId: id });
+      expect(await activeTokens(id)).toBe(1);
+      const old = await withDb((c) =>
         c
-          .query(`select * from tower_tokens where repository_id = $1 order by created_at`, [b.id])
-          .then((r) => r.rows),
+          .query(`select revoked_at from tower_tokens where public_id = $1`, [t1.slice(4, 16)])
+          .then((x) => x.rows[0]),
       );
-    const before = await rowOf();
-    await expect(resolveRotateTowerToken(a.id, { store: store(), generate })).resolves.toMatchObject({
-      ok: true,
+      expect(old.revoked_at).not.toBeNull();
     });
-    expect(await rowOf()).toEqual(before);
-    await expect(verify(b.token)).resolves.toMatchObject({ ok: true, repositoryId: b.id });
-  });
 
-  // ---- S-220-AC-6 -------------------------------------------------------------
+    it("TC-220-14: rotate twice, then two rotations together, always one active token", async () => {
+      const { id } = await register("s220/riel");
+      const a = await resolveRotateTowerToken(id, { store: store(), generate });
+      const b = await resolveRotateTowerToken(id, { store: store(), generate });
+      if (!a.ok || !b.ok) throw new Error("expected ok");
+      await expect(verify(a.token)).resolves.toEqual(TOWER_TOKEN_REFUSED);
+      await expect(verify(b.token)).resolves.toMatchObject({ ok: true, repositoryId: id });
+      expect(await activeTokens(id)).toBe(1);
 
-  it("TC-220-16 + TC-220-26: revoke leaves zero active tokens and keeps data; again is a no-op; rotate issues one", async () => {
-    const { id, token } = await register("s220/riel");
-    await withDb((c) => seedChildren(c, id));
-    await expect(resolveRevokeTowerToken(id, { store: store(), generate })).resolves.toEqual({ ok: true });
-    expect(await activeTokens(id)).toBe(0);
-    await expect(verify(token)).resolves.toEqual(TOWER_TOKEN_REFUSED);
-    const kept = await withDb((c) => c.query(CHILD_COUNTS, [id]).then((r) => r.rows[0]));
-    expect(kept).toMatchObject({ prds: 1, waves: 1, issues: 1 });
-
-    const snapshot = () =>
-      withDb((c) =>
-        c
-          .query(`select * from tower_tokens where repository_id = $1 order by created_at`, [id])
-          .then((r) => r.rows),
+      const pair = await Promise.all([
+        resolveRotateTowerToken(id, { store: store(), generate }),
+        resolveRotateTowerToken(id, { store: store(), generate }),
+      ]);
+      expect(await activeTokens(id)).toBe(1);
+      expect(pair.some((r) => r.ok)).toBe(true);
+      for (const r of pair) {
+        if (!r.ok) expect(r.code).toBe("conflict");
+      }
+      const verified = await Promise.all(
+        pair.filter((r) => r.ok).map((r) => verify((r as { token: string }).token)),
       );
-    const before = await snapshot();
-    await expect(resolveRevokeTowerToken(id, { store: store(), generate })).resolves.toEqual({ ok: true });
-    expect(await snapshot()).toEqual(before);
-
-    const r = await resolveRotateTowerToken(id, { store: store(), generate });
-    if (!r.ok) throw new Error(`rotate after revoke: ${r.code}`);
-    await expect(verify(r.token)).resolves.toMatchObject({ ok: true, repositoryId: id });
-    expect(await activeTokens(id)).toBe(1);
-  });
-
-  it("TC-220-17 + TC-220-18: remove deletes A and everything under it; B is untouched; A's token and id are gone", async () => {
-    const a = await register("s220/alpha");
-    const b = await register("s220/beta");
-    await withDb(async (c) => {
-      await seedChildren(c, a.id);
-      await seedChildren(c, b.id);
+      expect(verified.filter((v) => v.ok)).toHaveLength(1);
+      await expect(verify(b.token)).resolves.toEqual(TOWER_TOKEN_REFUSED);
     });
-    const bBefore = await withDb((c) => c.query(CHILD_COUNTS, [b.id]).then((r) => r.rows[0]));
 
-    await expect(resolveRemoveTowerRepository(a.id, { store: store(), generate })).resolves.toEqual({
-      ok: true,
-    });
-    expect(await withDb((c) => count(c, `select 1 from tower_repositories where id = $1`, [a.id]))).toBe(0);
-    expect(await withDb((c) => c.query(CHILD_COUNTS, [a.id]).then((r) => r.rows[0]))).toEqual({
-      tokens: 0,
-      markers: 0,
-      pushes: 0,
-      prds: 0,
-      waves: 0,
-      issues: 0,
-      events: 0,
-      observations: 0,
-    });
-    expect(await withDb((c) => c.query(CHILD_COUNTS, [b.id]).then((r) => r.rows[0]))).toEqual(
-      bBefore,
-    );
-    await expect(verify(b.token)).resolves.toMatchObject({ ok: true, repositoryId: b.id });
-
-    // TC-220-18: the removed repository's token, and every call on an unknown id.
-    await expect(verify(a.token)).resolves.toEqual(TOWER_TOKEN_REFUSED);
-    const total = () => withDb((c) => count(c, `select 1 from tower_tokens`));
-    const before = await total();
-    for (const id of [a.id, randomUUID()]) {
-      await expect(resolveRemoveTowerRepository(id, { store: store(), generate })).resolves.toMatchObject({
-        ok: false,
-        code: "not_found",
-      });
-      await expect(resolveRevokeTowerToken(id, { store: store(), generate })).resolves.toMatchObject({
-        ok: false,
-        code: "not_found",
-      });
-      await expect(resolveRotateTowerToken(id, { store: store(), generate })).resolves.toMatchObject({
-        ok: false,
-        code: "not_found",
-      });
-    }
-    expect(await total()).toBe(before);
-    expect(await withDb((c) => count(c, `select 1 from tower_repositories where id = $1`, [a.id]))).toBe(0);
-  });
-
-  // ---- S-220-AC-7 -------------------------------------------------------------
-
-  it("TC-220-19: thresholds 1, 24, 720 are stored and null clears the column", async () => {
-    const { id } = await register("s220/riel");
-    const stored = () =>
-      withDb((c) =>
-        c
-          .query(`select stale_threshold_hours as h from tower_repositories where id = $1`, [id])
-          .then((r) => r.rows[0]!.h as number | null),
-      );
-    for (const v of [1, 24, 720, null]) {
-      await expect(resolveSetTowerStaleThreshold(id, v, { store: store(), generate })).resolves.toEqual({
+    it("TC-220-15: rotating A leaves B's token and token row unchanged", async () => {
+      const a = await register("s220/alpha");
+      const b = await register("s220/beta");
+      const rowOf = () =>
+        withDb((c) =>
+          c
+            .query(`select * from tower_tokens where repository_id = $1 order by created_at`, [
+              b.id,
+            ])
+            .then((r) => r.rows),
+        );
+      const before = await rowOf();
+      await expect(
+        resolveRotateTowerToken(a.id, { store: store(), generate }),
+      ).resolves.toMatchObject({
         ok: true,
       });
-      expect(await stored()).toBe(v);
-    }
-  });
-
-  it("TC-220-20: out-of-range and non-integer thresholds are rejected; 48 stays", async () => {
-    const { id } = await register("s220/riel");
-    await resolveSetTowerStaleThreshold(id, 48, { store: store(), generate });
-    for (const v of [0, 721, -1, 1.5, "24", Number.NaN]) {
-      await expect(resolveSetTowerStaleThreshold(id, v, { store: store(), generate })).resolves.toMatchObject(
-        { ok: false, code: "invalid_threshold" },
-      );
-    }
-    const h = await withDb((c) =>
-      c
-        .query(`select stale_threshold_hours as h from tower_repositories where id = $1`, [id])
-        .then((r) => r.rows[0]!.h),
-    );
-    expect(h).toBe(48);
-    await expect(
-      resolveSetTowerStaleThreshold(randomUUID(), 24, { store: store(), generate }),
-    ).resolves.toMatchObject({ ok: false, code: "not_found" });
-  });
-
-  // ---- spec §7: last_used_at at most once a minute ----------------------------
-
-  it("EC-29: last_used_at is written once in a burst and again after two minutes", async () => {
-    const { id, token } = await register("s220/riel");
-    const lastUsed = () =>
-      withDb((c) =>
-        c
-          .query(`select last_used_at from tower_tokens where repository_id = $1 and revoked_at is null`, [id])
-          .then((r) => r.rows[0]!.last_used_at as Date | null),
-      );
-    expect(await lastUsed()).toBeNull();
-    await verify(token);
-    const first = await lastUsed();
-    expect(first).not.toBeNull();
-    for (let i = 0; i < 4; i++) await verify(token);
-    expect((await lastUsed())!.getTime()).toBe(first!.getTime());
-
-    await withDb((c) =>
-      c.query(
-        `update tower_tokens set last_used_at = last_used_at - interval '2 minutes'
-          where repository_id = $1 and revoked_at is null`,
-        [id],
-      ),
-    );
-    const moved = await lastUsed();
-    await verify(token);
-    expect((await lastUsed())!.getTime()).toBeGreaterThan(moved!.getTime());
-  });
-
-  // ---- S-220-AC-8 -------------------------------------------------------------
-
-  describe("TC-220-22, TC-220-23: nothing logged holds the token", () => {
-    const captured: string[] = [];
-    const spies: Array<{ mockRestore(): void }> = [];
-
-    beforeEach(() => {
-      captured.length = 0;
-      for (const m of ["log", "info", "warn", "error", "debug", "trace"] as const) {
-        spies.push(
-          vi.spyOn(console, m).mockImplementation((...a: unknown[]) => {
-            captured.push(a.map(String).join(" "));
-          }),
-        );
-      }
-      for (const stream of [process.stdout, process.stderr]) {
-        spies.push(
-          vi.spyOn(stream, "write").mockImplementation((chunk: unknown) => {
-            captured.push(String(chunk));
-            return true;
-          }),
-        );
-      }
-    });
-    afterEach(() => {
-      for (const s of spies.splice(0)) s.mockRestore();
+      expect(await rowOf()).toEqual(before);
+      await expect(verify(b.token)).resolves.toMatchObject({ ok: true, repositoryId: b.id });
     });
 
-    it("TC-220-23: register and a successful verification log at most ids", async () => {
+    // ---- S-220-AC-6 -------------------------------------------------------------
+
+    it("TC-220-16 + TC-220-26: revoke leaves zero active tokens and keeps data; again is a no-op; rotate issues one", async () => {
       const { id, token } = await register("s220/riel");
-      await expect(verify(token)).resolves.toMatchObject({ ok: true, repositoryId: id });
-      const all = captured.join("\n");
-      expect(all).not.toContain(token);
-      expect(all).not.toContain(secretOf(token));
-    });
-
-    it("TC-220-22: with the database unreachable, every call is typed and leaks nothing", async () => {
-      const { id, token } = await register("s220/riel");
-      const dead = createClient("http://127.0.0.1:1", localRestConfig().serviceKey || "x", {
-        auth: { persistSession: false },
+      await withDb((c) => seedChildren(c, id));
+      await expect(resolveRevokeTowerToken(id, { store: store(), generate })).resolves.toEqual({
+        ok: true,
       });
-      const deadStore = towerLifecycleStore(dead);
-      const results = [
-        await resolveRegisterTowerRepository("s220/other", { store: deadStore, generate }),
-        await resolveRotateTowerToken(id, { store: deadStore, generate }),
-        await resolveRevokeTowerToken(id, { store: deadStore, generate }),
-        await resolveRemoveTowerRepository(id, { store: deadStore, generate }),
-      ];
-      for (const r of results) expect(r).toMatchObject({ ok: false, code: "database_error" });
-      const err = await verifyTowerToken(`Bearer ${token}`, towerTokenVerifyDeps(dead)).catch(
-        (e: unknown) => e as Error & { logDetail?: string },
-      );
-      expect(err).toBeInstanceOf(Error);
-      const all = [captured.join("\n"), JSON.stringify(results), String((err as Error).message), String((err as { logDetail?: string }).logDetail)].join("\n");
-      expect(all).not.toContain(token);
-      expect(all).not.toContain(secretOf(token));
-      // The real database was not changed by the failed calls.
-      await expect(verify(token)).resolves.toMatchObject({ ok: true, repositoryId: id });
+      expect(await activeTokens(id)).toBe(0);
+      await expect(verify(token)).resolves.toEqual(TOWER_TOKEN_REFUSED);
+      const kept = await withDb((c) => c.query(CHILD_COUNTS, [id]).then((r) => r.rows[0]));
+      expect(kept).toMatchObject({ prds: 1, waves: 1, issues: 1 });
+
+      const snapshot = () =>
+        withDb((c) =>
+          c
+            .query(`select * from tower_tokens where repository_id = $1 order by created_at`, [id])
+            .then((r) => r.rows),
+        );
+      const before = await snapshot();
+      await expect(resolveRevokeTowerToken(id, { store: store(), generate })).resolves.toEqual({
+        ok: true,
+      });
+      expect(await snapshot()).toEqual(before);
+
+      const r = await resolveRotateTowerToken(id, { store: store(), generate });
+      if (!r.ok) throw new Error(`rotate after revoke: ${r.code}`);
+      await expect(verify(r.token)).resolves.toMatchObject({ ok: true, repositoryId: id });
+      expect(await activeTokens(id)).toBe(1);
     });
-  });
-});
+
+    it("TC-220-17 + TC-220-18: remove deletes A and everything under it; B is untouched; A's token and id are gone", async () => {
+      const a = await register("s220/alpha");
+      const b = await register("s220/beta");
+      await withDb(async (c) => {
+        await seedChildren(c, a.id);
+        await seedChildren(c, b.id);
+      });
+      const bBefore = await withDb((c) => c.query(CHILD_COUNTS, [b.id]).then((r) => r.rows[0]));
+
+      await expect(
+        resolveRemoveTowerRepository(a.id, { store: store(), generate }),
+      ).resolves.toEqual({
+        ok: true,
+      });
+      expect(
+        await withDb((c) => count(c, `select 1 from tower_repositories where id = $1`, [a.id])),
+      ).toBe(0);
+      expect(await withDb((c) => c.query(CHILD_COUNTS, [a.id]).then((r) => r.rows[0]))).toEqual({
+        tokens: 0,
+        markers: 0,
+        pushes: 0,
+        prds: 0,
+        waves: 0,
+        issues: 0,
+        events: 0,
+        observations: 0,
+      });
+      expect(await withDb((c) => c.query(CHILD_COUNTS, [b.id]).then((r) => r.rows[0]))).toEqual(
+        bBefore,
+      );
+      await expect(verify(b.token)).resolves.toMatchObject({ ok: true, repositoryId: b.id });
+
+      // TC-220-18: the removed repository's token, and every call on an unknown id.
+      await expect(verify(a.token)).resolves.toEqual(TOWER_TOKEN_REFUSED);
+      const total = () => withDb((c) => count(c, `select 1 from tower_tokens`));
+      const before = await total();
+      for (const id of [a.id, randomUUID()]) {
+        await expect(
+          resolveRemoveTowerRepository(id, { store: store(), generate }),
+        ).resolves.toMatchObject({
+          ok: false,
+          code: "not_found",
+        });
+        await expect(
+          resolveRevokeTowerToken(id, { store: store(), generate }),
+        ).resolves.toMatchObject({
+          ok: false,
+          code: "not_found",
+        });
+        await expect(
+          resolveRotateTowerToken(id, { store: store(), generate }),
+        ).resolves.toMatchObject({
+          ok: false,
+          code: "not_found",
+        });
+      }
+      expect(await total()).toBe(before);
+      expect(
+        await withDb((c) => count(c, `select 1 from tower_repositories where id = $1`, [a.id])),
+      ).toBe(0);
+    });
+
+    // ---- S-220-AC-7 -------------------------------------------------------------
+
+    it("TC-220-19: thresholds 1, 24, 720 are stored and null clears the column", async () => {
+      const { id } = await register("s220/riel");
+      const stored = () =>
+        withDb((c) =>
+          c
+            .query(`select stale_threshold_hours as h from tower_repositories where id = $1`, [id])
+            .then((r) => r.rows[0]!.h as number | null),
+        );
+      for (const v of [1, 24, 720, null]) {
+        await expect(
+          resolveSetTowerStaleThreshold(id, v, { store: store(), generate }),
+        ).resolves.toEqual({
+          ok: true,
+        });
+        expect(await stored()).toBe(v);
+      }
+    });
+
+    it("TC-220-20: out-of-range and non-integer thresholds are rejected; 48 stays", async () => {
+      const { id } = await register("s220/riel");
+      await resolveSetTowerStaleThreshold(id, 48, { store: store(), generate });
+      for (const v of [0, 721, -1, 1.5, "24", Number.NaN]) {
+        await expect(
+          resolveSetTowerStaleThreshold(id, v, { store: store(), generate }),
+        ).resolves.toMatchObject({ ok: false, code: "invalid_threshold" });
+      }
+      const h = await withDb((c) =>
+        c
+          .query(`select stale_threshold_hours as h from tower_repositories where id = $1`, [id])
+          .then((r) => r.rows[0]!.h),
+      );
+      expect(h).toBe(48);
+      await expect(
+        resolveSetTowerStaleThreshold(randomUUID(), 24, { store: store(), generate }),
+      ).resolves.toMatchObject({ ok: false, code: "not_found" });
+    });
+
+    // ---- spec §7: last_used_at at most once a minute ----------------------------
+
+    it("EC-29: last_used_at is written once in a burst and again after two minutes", async () => {
+      const { id, token } = await register("s220/riel");
+      const lastUsed = () =>
+        withDb((c) =>
+          c
+            .query(
+              `select last_used_at from tower_tokens where repository_id = $1 and revoked_at is null`,
+              [id],
+            )
+            .then((r) => r.rows[0]!.last_used_at as Date | null),
+        );
+      expect(await lastUsed()).toBeNull();
+      await verify(token);
+      const first = await lastUsed();
+      expect(first).not.toBeNull();
+      for (let i = 0; i < 4; i++) await verify(token);
+      expect((await lastUsed())!.getTime()).toBe(first!.getTime());
+
+      await withDb((c) =>
+        c.query(
+          `update tower_tokens set last_used_at = last_used_at - interval '2 minutes'
+          where repository_id = $1 and revoked_at is null`,
+          [id],
+        ),
+      );
+      const moved = await lastUsed();
+      await verify(token);
+      expect((await lastUsed())!.getTime()).toBeGreaterThan(moved!.getTime());
+    });
+
+    // ---- S-220-AC-8 -------------------------------------------------------------
+
+    describe("TC-220-22, TC-220-23: nothing logged holds the token", () => {
+      const captured: string[] = [];
+      const spies: Array<{ mockRestore(): void }> = [];
+
+      beforeEach(() => {
+        captured.length = 0;
+        for (const m of ["log", "info", "warn", "error", "debug", "trace"] as const) {
+          spies.push(
+            vi.spyOn(console, m).mockImplementation((...a: unknown[]) => {
+              captured.push(a.map(String).join(" "));
+            }),
+          );
+        }
+        for (const stream of [process.stdout, process.stderr]) {
+          spies.push(
+            vi.spyOn(stream, "write").mockImplementation((chunk: unknown) => {
+              captured.push(String(chunk));
+              return true;
+            }),
+          );
+        }
+      });
+      afterEach(() => {
+        for (const s of spies.splice(0)) s.mockRestore();
+      });
+
+      it("TC-220-23: register and a successful verification log at most ids", async () => {
+        const { id, token } = await register("s220/riel");
+        await expect(verify(token)).resolves.toMatchObject({ ok: true, repositoryId: id });
+        const all = captured.join("\n");
+        expect(all).not.toContain(token);
+        expect(all).not.toContain(secretOf(token));
+      });
+
+      it("TC-220-22: with the database unreachable, every call is typed and leaks nothing", async () => {
+        const { id, token } = await register("s220/riel");
+        const dead = createClient("http://127.0.0.1:1", localRestConfig().serviceKey || "x", {
+          auth: { persistSession: false },
+        });
+        const deadStore = towerLifecycleStore(dead);
+        const results = [
+          await resolveRegisterTowerRepository("s220/other", { store: deadStore, generate }),
+          await resolveRotateTowerToken(id, { store: deadStore, generate }),
+          await resolveRevokeTowerToken(id, { store: deadStore, generate }),
+          await resolveRemoveTowerRepository(id, { store: deadStore, generate }),
+        ];
+        for (const r of results) expect(r).toMatchObject({ ok: false, code: "database_error" });
+        const err = await verifyTowerToken(`Bearer ${token}`, towerTokenVerifyDeps(dead)).catch(
+          (e: unknown) => e as Error & { logDetail?: string },
+        );
+        expect(err).toBeInstanceOf(Error);
+        const all = [
+          captured.join("\n"),
+          JSON.stringify(results),
+          String((err as Error).message),
+          String((err as { logDetail?: string }).logDetail),
+        ].join("\n");
+        expect(all).not.toContain(token);
+        expect(all).not.toContain(secretOf(token));
+        // The real database was not changed by the failed calls.
+        await expect(verify(token)).resolves.toMatchObject({ ok: true, repositoryId: id });
+      });
+    });
+  },
+);

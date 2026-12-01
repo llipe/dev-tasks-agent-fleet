@@ -77,7 +77,11 @@ export interface TowerLifecycleDeps {
   generate: () => GeneratedTowerToken;
 }
 
-const fail = (code: TowerErrorCode, message: string): TowerFailure => ({ ok: false, code, message });
+const fail = (code: TowerErrorCode, message: string): TowerFailure => ({
+  ok: false,
+  code,
+  message,
+});
 const invalidId = () => fail("invalid_id", "Unknown repository.");
 const notFound = () => fail("not_found", "This repository is no longer registered.");
 
@@ -168,7 +172,10 @@ export async function resolveRotateTowerToken(
   }
   if (outcome === "not_found") return notFound();
   if (outcome === "active_exists") {
-    return fail("conflict", "Another rotation finished first. Use the token it issued, or rotate again.");
+    return fail(
+      "conflict",
+      "Another rotation finished first. Use the token it issued, or rotate again.",
+    );
   }
   return { ok: true, token: g.token };
 }

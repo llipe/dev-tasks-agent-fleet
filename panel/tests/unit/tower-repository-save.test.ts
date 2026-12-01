@@ -166,7 +166,9 @@ describe("resolveRotateTowerToken", () => {
 
   it("issues a token after a revoke (no active token, D-51)", async () => {
     const store = fakeStore({ revokeActiveToken: vi.fn(async () => 0) });
-    await expect(resolveRotateTowerToken(ID, { store, generate })).resolves.toMatchObject({ ok: true });
+    await expect(resolveRotateTowerToken(ID, { store, generate })).resolves.toMatchObject({
+      ok: true,
+    });
   });
 
   it("maps a missing repository to not_found and a lost race to conflict", async () => {
@@ -240,7 +242,9 @@ describe("resolveRevokeTowerToken", () => {
 
 describe("resolveRemoveTowerRepository", () => {
   it("ok, not_found, invalid_id, database_error", async () => {
-    await expect(resolveRemoveTowerRepository(ID, { generate, store: fakeStore() })).resolves.toEqual({
+    await expect(
+      resolveRemoveTowerRepository(ID, { generate, store: fakeStore() }),
+    ).resolves.toEqual({
       ok: true,
     });
     await expect(
@@ -249,11 +253,14 @@ describe("resolveRemoveTowerRepository", () => {
         store: fakeStore({ deleteRepository: vi.fn(async () => false) }),
       }),
     ).resolves.toMatchObject({ ok: false, code: "not_found" });
-    await expect(resolveRemoveTowerRepository("nope", { generate, store: fakeStore() })).resolves.toMatchObject(
-      { ok: false, code: "invalid_id" },
-    );
     await expect(
-      resolveRemoveTowerRepository(ID, { generate, store: fakeStore({ deleteRepository: throws() }) }),
+      resolveRemoveTowerRepository("nope", { generate, store: fakeStore() }),
+    ).resolves.toMatchObject({ ok: false, code: "invalid_id" });
+    await expect(
+      resolveRemoveTowerRepository(ID, {
+        generate,
+        store: fakeStore({ deleteRepository: throws() }),
+      }),
     ).resolves.toMatchObject({ ok: false, code: "database_error" });
   });
 });
@@ -262,7 +269,9 @@ describe("resolveSetTowerStaleThreshold", () => {
   it("stores 1–720 or null", async () => {
     for (const v of [1, 24, 720, null]) {
       const store = fakeStore();
-      await expect(resolveSetTowerStaleThreshold(ID, v, { store, generate })).resolves.toEqual({ ok: true });
+      await expect(resolveSetTowerStaleThreshold(ID, v, { store, generate })).resolves.toEqual({
+        ok: true,
+      });
       expect(store.setStaleThreshold).toHaveBeenCalledWith(ID, v);
     }
   });
@@ -270,7 +279,9 @@ describe("resolveSetTowerStaleThreshold", () => {
   it("rejects anything else without a database call", async () => {
     const store = fakeStore();
     for (const v of [0, 721, -1, 1.5, "24", Number.NaN, undefined]) {
-      await expect(resolveSetTowerStaleThreshold(ID, v, { store, generate })).resolves.toMatchObject({
+      await expect(
+        resolveSetTowerStaleThreshold(ID, v, { store, generate }),
+      ).resolves.toMatchObject({
         ok: false,
         code: "invalid_threshold",
       });

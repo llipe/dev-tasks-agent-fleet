@@ -297,7 +297,7 @@ describe("verifyTowerToken", () => {
 });
 
 describe("TC-220-21: nothing is logged", () => {
-  const spies: ReturnType<typeof vi.spyOn>[] = [];
+  const spies: Array<{ mockRestore(): void }> = [];
   const captured: string[] = [];
 
   beforeEach(() => {
@@ -352,7 +352,7 @@ describe("TC-220-21: nothing is logged", () => {
     const all = captured.join("\n");
     expect(all).not.toContain(marker);
     expect(all).not.toContain(secret);
-    expect(all).not.toContain(row.secretHash.toString("hex"));
+    expect(all).not.toContain(Buffer.from(row.secretHash).toString("hex"));
     expect(all).not.toContain(g.secretHash.toString("hex"));
   });
 });
@@ -381,10 +381,12 @@ describe("RT-06: random and near-miss headers", () => {
       inputs.push(near(valid, pos, pool[i % pool.length]!));
     }
     for (let i = 0; i < 400; i++) {
-      inputs.push(`Bearer twr_${randomBytes(12).toString("hex").slice(0, 12)}.${g.token.slice(21)}`);
+      inputs.push(
+        `Bearer twr_${randomBytes(12).toString("hex").slice(0, 12)}.${g.token.slice(21)}`,
+      );
     }
     for (let i = 0; i < 400; i++) {
-      const len = Math.min(64 * 1024, 16 << (i % 13));
+      const len = Math.min(64 * 1024, 16 << i % 13);
       inputs.push(`Bearer twr_${(i % 2 ? "." : "_").repeat(len)}`);
     }
     inputs.push(valid);

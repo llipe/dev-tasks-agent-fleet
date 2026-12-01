@@ -91,9 +91,7 @@ export function hashTowerSecret(secret: string): Buffer {
 }
 
 /** A new token. 256 % 32 = 0, so masking each byte to 5 bits is uniform. */
-export function generateTowerToken(
-  deps: { randomBytes?: RandomBytes } = {},
-): GeneratedTowerToken {
+export function generateTowerToken(deps: { randomBytes?: RandomBytes } = {}): GeneratedTowerToken {
   const random = deps.randomBytes ?? crypto.randomBytes;
   const idBytes = random(TOWER_PUBLIC_ID_LENGTH);
   let publicId = "";
@@ -114,7 +112,9 @@ export function generateTowerToken(
  * other scheme or case, no trailing newline. Length is checked first, so an
  * oversized header costs nothing.
  */
-export function parseTowerAuthorization(header: unknown): { publicId: string; secret: string } | null {
+export function parseTowerAuthorization(
+  header: unknown,
+): { publicId: string; secret: string } | null {
   if (typeof header !== "string" || header.length !== HEADER_LENGTH) return null;
   const m = HEADER_RE.exec(header);
   return m ? { publicId: m[1]!, secret: m[2]! } : null;
@@ -163,5 +163,10 @@ export async function verifyTowerToken(
       await deps.touch(row.tokenId, now).catch(() => {});
     }
   }
-  return { ok: true, repositoryId: row.repositoryId, tokenId: row.tokenId, publicId: parsed.publicId };
+  return {
+    ok: true,
+    repositoryId: row.repositoryId,
+    tokenId: row.tokenId,
+    publicId: parsed.publicId,
+  };
 }
