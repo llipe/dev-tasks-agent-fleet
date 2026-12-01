@@ -24,6 +24,13 @@ import { resetTowerRepositories, towerSnapshot } from "./fixtures/tower-seed";
  * spec sends the script's two tower requests itself and hands the observed
  * `{ status, body }` to the same pure verdict functions the script uses.
  *
+ * Named to run AFTER `tower-repositories.spec.ts` (Playwright runs files in
+ * name order with one worker). Run first, under the name
+ * `tower-ingest-smoke.spec.ts`, it was followed twice in CI by S-226 SC-01
+ * failing its positive control (the register action's response body could
+ * not be read), which passes on the base branch. The cause is not
+ * established; see PR #536.
+ *
  * The repository and its token are seeded in the database (the register flow
  * is SC-01's job). The token is built here with the format of
  * `lib/tower/token.ts`, which cannot be imported outside the server

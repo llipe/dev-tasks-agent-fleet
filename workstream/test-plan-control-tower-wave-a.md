@@ -99,7 +99,7 @@
 | PAC     | `panel/tests/unit/panel-auth-check.test.ts`                          | existing, extended (S-227) |
 | PAC-CLI | `panel/tests/unit/panel-auth-check-cli.test.ts`                      | existing, extended (S-227) |
 | ING-R   | `panel/tests/unit/tower-ingest-route.test.ts`                        | existing, extended (S-227) |
-| E2E-ING | `panel/tests/e2e/tower-ingest-smoke.spec.ts`                         | new (S-227)              |
+| E2E-ING | `panel/tests/e2e/tower-smoke-ingest.spec.ts`                         | new (S-227)              |
 | REVIEW  | No test file. A recorded review or script run in the story PR        | —                        |
 | LIVE    | `infra/changes/<date>-control-tower-wave-a/` (recorded live evidence) | new (S-228)             |
 

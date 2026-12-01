@@ -317,13 +317,13 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 9.9 [panel, repo root] Verify Acceptance Criterion: `docs/runbooks/control-tower.md` covers: register a repository, rotate and revoke a token, send a hand-made snapshot and event with `curl`, read the push counters, and what to check when a repository shows stale.
   - [x] 9.10 [panel, repo root] Verify Acceptance Criterion: `docs/runbooks/` index links the new runbook.
   - [x] 9.11 [panel, repo root] Unit Tests: the verdict function with the new inputs
-  - [ ] 9.12 [panel, repo root] Manual/UI Testing: run the script against the local panel — NOT done against a real local panel (no Docker/Supabase; `next dev` exits; a local `next build` stopped). The script ran against a local stub server (pass and four failure modes); its two tower probes ran against CI's production build in `tower-ingest-smoke.spec.ts` (TC-227-01, passed in CI run 46747000295 attempt 1). The full live script run is S-228.
+  - [ ] 9.12 [panel, repo root] Manual/UI Testing: run the script against the local panel — NOT done against a real local panel (no Docker/Supabase; `next dev` exits; a local `next build` stopped). The script ran against a local stub server (pass and four failure modes); its two tower probes ran against CI's production build in `tower-smoke-ingest.spec.ts` (TC-227-01, passed in CI run 46747000295 attempt 1). The full live script run is S-228.
   - [x] 9.13 [panel, repo root] Edge-Case Matrix: probe timeout; a 5xx from either probe fails the gate
   - [x] 9.14 [panel, repo root] Write the test plan cases for this story first (`workstream/test-plan-control-tower-wave-a.md`) and map each acceptance criterion to its case ids in the PR (AC-3, AC-23 → gate unit tests and a local script run)
   - [x] 9.15 [panel, repo root] Run Tests: `pnpm --filter panel run test:unit`, `scripts/verify-panel-auth.sh` — `test:unit` green locally; `scripts/verify-panel-auth.sh` ran against a local stub only (see 9.12)
   - [x] 9.16 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
   - [x] 9.17 [panel] Carried from S-223's audit: the 1 MiB cap with an honest `Content-Length` at the boundary, at the route (TC-227-13, `tower-ingest-route.test.ts`)
-  - [x] 9.18 [panel] Carried from S-223 sub-task 5.15: real-server ingest smoke in the Playwright job, 202 then 200 duplicate (TC-227-14, `tower-ingest-smoke.spec.ts`; passed in CI run 46747000295 attempt 1)
+  - [x] 9.18 [panel] Carried from S-223 sub-task 5.15: real-server ingest smoke in the Playwright job, 202 then 200 duplicate (TC-227-14, `tower-smoke-ingest.spec.ts`; passed in CI run 46747000295 attempt 1)
 
 - [ ] 10.0 Implement Story S-228: Wave A live: migrations pushed, panel deployed, one real push accepted — [#496](https://github.com/llipe/dev-tasks-agent-fleet/issues/496)
 
