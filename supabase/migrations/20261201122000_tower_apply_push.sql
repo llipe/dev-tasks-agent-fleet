@@ -319,17 +319,19 @@ begin
   v_content := greatest(p_sent_at, (select max((value ->> 'observed_at')::timestamptz)
                                       from jsonb_each(v_steps)));
 
+  -- Parents: a wave belongs to a PRD (the validator refuses wave_key without
+  -- prd_slug). They are ensured for every listed row, newer or not, so which
+  -- PRDs and waves exist never depends on the order pushes arrive in.
+  if v_has_prd then
+    select o_prd_id, o_wave_id into v_prd_id, v_wave_id
+      from tower.apply_ensure_parent(p_repository_id, p_issue ->> 'prd_slug',
+                                     p_issue ->> 'wave_key');
+  end if;
+
   if v_row.id is null or v_row.content_observed_at is null
      or v_content > v_row.content_observed_at then
-    -- Parents: a wave belongs to a PRD (the validator refuses wave_key
-    -- without prd_slug). prd_slug given without wave_key keeps the stored
-    -- wave only while it still belongs to the named PRD.
-    if v_has_prd then
-      select o_prd_id, o_wave_id into v_prd_id, v_wave_id
-        from tower.apply_ensure_parent(p_repository_id, p_issue ->> 'prd_slug',
-                                       p_issue ->> 'wave_key');
-    end if;
-
+    -- prd_slug given without wave_key keeps the stored wave only while it
+    -- still belongs to the named PRD.
     if v_row.id is null then
       insert into public.tower_issues (
         repository_id, number, title, prd_id, wave_id,
