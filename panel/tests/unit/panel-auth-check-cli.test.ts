@@ -33,6 +33,8 @@ const OK = {
   signupProbe: { rejected: true },
   internalProbe: { status: 401 },
   webhookProbe: { status: 401 },
+  towerIngestProbe: { status: 401, body: '{"status":"unauthorized"}' },
+  towerReadProbe: { status: 401, body: '{"error":"UNAUTHORIZED"}' },
 };
 
 beforeAll(() => {
@@ -105,6 +107,32 @@ describe("panel-auth-check CLI — exit-code contract (release gate)", () => {
     const r = run(p);
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/WEBHOOK_PROBE_TOKEN/);
+  });
+
+  // TC-227-02 (S-227, D-40): each tower violation exits 1 with a reason naming its probe.
+  it.each([
+    [
+      "the ingest probe answers 200",
+      { towerIngestProbe: { status: 200, body: "{}" } },
+      /tower ingest probe/i,
+    ],
+    [
+      "the read probe answers 302",
+      { towerReadProbe: { status: 302, body: "" } },
+      /tower read probe/i,
+    ],
+    [
+      "the ingest probe answers 401 with the login gate's body",
+      { towerIngestProbe: { status: 401, body: '{"error":"UNAUTHORIZED"}' } },
+      /tower ingest probe/i,
+    ],
+  ])("TC-227-02: exits 1 when %s", (label, over, reason) => {
+    const p = join(dir, `tower-${label.replace(/\W+/g, "-")}.json`);
+    writeFileSync(p, JSON.stringify({ ...OK, ...over }));
+    const r = run(p);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/BLOCKED/i);
+    expect(r.stderr).toMatch(reason);
   });
 
   it("is fail-closed: unreadable/garbage input exits non-zero", () => {
