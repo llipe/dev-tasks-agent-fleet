@@ -1649,6 +1649,49 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-222 tower_apply_push", 
     },
   );
 
+  // ---- Spec §11 targets: measured and reported, not gated ------------------
+
+  it("reports apply time for a 200-issue snapshot and for an event (spec §11, not gated)", async () => {
+    const r = await repo();
+    const issues = Array.from({ length: 200 }, (_, i) =>
+      issue(i + 1, {
+        title: `Issue ${i + 1}`,
+        prd_slug: "ops",
+        wave_key: "W",
+        subtasks: { done: 1, total: 3 },
+        drift_findings: i % 3,
+        steps: {
+          plan: cell("passed", 100 + i),
+          build: cell("in_progress", 200 + i),
+          quality_gates: cell(i % 2 ? "failed" : "passed", 300 + i),
+          fidelity_audit: cell("passed", 400 + i),
+        },
+        ...(i % 4 === 0 ? { blocked_on_owner: { since: at(1), note: null } } : {}),
+      }),
+    );
+    const timings: Record<string, number[]> = { snapshot: [], event: [] };
+    for (let k = 0; k < 5; k++) {
+      const start = performance.now();
+      await apply(
+        db,
+        r,
+        snapshot({ isDefault: true, branch: "main", sentAt: 1000 + k, prds: [prd()], issues }),
+      );
+      timings.snapshot!.push(performance.now() - start);
+    }
+    for (let k = 0; k < 20; k++) {
+      const start = performance.now();
+      await apply(db, r, event("step_result", 2000 + k, { issue_number: 1 + k }));
+      timings.event!.push(performance.now() - start);
+    }
+    const p95 = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.ceil(xs.length * 0.95) - 1]!;
+    console.log(
+      `[S-222 §11] 200-issue snapshot p95 ${p95(timings.snapshot!).toFixed(0)} ms (target < 1000); ` +
+        `event p95 ${p95(timings.event!).toFixed(0)} ms (target < 300)`,
+    );
+    expect((await rowCounts(r)).issues).toBe(200);
+  });
+
   // ---- S-222-AC-11: concurrency (D-68) ------------------------------------
 
   async function withClients<T>(count: number, fn: (cs: Client[]) => Promise<T>): Promise<T> {
