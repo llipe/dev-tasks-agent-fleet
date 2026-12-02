@@ -40,6 +40,7 @@ describe("guardKnowledgeRequest", () => {
     const result = await guardKnowledgeRequest(d, { id: RIEL.id, sha: HEAD_SHA });
     expect(result).toEqual({
       ok: true,
+      auth: "session",
       repository: {
         id: RIEL.id,
         installation_id: RIEL.installation_id,
@@ -158,5 +159,69 @@ describe("guardKnowledgeRequest", () => {
     expect(REPOSITORY_ID_RE.test(RIEL.id)).toBe(true);
     expect(COMMIT_SHA_RE.test(HEAD_SHA)).toBe(true);
     expect(COMMIT_SHA_RE.test(HEAD_SHA.toUpperCase())).toBe(false);
+  });
+});
+
+// S-223 (#517) — the capability path (spec §12.1, D-38). The guard takes an optional
+// capability check; when a capability segment is present it REPLACES the session check:
+// valid → `auth: "capability"` with no getClaims call; invalid → 401
+// `capability_invalid`, even with a valid session. The remaining checks run unchanged.
+describe("guardKnowledgeRequest with a capability (S-223)", () => {
+  const verify = vi.fn(
+    (cap: string, id: string, sha: string) => cap === "good" && id === RIEL.id && sha === HEAD_SHA,
+  );
+
+  it("a valid capability authorises without getClaims", async () => {
+    const d = deps({ getClaims: async () => ({ data: null, error: { message: "none" } }) });
+    const result = await guardKnowledgeRequest(
+      d,
+      { id: RIEL.id, sha: HEAD_SHA },
+      { capability: { value: "good", verify } },
+    );
+    expect(result).toMatchObject({ ok: true, auth: "capability", repository: { id: RIEL.id } });
+    expect(d.getClaims).not.toHaveBeenCalled();
+  });
+
+  it("an invalid capability is a 401 even with a session; nothing looked up", async () => {
+    const d = deps();
+    const result = await guardKnowledgeRequest(
+      d,
+      { id: RIEL.id, sha: HEAD_SHA },
+      { capability: { value: "bad", verify } },
+    );
+    expect(result).toEqual({ ok: false, status: 401, reason: "capability_invalid" });
+    expect(d.getClaims).not.toHaveBeenCalled();
+    expect(d.findRepository).not.toHaveBeenCalled();
+  });
+
+  it("verifies against the lower-cased id; a non-UUID id or bad SHA cannot verify", async () => {
+    const upper = await guardKnowledgeRequest(
+      deps(),
+      { id: RIEL.id.toUpperCase(), sha: HEAD_SHA },
+      { capability: { value: "good", verify } },
+    );
+    expect(upper.ok).toBe(true);
+    for (const params of [
+      { id: "abc", sha: HEAD_SHA },
+      { id: RIEL.id, sha: "HEAD" },
+      { id: undefined, sha: HEAD_SHA },
+    ]) {
+      const v = vi.fn(() => true);
+      const result = await guardKnowledgeRequest(deps(), params, {
+        capability: { value: "good", verify: v },
+      });
+      expect(result).toEqual({ ok: false, status: 401, reason: "capability_invalid" });
+      expect(v).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a valid capability still meets the archived check", async () => {
+    const d = deps({ rows: [{ ...ROW, archived_at: "2026-11-01T00:00:00Z" }] });
+    const result = await guardKnowledgeRequest(
+      d,
+      { id: RIEL.id, sha: HEAD_SHA },
+      { capability: { value: "good", verify } },
+    );
+    expect(result).toEqual({ ok: false, status: 404, reason: "archived" });
   });
 });
