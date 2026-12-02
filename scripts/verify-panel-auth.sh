@@ -35,10 +35,10 @@
 #      (pruned with the others). See docs/runbooks/webhook-deployment.md.
 #   7. Unauthenticated GETs of a field-guide file — `…/field-guide/<sha>/index.html`
 #      and `…/field-guide/<sha>/a.webp` — return 401 (S-222, D-22/D-30). The
-#      image probe proves the proxy matcher gates `/api/**` images. PENDING until
-#      the route ships (S-223): a 404 is reported as "pending (S-223)" and does
-#      not fail the gate; 200, 302, 5xx and errors fail even while pending. The
-#      paths and the pending flag live in panel/scripts/panel-auth-check.mjs.
+#      image probe proves the proxy matcher gates `/api/**` images. Only 401
+#      passes: the proxy answers 401 before routing, so a 404 means the matcher
+#      skipped the request (fails), and a 200 means a file was served
+#      anonymously (fails). The paths live in panel/scripts/panel-auth-check.mjs.
 #
 # SECURITY: this script prints only NAMES, status codes, and pass/fail reasons.
 # It never prints secret values, tokens, cookies, or the anon/service keys.
@@ -334,10 +334,9 @@ unset PROBE_TOKEN
 # ---------------------------------------------------------------------------
 # CHECK 7 — unauthenticated GETs of a field-guide file → 401 (S-222, D-30).
 # The two paths come from the parser (FIELD_GUIDE_PROBE_PATHS) so the probe and
-# its verdict cannot drift. No cookie is sent. Pending until S-223: the parser,
-# not this wrapper, decides how a 404 is reported.
+# its verdict cannot drift. No cookie is sent. Only 401 passes.
 # ---------------------------------------------------------------------------
-echo "[panel-auth] (7/7) Probing field-guide index.html and a.webp unauthenticated (expect 401; pending S-223)..."
+echo "[panel-auth] (7/7) Probing field-guide index.html and a.webp unauthenticated (expect 401)..."
 probe_status_json() {
   # $1 = path, $2 = stderr capture file. Prints {"status":N} or {"error":"..."}.
   local code err

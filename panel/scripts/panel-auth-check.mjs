@@ -22,8 +22,8 @@
  *   6. An unsigned POST to /api/webhooks/<probe-token> returns 401 (S-175).
  *   7–8. Unauthenticated GETs of a field-guide `index.html` and an image
  *      (`a.webp`) under `/api/repositories/<id>/field-guide/<sha>/` return 401
- *      (S-222, D-30). Pending until the route ships in S-223: a 404 is reported,
- *      not failed (`FIELD_GUIDE_PROBES_PENDING`).
+ *      (S-222, D-30). Active now: the proxy answers 401 before routing, so a
+ *      404 means the matcher skipped the request and fails the gate.
  *
  * The parsing/decision logic lives here (PURE, no I/O) so it is unit-testable
  * from fixtures; `scripts/verify-panel-auth.sh` supplies the live probe results
@@ -393,28 +393,23 @@ export const FIELD_GUIDE_PROBE_PATHS = Object.freeze({
 });
 
 /**
- * PENDING until the field-guide route exists (S-223). While true, a 404 from
- * either probe is reported as "pending (S-223)" instead of failing the gate.
- * Nothing else is excused: 200, 302, 5xx, a network error, or a missing probe
- * fails even while pending. S-223 task 5.6 sets this to `false`, after which
- * only 401 passes.
- */
-export const FIELD_GUIDE_PROBES_PENDING = true;
-
-/**
- * Judge one field-guide probe. Only 401 passes. A 200 means a file was served
- * to an anonymous request; a 404 means the request reached routing without an
- * auth decision (or, while pending, that the route is not deployed yet).
+ * Judge one field-guide probe. ONLY 401 passes (active from S-222; there is no
+ * pending allowance). The proxy decides 401 from the missing session BEFORE
+ * routing, so a correct deployment answers 401 whether or not the field-guide
+ * route (S-223) is deployed:
+ *   - 200 → a file was served to an anonymous request;
+ *   - 404 → the request reached routing with no auth decision: the proxy
+ *           matcher skipped it (the regression S-222 fixes);
+ *   - 302 / 5xx / anything else, a network error, or a missing probe → fail.
  *
  * @param {unknown} probe `{ status }` or `{ error }` from the wrapper.
- * @param {{ which?: "index" | "image", pending?: boolean }} [opts]
- * @returns {{ ok: boolean, pending: boolean, reason: string | null, note: string | null }}
+ * @param {{ which?: "index" | "image" }} [opts]
+ * @returns {{ ok: boolean, reason: string | null }}
  */
 export function checkFieldGuideUnauthorized(probe, opts = {}) {
   const which = opts.which === "image" ? "image" : "index";
-  const pending = opts.pending ?? FIELD_GUIDE_PROBES_PENDING;
   const label = `Field-guide ${which} probe (${FIELD_GUIDE_PROBE_PATHS[which]})`;
-  const fail = (reason) => ({ ok: false, pending: false, reason, note: null });
+  const fail = (reason) => ({ ok: false, reason });
 
   if (probe && typeof probe === "object" && "error" in probe && probe.error) {
     return fail(`${label} failed to complete: ${String(probe.error)}`);
@@ -424,30 +419,23 @@ export function checkFieldGuideUnauthorized(probe, opts = {}) {
     return fail(`${label} returned no usable status code.`);
   }
   if (status === 401) {
-    return { ok: true, pending: false, reason: null, note: null };
+    return { ok: true, reason: null };
   }
   if (status === 200) {
     return fail(`${label} returned 200 to an unauthenticated request (file served anonymously).`);
   }
-  if (status === 404 && pending) {
-    return {
-      ok: true,
-      pending: true,
-      reason: null,
-      note: `${label} returned 404 — pending (S-223): the route is not deployed yet; expected 401 once it is.`,
-    };
-  }
   if (status === 404) {
-    return fail(`${label} returned 404; expected 401 (the request reached routing before auth).`);
+    return fail(
+      `${label} returned 404; expected 401. The request reached routing before auth — the proxy matcher is skipping /api paths.`,
+    );
   }
   return fail(`${label} returned ${status}; expected 401.`);
 }
 
 /**
  * The gate verdict. Runs all checks over the collected inputs and returns
- * `{ pass: boolean, checks: {...}, reasons: string[], pending: string[] }`.
- * `pass` is true only when EVERY check is ok; `pending` lists the notes for
- * checks that passed only because they are pending (S-222 → S-223).
+ * `{ pass: boolean, checks: {...}, reasons: string[] }`. `pass` is true only
+ * when EVERY check is ok.
  *
  * `input` shape (each field is optional; every missing/garbage field fails its
  * check, which is exactly the fail-closed behavior):
@@ -460,14 +448,9 @@ export function checkFieldGuideUnauthorized(probe, opts = {}) {
  *     webhookProbe:     { status }         | { error } | { unset: true }
  *     fieldGuideProbes: { index: { status } | { error }, image: { status } | { error } }
  *   }
- *
- * @param {unknown} input
- * @param {{ fieldGuidePending?: boolean }} [opts] override for tests; defaults
- *   to `FIELD_GUIDE_PROBES_PENDING`.
  */
-export function evaluateAuthGate(input, opts = {}) {
+export function evaluateAuthGate(input) {
   const src = input && typeof input === "object" ? input : {};
-  const fieldGuidePending = opts.fieldGuidePending ?? FIELD_GUIDE_PROBES_PENDING;
   const fieldGuide =
     src.fieldGuideProbes && typeof src.fieldGuideProbes === "object" ? src.fieldGuideProbes : {};
   const checks = {
@@ -477,26 +460,17 @@ export function evaluateAuthGate(input, opts = {}) {
     signupRejected: checkSignupRejected(src.signupProbe),
     internalRejected: checkInternalRejected(src.internalProbe),
     webhookRejected: checkWebhookRejected(src.webhookProbe),
-    fieldGuideIndexUnauthorized: checkFieldGuideUnauthorized(fieldGuide.index, {
-      which: "index",
-      pending: fieldGuidePending,
-    }),
-    fieldGuideImageUnauthorized: checkFieldGuideUnauthorized(fieldGuide.image, {
-      which: "image",
-      pending: fieldGuidePending,
-    }),
+    fieldGuideIndexUnauthorized: checkFieldGuideUnauthorized(fieldGuide.index, { which: "index" }),
+    fieldGuideImageUnauthorized: checkFieldGuideUnauthorized(fieldGuide.image, { which: "image" }),
   };
   const reasons = [];
-  const pending = [];
   for (const [, result] of Object.entries(checks)) {
     if (!result.ok && result.reason) reasons.push(result.reason);
-    if (result.ok && "note" in result && result.note) pending.push(result.note);
   }
   return {
     pass: reasons.length === 0,
     checks,
     reasons,
-    pending,
   };
 }
 
@@ -528,10 +502,9 @@ function mainCli() {
     process.exit(1);
   }
   const verdict = evaluateAuthGate(parsed);
-  for (const note of verdict.pending) console.log(`[panel-auth] PENDING — ${note}`);
   if (verdict.pass) {
     console.log(
-      "[panel-auth] OK — auth boundary holds: env names present, protected UI → /login, SSE → 401, signups rejected, internal endpoint → 401, unsigned webhook → 401, field-guide files → 401 (or pending S-223).",
+      "[panel-auth] OK — auth boundary holds: env names present, protected UI → /login, SSE → 401, signups rejected, internal endpoint → 401, unsigned webhook → 401, field-guide files → 401.",
     );
     process.exit(0);
   }
