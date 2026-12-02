@@ -19,7 +19,9 @@ import { mulberry32, testSeed } from "../../helpers/prng";
  * a capability segment); `Cache-Control` is `private, max-age=300` iff the status is 200,
  * else `no-store`; status ∈ {200, 401, 404, 413, 415, 500, 502}; a non-200 body is an
  * `FG_*` code; a reader call happens only if auth, id, SHA, path and extension passed;
- * a disabled, non-archived repository behaves as an enabled one.
+ * a disabled, non-archived repository behaves as an enabled one; `Access-Control-Allow-Origin: *`
+ * appears iff the response is a capability-authorised 200 serving a font, and no other
+ * `Access-Control-*` header ever appears (D-39).
  */
 
 const SEED = testSeed(517002);
@@ -135,6 +137,17 @@ describe(`RT-07 field-guide route properties (seed ${SEED}, ${RUNS} runs)`, () =
         h.get("cache-control") !== (res.status === 200 ? "private, max-age=300" : "no-store")
       ) {
         failures.push(`${label} headers`);
+      }
+      // D-39: ACAO `*` iff a capability-authorised 200 serving a font; never anything else.
+      const lastSeg = path[path.length - 1] as string;
+      const fontServed = res.status === 200 && capPresent && /\.(woff2?|ttf|otf)$/i.test(lastSeg);
+      const cors = [...h.keys()].filter((n) => n.startsWith("access-control-"));
+      if (
+        fontServed
+          ? cors.length !== 1 || h.get("access-control-allow-origin") !== "*"
+          : cors.length !== 0
+      ) {
+        failures.push(`${label} cors`);
       }
       if (![200, 401, 404, 413, 415, 500, 502].includes(res.status))
         failures.push(`${label} status`);

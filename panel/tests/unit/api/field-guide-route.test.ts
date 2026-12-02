@@ -142,7 +142,21 @@ function expectHeaders(res: Response, opts: { ok: boolean; capability?: boolean 
   );
   expect(res.headers.get("cache-control")).toBe(opts.ok ? "private, max-age=300" : "no-store");
   expect(res.headers.get("set-cookie")).toBeNull();
+  expectNoCors(res);
+}
+
+/** TC-223-25 as refined by D-39: no `Access-Control-Allow-*` header at all. */
+function expectNoCors(res: Response) {
   for (const [name] of res.headers) expect(name).not.toMatch(/^access-control-/);
+}
+
+/** D-39: exactly `Access-Control-Allow-Origin: *`, never `-Credentials`. */
+function expectFontCors(res: Response) {
+  expect(res.headers.get("access-control-allow-origin")).toBe("*");
+  expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+  expect([...res.headers.keys()].filter((n) => n.startsWith("access-control-"))).toEqual([
+    "access-control-allow-origin",
+  ]);
 }
 
 async function expectError(
@@ -619,6 +633,131 @@ describe("TC-223-18 / TC-223-22 / TC-223-25 headers and bodies on every status",
     const res = await h.get("index.html");
     expect(res.status).toBe(404);
     expectHeaders(res, { ok: false });
+  });
+});
+
+// ------------------------------------------------------ D-39 font CORS
+
+describe("TC-223-25 / D-39 Access-Control-Allow-Origin on capability font responses only", () => {
+  const fontBytes = () => stubReader(async () => new Uint8Array([0x77, 0x4f, 0x46, 0x32]));
+
+  it.each([
+    ["fonts/a.woff2", "font/woff2"],
+    ["fonts/a.woff", "font/woff"],
+    ["fonts/A.WOFF2", "font/woff2"],
+  ])("capability-authorised 200 for %s → ACAO * only, no credentials", async (file, type) => {
+    const h = routeHarness({ reader: fontBytes(), session: false });
+    const res = await h.get([cap(), ...file.split("/")]);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe(type);
+    expectFontCors(res);
+    expect(res.headers.get("cross-origin-resource-policy")).toBe("cross-origin");
+    expect(res.headers.get("content-security-policy")).toBe(FIELD_GUIDE_CSP);
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("capability-authorised 200 with a session cookie present still sends ACAO * (auth is the capability)", async () => {
+    const h = routeHarness({ reader: fontBytes(), session: true });
+    const res = await h.get([cap(), "fonts", "a.woff2"]);
+    expect(res.status).toBe(200);
+    expectFontCors(res);
+  });
+
+  it.each([
+    "index.html",
+    "style.css",
+    "app.js",
+    "a.mjs",
+    "screens/a.webp",
+    "a.png",
+    "a.svg",
+    "a.json",
+    "a.md",
+  ])("capability-authorised 200 for a non-font (%s) → no Access-Control-Allow-*", async (file) => {
+    const h = routeHarness({ reader: fontBytes(), session: false });
+    const res = await h.get([cap(), ...file.split("/")]);
+    expect(res.status).toBe(200);
+    expectNoCors(res);
+  });
+
+  it("session-authorised 200 for a font → no Access-Control-Allow-*", async () => {
+    for (const file of ["a.woff2", "a.woff"]) {
+      const h = routeHarness({ reader: fontBytes(), session: true });
+      const res = await h.get(["fonts", file]);
+      expect(res.status).toBe(200);
+      expectNoCors(res);
+    }
+  });
+
+  it.each(["a.ttf", "a.otf"])(
+    "%s is outside the D-23 allowlist → 415 with no Access-Control-Allow-*",
+    async (file) => {
+      const h = routeHarness({ reader: fontBytes(), session: false });
+      const res = await h.get([cap(), "fonts", file]);
+      expect(res.status).toBe(415);
+      expectNoCors(res);
+    },
+  );
+
+  it("errors on a capability font path never carry Access-Control-Allow-*", async () => {
+    const failWith = (err: unknown) => stubReader(async () => Promise.reject(err));
+    const cases: [string, RouteHarness, string[], number][] = [
+      ["401 expired", routeHarness({ session: false }), [cap(T - 7_200_000), "a.woff2"], 401],
+      ["401 forged", routeHarness({ session: true }), ["~cap.forged", "a.woff2"], 401],
+      ["404 path", routeHarness({ session: false }), [cap(), "..", "a.woff2"], 404],
+      [
+        "404 absent",
+        routeHarness({ reader: failWith(new NotPresentError()), session: false }),
+        [cap(), "a.woff2"],
+        404,
+      ],
+      [
+        "413",
+        routeHarness({ reader: failWith(new TooLargeError(9, 1)), session: false }),
+        [cap(), "a.woff2"],
+        413,
+      ],
+      [
+        "502",
+        routeHarness({
+          reader: failWith(new UpstreamError("UPSTREAM_SERVER", 500)),
+          session: false,
+        }),
+        [cap(), "a.woff2"],
+        502,
+      ],
+      [
+        "500",
+        routeHarness({ reader: failWith(new Error("boom")), session: false }),
+        [cap(), "a.woff2"],
+        500,
+      ],
+    ];
+    for (const [name, h, path, status] of cases) {
+      const res = await h.get(path);
+      expect(res.status, name).toBe(status);
+      expectNoCors(res);
+    }
+    // A valid capability, but the repository row is gone → 404.
+    const gone = routeHarness({ session: false, rows: [] });
+    const res = await gone.get([cap(), "a.woff2"]);
+    expect(res.status).toBe(404);
+    expectNoCors(res);
+  });
+
+  it("a hostile upstream ACAO / credentials header never passes through", async () => {
+    const h = routeHarness({ session: false });
+    h.k.gh.on(
+      "GET",
+      /\/contents\/docs\/field-guide\//,
+      bytesResponder(new Uint8Array([1]), {
+        "access-control-allow-origin": "https://evil.test",
+        "access-control-allow-credentials": "true",
+      }),
+    );
+    const res = await h.get([cap(), "fonts", "a.woff2"]);
+    expect(res.status).toBe(200);
+    expectFontCors(res);
   });
 });
 

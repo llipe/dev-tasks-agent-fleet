@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIELD_GUIDE_CSP, fieldGuideHeaders } from "@/lib/knowledge/csp";
+import { FIELD_GUIDE_CSP, fieldGuideHeaders, isFieldGuideFontFile } from "@/lib/knowledge/csp";
 
 // S-223 (#517) — the field-guide header set (D-23 as amended by D-34 and D-38).
 // TC-223-19 (CSP snapshot), TC-223-20 (negative assertions), TC-223-41 (CORP per path).
@@ -112,13 +112,64 @@ describe("header set (H-1…H-5e) and CORP (TC-223-41)", () => {
     }
   });
 
-  it("never sets cookies or CORS grants (TC-223-25)", () => {
+  it("never sets cookies; no CORS grant unless fontCors on a 200 (TC-223-25, D-39)", () => {
+    for (const ok of [true, false]) {
+      for (const capability of [true, false]) {
+        const h = fieldGuideHeaders({
+          ok,
+          contentType: "text/html; charset=utf-8",
+          capability,
+        });
+        expect(h.get("set-cookie")).toBeNull();
+        for (const [name] of h) expect(name).not.toMatch(/^access-control-/);
+      }
+    }
+  });
+
+  it("D-39: fontCors on a 200 adds exactly Access-Control-Allow-Origin: * and nothing else", () => {
     const h = fieldGuideHeaders({
       ok: true,
-      contentType: "text/html; charset=utf-8",
+      contentType: "font/woff2",
       capability: true,
+      fontCors: true,
     });
-    expect(h.get("set-cookie")).toBeNull();
+    expect(h.get("access-control-allow-origin")).toBe("*");
+    expect(h.get("access-control-allow-credentials")).toBeNull();
+    expect([...h.keys()].filter((n) => n.startsWith("access-control-"))).toEqual([
+      "access-control-allow-origin",
+    ]);
+    expect(h.get("cross-origin-resource-policy")).toBe("cross-origin");
+    expect(h.get("content-security-policy")).toBe(FIELD_GUIDE_CSP);
+    expect(h.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("D-39: fontCors never applies to an error", () => {
+    const h = fieldGuideHeaders({
+      ok: false,
+      contentType: "text/plain; charset=utf-8",
+      capability: true,
+      fontCors: true,
+    });
     for (const [name] of h) expect(name).not.toMatch(/^access-control-/);
+  });
+});
+
+describe("D-39 font extensions", () => {
+  it.each([
+    ["a.woff", true],
+    ["a.woff2", true],
+    ["A.WOFF2", true],
+    ["a.ttf", true],
+    ["a.OTF", true],
+    ["a.html", false],
+    ["a.css", false],
+    ["a.js", false],
+    ["a.svg", false],
+    ["a.png", false],
+    ["woff2", false],
+    [".woff2", false],
+    ["a.woff2.html", false],
+  ])("%s → %s", (name, expected) => {
+    expect(isFieldGuideFontFile(name)).toBe(expected);
   });
 });

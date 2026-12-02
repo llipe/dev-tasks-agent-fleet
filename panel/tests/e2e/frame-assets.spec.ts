@@ -26,13 +26,11 @@ import { withDb } from "./fixtures/seed";
  *   6. When the server's log files are given, no capability MAC appears in any server
  *      log line or GitHub request.
  *
- * Open finding (S-223, recorded in the task list): the guide's OWN font does not load.
- * A font fetch is a CORS request; from the opaque-origin frame it carries
- * `Origin: null`, and the route sends no `Access-Control-Allow-Origin` (D-23 has none,
- * TC-223-25 forbids it), so Chromium fails it (`net::ERR_FAILED`). With
- * `Access-Control-Allow-Origin: *` added in an experiment the face loads. Until that is
- * decided, the font check is its own test, marked as an expected failure, so the
- * decision flips it.
+ * Fonts (D-39): a font fetch is a CORS request; from the opaque-origin frame it carries
+ * `Origin: null`. The route answers a capability-authorised font 200 with
+ * `Access-Control-Allow-Origin: *` (and nothing else from the `Access-Control-*`
+ * family), so the guide's own face loads. Every other frame response carries no
+ * `Access-Control-Allow-*` header; both are asserted here.
  *
  * Needs a server whose GitHub and Secrets Manager calls are answered by
  * `fixtures/github-stub.preload.mjs` (`NODE_OPTIONS=--import …`,
@@ -53,6 +51,8 @@ interface Evidence {
   url: string;
   status: number | null;
   corp: string | null;
+  acao: string | null;
+  acac: string | null;
   failure: string | null;
 }
 
@@ -161,6 +161,8 @@ test.describe("TC-223-42 frame assets through the capability URL", () => {
           url: rel.replace(/^~cap\.[^/]+\//, "~cap/"),
           status: null,
           corp: null,
+          acao: null,
+          acac: null,
           failure: null,
         });
         const m = /^~cap\.\d+\.([A-Za-z0-9_-]{43})\//.exec(rel);
@@ -171,7 +173,10 @@ test.describe("TC-223-42 frame assets through the capability URL", () => {
         const response = await request.response();
         if (!row || !response) return;
         row.status = response.status();
-        row.corp = (await response.allHeaders())["cross-origin-resource-policy"] ?? null;
+        const headers = await response.allHeaders();
+        row.corp = headers["cross-origin-resource-policy"] ?? null;
+        row.acao = headers["access-control-allow-origin"] ?? null;
+        row.acac = headers["access-control-allow-credentials"] ?? null;
       });
       p.on("requestfailed", (request) => {
         const row = evidence.get(request);
@@ -296,19 +301,16 @@ test.describe("TC-223-42 frame assets through the capability URL", () => {
         "~cap/internals.html",
       ]),
     );
-    // The font rows are the open finding above (CORS), checked in the test below.
-    for (const row of rows.filter(
-      (r) => !(shortCap && r.status === 401) && !r.url.endsWith(".woff2"),
-    )) {
+    for (const row of rows.filter((r) => !(shortCap && r.status === 401))) {
       expect.soft(row.failure, `${row.url} failed`).toBeNull();
       expect.soft(row.status, `${row.url} status`).toBe(200);
       expect.soft(row.corp, `${row.url} CORP`).toBe("cross-origin");
+      // D-39: ACAO `*` on fonts only, never credentials.
+      expect.soft(row.acao, `${row.url} ACAO`).toBe(row.url.endsWith(".woff2") ? "*" : null);
+      expect.soft(row.acac, `${row.url} ACAC`).toBeNull();
     }
-    expect(
-      consoleErrors.filter(
-        (e) => !/401/.test(e) && !/a\.woff2|Access-Control-Allow-Origin/.test(e),
-      ),
-    ).toEqual([]);
+    expect(inFrame.fontFaces.some((f) => /^"?SpikeFont"?:loaded$/.test(f))).toBe(true);
+    expect(consoleErrors.filter((e) => !/401/.test(e))).toEqual([]);
 
     // 6. The capability is in no server log line and never reaches GitHub.
     for (const [name, file] of [
@@ -322,11 +324,7 @@ test.describe("TC-223-42 frame assets through the capability URL", () => {
     }
   });
 
-  test("D-34 the guide's own font loads in the frame (open finding: CORS)", async ({ page }) => {
-    test.fail(
-      true,
-      "S-223 finding: font fetches from the opaque-origin frame need Access-Control-Allow-Origin, which D-23/TC-223-25 do not allow; pending a decision",
-    );
+  test("D-34 / D-39 the guide's own font loads in the frame", async ({ page }) => {
     await routeCdnProbe(page);
     await page.goto("/");
     const frame = await embed(page, await capabilityUrl(page));
