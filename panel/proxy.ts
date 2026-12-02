@@ -47,6 +47,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { DEFAULT_GETCLAIMS_TIMEOUT_MS, isAuthenticatedWithin } from "@/lib/auth/claims-check";
 import { classifyRoute } from "@/lib/auth/route-policy";
 import {
   createMiddlewareClient,
@@ -55,9 +56,11 @@ import {
 
 /**
  * Default fail-closed bound for the identity check (D-15). Injectable via
- * `createMiddleware` so tests can shrink it; production uses this value.
+ * `createMiddleware` so tests can shrink it; production uses this value. The
+ * check itself lives in `lib/auth/claims-check.ts`, shared with the route
+ * handlers that re-check the session (layer 2, D-22).
  */
-export const DEFAULT_GETCLAIMS_TIMEOUT_MS = 5000;
+export { DEFAULT_GETCLAIMS_TIMEOUT_MS };
 
 /**
  * Build the login redirect URL for a denied UI request, carrying the original
@@ -91,43 +94,6 @@ function unauthorizedJson(): NextResponse {
   // `NextResponse.json` sets `content-type: application/json` — never an HTML
   // redirect, so `fetch`/`EventSource` see a clean failure (AC2).
   return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
-}
-
-/** A sentinel the timeout branch resolves to so a hung call fails closed. */
-const TIMED_OUT = Symbol("getClaims-timeout");
-
-/**
- * Race `getClaims()` against a bounded timeout (D-15). Returns `true` only on a
- * resolved, error-free result that carries claims; a thrown error, a resolved
- * error, missing claims, OR a timeout all return `false` (fail-closed). The
- * timer is ALWAYS cleared on settle (resolve, reject, or timeout) so no open
- * handle is left behind — critical on the Node runtime.
- */
-async function isAuthenticatedWithin(
-  getClaims: () => Promise<{
-    data: { claims: Record<string, unknown> | null } | null;
-    error: { message: string } | null;
-  }>,
-  timeoutMs: number,
-): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<typeof TIMED_OUT>((resolve) => {
-    timer = setTimeout(() => resolve(TIMED_OUT), timeoutMs);
-  });
-  try {
-    const result = await Promise.race([getClaims(), timeout]);
-    if (result === TIMED_OUT) {
-      return false; // hung auth server → deny (fail-closed)
-    }
-    const { data, error } = result;
-    return !error && data?.claims != null;
-  } catch {
-    return false; // thrown error → deny (fail-closed)
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-  }
 }
 
 /**
