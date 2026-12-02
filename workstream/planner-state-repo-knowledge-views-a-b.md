@@ -8,7 +8,7 @@
 - Integration branch (adapted): `claude/happy-mccarthy-xqdrco` in each repository — the only branch this session may push. Story branches are local (`story/S-NNN-<slug>`) and merge with `git merge --no-ff`; no story PRs (user-approved, 2026-12-02).
 - Repositories: `llipe/dev-tasks` (Wave A, base `b6e875d`), `llipe/dev-tasks-agent-fleet` (Wave B, base `539690b`)
 - Environment: Node 24 via `export PATH=/opt/node24/bin:$PATH`; no AWS/Fly access.
-- Baseline: panel `validate` green. dev-tasks `validate` has 3 pre-existing failures (2 root-permission tests, 1 date-dependent fixture), treated as baseline.
+- Baseline: panel `validate` green. dev-tasks `validate` has 3 pre-existing failures (2 root-permission tests, 1 date-dependent fixture) and a pre-existing critical `pnpm audit` advisory (GHSA-ghv9-86vm-4v8m, `execa>cross-spawn`, present on `b6e875d`), all treated as baseline.
 - memo: `skipped(memo-unavailable)` — `memo.config.json` present, binary not installed.
 - Started: 2026-12-02
 - Last updated: 2026-12-02
@@ -17,7 +17,7 @@
 
 | Sequence | Story ID | Repo · Issue | Status | Merge commit | Branch |
 | --- | --- | --- | --- | --- | --- |
-| 1 | S-216 | dev-tasks #364 | ⏳ Pending | — | — |
+| 1 | S-216 | dev-tasks #364 | ✅ Merged (fidelity High / Minor; coverage PASS) | `c0920a1` | story/S-216-repo-knowledge-skill |
 | 2 | S-217 | dev-tasks #365 | ⏳ Pending | — | — |
 | 3 | S-218 | dev-tasks #366 | ⏳ Pending | — | — |
 | 4 | S-220 | fleet #514 | ⏳ Pending | — | — |
@@ -30,12 +30,14 @@
 
 ## Current Position
 
-- Next story: S-216
-- Last merge: —
-- dev-tasks session branch HEAD: b6e875d
+- Next story: S-217
+- Last merge: S-216 → `c0920a1` (dev-tasks)
+- dev-tasks session branch HEAD: c0920a1
 - fleet session branch HEAD: 539690b
 
 ## Decisions Log
 
 - 2026-12-02: Sequence 1–9 approved by Llipe, with the environment adaptations above.
 - S-223 stops after its frame-asset spike if the spike fails (D-33 pending).
+- 2026-12-02 S-216: `audit` FAIL accepted as baseline (advisory verified on `b6e875d`). `docs_drift_status: drift-pending` accepted: the missing README/AGENTS/CLAUDE registry rows are S-218's scope.
+- S-216 open items: DR-02 (Minor, Undetermined — §6.1.1 length caps not stated in the contract) and DR-04 (Minor, Unintended — static scan misses root-absolute paths in unquoted attributes, `srcset`, `poster`, `@import`) route to drift reconciliation at the Wave A rollup. DR-03 (riel differences) and TC-216-18 go into the consolidated PR body. QA gaps: TC-216-14 asserts template presence in the package, not the consumer result; TC-216-11 push-pattern scan is narrow.
