@@ -24,13 +24,13 @@
 | 5 | S-221 | fleet #515 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `7ae8557` | story/S-221-artifact-reader |
 | 6 | S-222 | fleet #516 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `c54625d` | story/S-222-api-gate |
 | 7 | S-223 | fleet #517 | ⏸ Paused — D-33 resolved by D-38 (capability URL); resumes at task 5.0b after S-224/S-225 | — | story/S-223-field-guide-route (local, 49826c8) |
-| 8 | S-224 | fleet #518 | ⏳ Pending | — | — |
+| 8 | S-224 | fleet #518 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `35c9799` | story/S-224-graph-route |
 | 9 | S-225 | fleet #519 | ⏳ Pending | — | — |
 | — | S-219 | fleet #513 | ⛔ Excluded (needs AWS; user runs `/infra-engineer` elsewhere) | — | — |
 
 ## Current Position
 
-- Next story: S-224 (graph route), then S-225; S-223 resumes at 5.0b (D-38)
+- Next story: S-225 (repository page); S-223 resumes at 5.0b (D-38)
 - Last merge: S-218 → `4457aa8` (dev-tasks) — Wave A complete on the session branch
 - dev-tasks session branch HEAD: 4457aa8
 - fleet session branch HEAD: 293b73b (after S-220 merge; planner commits follow)
@@ -54,3 +54,5 @@
 - S-222 open items: AC3/TC-222-08 write-back to 'active' (D-37); parser comments say 'checks 7–8'; matcher helper doesn't model server path normalisation — add live E2E-B rows (`//api/…`, `/foo/../api/…`, `/%61pi/…`, `/API/…`) in S-223; docs/tech.md §6 lists gate checks 1–4 only (stale before this story); TC-222-09 wrapper exercised only manually; `next build` repeatedly prints a 'next upgrade --agent=security' prompt (not acted on; covered by the queued dependency task).
 - 2026-12-02 S-223: spike TC-223-29 FAILED in Chromium (Chrome 158; WebKit download blocked by egress proxy). From the opaque-origin sandboxed frame: stylesheet and image requests carry no session cookie (SameSite=Lax) → proxy 401 → ERR_BLOCKED_BY_ORB; a relative link inside the frame → 401; separately, with no auth involved, CORP same-origin blocks stylesheet and image (ERR_BLOCKED_BY_RESPONSE.NotSameOrigin). Developer stopped as instructed; spike committed locally (634be3c, 1ea9bd4, 49826c8), spike spec gated by FIELD_GUIDE_SPIKE=1, stub route returns 404 unless that is set. Run blocked pending D-33.
 - 2026-12-02: Llipe chose the capability URL for D-33 and to continue with S-224/S-225. Recorded D-38; spec v1.4 §12.1, stories v1.5, task 5.0b (commit c2ebe59).
+- 2026-12-02 S-224: test-first visible (441ef1c before c876a5c); QA PASS (graph.ts/route-guards.ts 100% statements; +23 security-negative tests 0449369); audit High / Minor (ec49294, workstream/fidelity-report-S-224.md); merged `35c9799`; panel validate green (2,577 tests). getClaims helper moved to lib/auth/claims-check.ts (spec §7; gate tests unchanged). RF-03–RF-06 settled in the task list.
+- S-224 open items: spec write-back F-02 (§8.2 commitDate, COMMIT_UNRESOLVED), F-03 (§5.1 source_location nullable), F-05 (§6/§6.2/§8.4 GRAPH_UNAUTHORIZED, GRAPH_NOT_FOUND, reportOmitted, RF-04 rows; S-224 AC4 text) — before S-227/S-228; F-04 (external nodes have source_file "" → S-228 link rule); F-06 (report upstream failure fails whole request — clarify); F-08 commit a route.ts wiring test (fold into S-229 E2E: anon 401 / signed-in served); F-09 TC-224-19 live gzip in S-229 or rollup; F-10 optional issue: `{}` claims treated as signed in on proxy and route. Roadmap Wave B row still 'Not started' → update at rollup. Issue #518 audit comment not posted: permission denied to the verifier; text at scratchpad/comment.md, awaiting Llipe.
