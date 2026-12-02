@@ -194,7 +194,12 @@ counted) and at Layer 2 in `tests/unit/api/field-guide-route.test.ts` and
 `field-guide-open.test.ts` (the handler factories with a fake session, a fake
 repository lookup and either a stub reader or the real reader over the GitHub
 `fetch` fake). The capability matcher exemption is in `tests/unit/proxy-matcher.test.ts`
-(TC-223-40 rows) and RT-05 P5/P6. Seeded tactics: RT-01
+(TC-223-40 rows) and RT-05 P5/P6. Security-negative completion-gate additions
+(QA-223-01…09: hostile upstream headers never reach the client, no capability on any
+outcome, the route-level skew bound, replay onto another existing repository or SHA, no
+session fallback when the key is missing, a throwing verifier, the opener's fail-closed
+and same-origin redirect, and the opener path staying behind the matcher) are in
+`tests/unit/api/field-guide-capability-negative.test.ts`. Seeded tactics: RT-01
 (`tests/unit/knowledge/path.property.test.ts`, seed 517001) and RT-07
 (`tests/unit/api/field-guide-route.property.test.ts`, seed 517002), replayed the same
 way. Real-server rows (E2E-B-01, -02, -04, TC-223-24, TC-223-43 and the S-222
