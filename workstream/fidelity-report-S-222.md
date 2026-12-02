@@ -1,187 +1,146 @@
-# Fidelity Report — S-222: Gate every `/api/**` path; release-gate assertions
+# Fidelity Report — S-222 (#490) `tower_apply_push`: merge, deduplicate, place events, summarize
 
-**Fidelity: High** | **Highest drift impact: Minor** | Scope: story S-222 (llipe/dev-tasks-agent-fleet#516), branch `story/S-222-api-gate` @ `e87c48c`, diff `claude/happy-mccarthy-xqdrco..story/S-222-api-gate` (541397c, 5884d28, 44f7a0b, 8553bbc, ae3ff1a, 802a05b, e87c48c)
+**Fidelity: High** · **Highest drift impact: Minor** · 5 drift items (DR-1 to DR-5, all Minor), all non-blocking
+Scope: story S-222 / issue #490 · branch `story/S-222-apply-push` @ `ecb71df` · PR #531 into `integration/control-tower-wave-a` · delivered scope `git diff origin/integration/control-tower-wave-a...origin/story/S-222-apply-push` (8 files, +4246/−28)
+Audit status: **complete**, not blocked. All 11 story ACs pass, and so do PRD AC-6, AC-8 and AC-13. Every live TC-222 case in test plan v1.2 is implemented; TC-222-11 and TC-222-45 were deleted by the plan itself. RT-01, RT-02, RT-05, RT-09 and RT-10 are seeded and replayable. CI is reported green at `ecb71df`. The auditor re-ran `tower-migrations.test.ts` and `tower-queries.test.ts` locally (58 pass). The auditor also loaded the four tower migrations into a scratch PostgreSQL 16, not the Supabase stack, to check privileges and two arrival-order scenarios. One Unintended defect was found and reproduced. The `pull_requests` list can depend on arrival order when a later snapshot omits the field (DR-1).
 
-Drift is advisory. It does **not** block PR readiness or issue completion, and it routes to `product-engineer`'s `activity-drift-reconciliation`.
+## Changelog
 
-| Field | Value |
-| ----- | ----- |
-| Mode | Audit (grey-box) |
-| Auditor | `verifier` |
-| Date | 2026-12-02 |
-| Sources | Story S-222 (`workstream/user-stories-prd-repo-knowledge-views.md` v1.4); spec v1.3 §7 (gate layer 1, DF-19), §14, §15; PRD v1.4 FR-5, FR-11; D-22, D-30; test plan TC-222-01…09, MT-01…27, RT-05; task list 4.x (`workstream/tasks-prd-repo-knowledge-views-wave-b-plan.md`) |
-| Planner refinement (treated as Intended) | Release-gate check 7 is active now (a 404 fails the gate) instead of pending until S-223, because the proxy returns 401 before routing. |
-| Quality gates (observed) | `pnpm --filter panel run validate` exit 0: lint, format:check, typecheck, test (135 files passed, 42 skipped; 2,397 tests passed, 376 skipped), audit OK. `shellcheck` is not installed locally, so it was not re-run (CI runs it). |
+| Version | Date       | Change                                    | Author   |
+| ------- | ---------- | ----------------------------------------- | -------- |
+| 1.0     | 2026-12-01 | Initial Audit Mode report for S-222 #490. | verifier |
 
----
+## 1. Summary in plain language
 
-## 1. What changed and why (plain language)
+This story builds the part of the panel that takes each report a repository sends and merges it into one consistent picture. It keeps the newest result for each step. It recognises a report it has already received. It holds back an event until the item it describes appears. It recalculates rework and waiting time so the order reports arrive in does not matter. A report never deletes anything, and an item whose history has been archived is never changed again.
 
-Before this change, the panel's login check was skipped for any web address that ended in an image file name, such as `.png` or `.webp`. That made sense for public pictures like a logo. But it also applied to the panel's private data addresses (everything under `/api/`). Once the field-guide feature serves pictures from a repository, those pictures would have been readable without logging in.
-
-This story narrows the exception. Picture files outside `/api/` are still served without a login check. Under `/api/`, every request now goes through the login check, whatever its file name ends with. The public webhook address that GitHub calls works as before. It still skips the login check and relies on its own signature check.
-
-The pre-release safety check (the "release gate") also gained a seventh check. It asks for a field-guide page and a field-guide picture with no login and passes only if both are refused with "401 Unauthorized". Any other answer blocks the release, including "not found", "served" or a network error. The deployment runbook explains what each answer means and what to do.
-
-The auditor started the built panel locally and tried common ways to get around the check: capital letters, encoded characters, `..` segments, double slashes, trailing slashes, query strings and Next.js data prefixes. None of them reached private data without a login.
-
----
+The delivered behaviour matches the request. One small exception: a pull request linked to an issue by an event can be kept or lost depending on arrival order. This happens only when a later snapshot leaves out the issue's pull-request list entirely. The developer also settled 14 points that the specification left open. All of them are reasonable and consistent with the decisions, and they should be written back into the specification. The test that guards the migration's boundaries accepts this migration for the right reasons. Its dynamic-SQL rule is narrower than its name suggests. Nothing here blocks the PR.
 
 ## 2. Per-AC results
 
 | AC-ID | Description | Codebase evidence | Workstream evidence | Test evidence | Result |
-| ----- | ----------- | ----------------- | ------------------- | ------------- | ------ |
-| AC-1 | Matcher keeps skipping lowercase image extensions outside `/api/`, never skips any path under `/api/` whatever the case; uppercase static images stay gated (D-22, DF-19) | `panel/proxy.ts`: `"/((?!_next/static\|_next/image\|favicon.ico\|(?!api/).*\\.(?:svg\|png\|jpg\|jpeg\|gif\|webp\|ico)$).*)"`, which matches the spec §7 target form exactly. The compiled regexp in `.next/server/functions-config-manifest.json` (build at HEAD) is byte-identical to the one the test helper produces. | Task 4.2 `[x]`; spec §7 target form matched | `proxy-matcher.test.ts` MT-09…MT-20, MT-25 (gated), MT-01…06, MT-22…24, MT-26 (skipped), MT-21, MT-27 (uppercase gated): 38 tests pass. RT-05 (seed 516001, 5,000 paths, properties P1–P4) passes. `proxy-api-gate.test.ts` TC-222-03/04: 401 JSON and fail-closed timeout on a field-guide image. Live `next start` probe: `…/a.webp` → 401, `…/A.WEBP` → 401, `…/index.html` → 401. | **Pass** |
-| AC-2 | Layer 1 test evaluates the exported matcher on a path table: `/logo.svg` skipped; `/api/repositories/x/field-guide/<sha>/a.webp` gated; public webhook route behaviour unchanged | `PROXY_MATCHER` export. `tests/helpers/next-matcher.ts` drives Next's own SWC static extraction, then `getMiddlewareMatchers`, then `getMiddlewareRouteMatcher`. | Task 4.1, 4.6, 4.8 `[x]` | 27 MT rows (requirement: ≥ 10). Static-extraction equality test. TC-222-02: `/api/webhooks/<token>`, `<token>.png` and `/api/auth/logout` pass through with `getClaims` called 0 times. TC-222-05: classification is `api`. Live: `GET /api/webhooks/abc.png` → 405 (handler reached, same as before, when the matcher skipped it). `POST /api/webhooks/<token>` reaches the handler (local 500 `SupabaseConfigError` comes from missing local env, not from the proxy). | **Pass** |
-| AC-3 | Release gate asserts 401 for unauthenticated `…/field-guide/<sha>/index.html` and `…/a.webp` (D-30); "pending until S-223" | `panel-auth-check.mjs`: `FIELD_GUIDE_PROBE_PATHS`, `checkFieldGuideUnauthorized` (only 401 passes), wired into `evaluateAuthGate`. `scripts/verify-panel-auth.sh` check 7/7 reads its paths from the parser. Runbook section "Gate check 7". | Task 4.3, 4.4, 4.7 `[x]` with the planner refinement noted; 5.6 annotated | TC-222-06/07: 401 passes; 200, 404, 302, 500, network error, missing probe and malformed status each fail. CLI exits 1 on 404 and 200. A test asserts there is no pending override. Live dry run against local `next start`: check 7 passed. A run against a dead port failed closed with a reason for each probe. | **Pass**, with Intended drift D-1 (active rather than pending) |
+| --- | --- | --- | --- | --- | --- |
+| S-222-AC-1 | Duplicate `push_id` → `duplicate` row, no tower data; rejected-only id applied (AC-6, D-33, D-35) | `tower_apply_push` l.728–742: insert `on conflict (repository_id, push_id) where outcome='accepted' do nothing`. Otherwise a `duplicate` row is written, only `last_received_at` and `last_push_outcome` are set, and the call returns before any tower write | spec §8.1 step 2; D-25/33/35 | TC-222-01/02/03/42/43/34, RT-02 | Pass |
+| S-222-AC-2 | Newer `observed_at` replaces; equal or older does not | `tower.apply_merge_cell` compares as `timestamptz`. A tie or older value keeps the stored cell | §8.2 | TC-222-04/05/06/07, offset test | Pass |
+| S-222-AC-3 | Cross-branch disagreement → newer wins in either order | Same merge on every path (snapshot, held and new events) | §8.2, D-21 | TC-222-08/09, RT-01 | Pass |
+| S-222-AC-4 | No removal or hiding; final issue skipped whole (D-58, D-59) | No `delete` and no `hidden_at` write anywhere in the file. The final-issue guard sits in `apply_snapshot_issue` (before parents, cells and log), the event branch (not stored), `apply_place_event` and `apply_recompute_issue` | D-58, D-59 | TC-222-10/54/55/56/57, EC-30/31, RT-10 | Pass |
+| S-222-AC-5 | Held event placed later (AC-8); final-issue event ignored (D-37); replay not inserted twice (D-36) | Step 4 insert `on conflict (repository_id, push_id) do nothing`. Step 5 places held events in `observed_at, push_id` order. The `placed` flag makes placement exactly-once | FR-10, D-36/37 | TC-222-16/17/18/19/46, replay-after-prune case | Pass |
+| S-222-AC-6 | Rework from the log in time order (AC-13, D-34, D-46, D-62) | `apply_recompute_issue`: gate `lag()` over distinct `(key,value,observed_at)`. An audit counts once per `observed_at` with `bool_or(drift>0)`. Each distinct review id counts. Event audits carry null drift | §8.3 | TC-222-20–24/47/53/60, RT-09 | Pass |
+| S-222-AC-7 | Waiting and `blocked` from block observations (D-34, D-43, D-62, D-63, D-72) | Any snapshot with `blocked_on_owner` logs a raise. A default-branch snapshot logs a clear otherwise. Events raise under `owner` or `other`, and `block_cleared` clears both. The walk ignores an orphan clear. `waiting_reported` comes from raises | §8.3, AC-7 | TC-222-25–28/48/49/50/58/59, RT-09 | Pass (see DR-2 #1, #5) |
+| S-222-AC-8 | `content_observed_at`, omitted scalars, moves, `first_observed_at`, `shipped_at`, counts, tokens/models (D-42, D-46, D-49) | `apply_prd`, `apply_wave` and `apply_snapshot_issue` apply scalars by content time. Recompute derives the counts. Wave usage is summed at placement | §8.2–§8.3 | TC-222-29–32/51/52, EC-25/26, PR-link case | Pass (DR-1 on `pull_requests`) |
+| S-222-AC-9 | Repository times, PRD `last_activity_at`, marker +1 (D-35, D-57) | Steps 6–7 | §8.1 | TC-222-33/34 | Pass |
+| S-222-AC-10 | `service_role` only; repository id from argument | `security definer`, `search_path = pg_catalog, pg_temp`. Revoke from `public, anon, authenticated` and grant to `service_role`. The payload's `repository` is never read | §5.3, §7 | TC-222-35/36 (DR-4); scratch PG16: helpers `svc=f`, definer `svc=t` | Pass |
+| S-222-AC-11 | Concurrent pushes = sequential, either order (D-68) | `for update` on `tower_repositories` first | D-68 | TC-222-38/39/40, RT-05 | Pass |
+| PRD AC-6 / AC-8 / AC-13 | Duplicate, held event, rework | as above | PRD v1.6 | named cases TC-222-01, -16, -20 | Pass |
 
-AC coverage: 3 of 3 covered. No AC is uncovered.
+## 3. Focus checks requested by the caller
 
----
+- **Arrival-order independence (D-34).** Rework, waiting, `blocked`, `first_observed_at`, `event_count`, `workflow_agents` and issue tokens and models are recomputed from the observation log and placed events. They do not depend on arrival order. The wave `tokens_total` and `models` are a running sum and a set union, not a recomputation. Both operations are commutative. Each event is placed exactly once: `push_id` is unique, `placed` is checked and set under the repository lock, and a held event is never counted while unplaced. A wave-level replay after its event row is pruned cannot reach the function, because D-61 refuses a push older than `push_retention_days` (30 days) and wave events are pruned 90 days after ship. So the sum does not depend on order, and unlike a recomputation it survives the prune. **Exception:** `pull_requests` (DR-1).
+- **Frozen-final (D-59).** The guard is present on all four write paths: snapshot issue, new event, held-event placement and recompute. PRD `last_activity_at` comes from `v_issues`, which excludes skipped final issues.
+- **No removal (D-58).** The file has no `delete`, no `hidden_at` write and no membership logic. A move sets `wave_id`. It removes nothing.
+- **Duplicate and freshness (D-33, D-35).** A duplicate writes only the `duplicate` row, `last_received_at` and `last_push_outcome`. It leaves `last_accepted_at` and the marker alone. An unknown repository returns before anything is recorded (D-76).
+- **Definer safety.** All nine functions set `search_path = pg_catalog, pg_temp`. Every table reference is `public.`-qualified and every helper call is `tower.`-qualified. There is no `execute`, `format()` or `quote_*`, so input becomes values and casts, never SQL text. The definer pins `timezone = 'UTC'`. The eight helpers are `SECURITY INVOKER`, with EXECUTE revoked from `public, anon, authenticated, service_role`. Verified on scratch PG16 with `has_function_privilege`.
+- **Tightened `tower-migrations.test.ts`.** The migration passes for legitimate reasons. Every DML, grant and revoke target is `tower.*` or `public.tower_*`. The constructs the test exempts (`on conflict … do update set`, `for update`, `perform … for update`, `revoke execute on function tower.*`) appear in its own probe case. The 20 negative probes pass. The earlier rename from `agents` to `agent_names` (5792ea4) only sidesteps a different test's word match on the `agents` seed table, so it is benign. Limits are in DR-5.
+- **Runbook coverage (FR-49b).** Not triggered. One migration with apply and rollback notes; the live apply is S-228.
+- **Docs structure / vocabulary.** `core/checks` is not present in this repository, so neither check could run. A manual scan of the new exported production identifiers (`TowerApplyResult`, `applyTowerPush`) against `docs/domain/ubiquitous-language.md` found no forbidden synonym.
 
-## 3. Drift catalog
+## 4. Drift catalog (all non-blocking to PR readiness and issue completion)
 
-All items are **non-blocking** to PR readiness and issue completion.
+### DR-1 — `pull_requests` depends on arrival order when a newer snapshot omits it
 
-| ID | Description | Impact | Intent | Evidence | Route |
-| -- | ----------- | ------ | ------ | -------- | ----- |
-| D-1 | Story AC3, test plan TC-222-08 ("pending (S-223)" flag), and S-223 task 5.6 still describe a pending mechanism. The delivered check 7 is active, there is no pending path, and TC-222-08 is replaced by a "no pending override" test. | Minor | **Intended** (planner refinement) | `panel-auth-check.mjs` `checkFieldGuideUnauthorized`; `panel-auth-check.test.ts` "has no pending mechanism" and "cannot be excused…"; story line 379; test plan line 392 | `product-engineer`: write back to story AC3 and test plan TC-222-08 (retire it or restate it as "no pending override"). Task 5.6 is already annotated. |
-| D-2 | Check numbering is inconsistent. The parser header and JSDoc say "7–8" / "CHECKS 7 and 8". The wrapper progress line, the wrapper header and the runbook all say "check 7" (7/7). | Minor | Unintended | `panel/scripts/panel-auth-check.mjs` lines 23 and 379, against `scripts/verify-panel-auth.sh` `(7/7)` and the runbook "Gate check 7" | `developer`: align the parser comments to "check 7" (comment-only fix). |
-| D-3 | The matcher helper reproduces Next's compile and match stages faithfully: its regexp equals the build manifest byte for byte. It does not model Next's request-path normalisation before matching (dot segments, percent-decoding, the 308 redirect for repeated slashes). Fed through the helper alone, `//api/x/a.webp`, `/foo/../api/x/a.webp`, `/%61pi/x/a.webp` and `/_next/static/../../api/…` all report "skipped". The live server gates or redirects every one of them (see section 4). The MT table has no rows for these classes, nor for `_next/data` prefixes or `.rsc` suffixes. | Minor | Undetermined | Helper probe plus live `next start` probe (section 4) | `developer` or `qa-engineer`: add a note to the helper header, and add live-server rows for these classes to the Wave B E2E (E2E-B, S-223). No production change is needed. |
+- **Impact:** Minor · **Intent:** Unintended · **Sources:** codebase (`apply_recompute_issue` l.626–643, `apply_snapshot_issue` l.383–385), contract (`pull_requests` optional), scratch PG16 reproduction.
+- The recompute folds placed `pull_request_linked` events newer than `content_observed_at` into the stored list and writes the result back to `pull_requests`. That is the same column a snapshot writes. A later snapshot that omits `pull_requests` keeps the folded list but moves `content_observed_at` forward. Reproduction: S1 (T1, `[#10]`), event #11 linked at T2, then S2 at T4 with `pull_requests` omitted. Order S1, E, S2 gives `[10, 11]`; order S1, S2, E gives `[10]`. This contradicts the function's own comment ("the stored list (the newest snapshot's)") and the D-34 principle. It is narrow: the CLI normally sends the list.
+- **Next step:** `developer`. Keep the snapshot-supplied list as the fold base, for example in a separate column or by re-folding from the last snapshot list. Alternatively, when a newer snapshot omits the list, fold events newer than the content time of the snapshot that last supplied the list. Add `pull_request_linked` and an omitting snapshot to the RT-09 generator.
 
-**Observations (not drift):**
+### DR-2 — 14 spec-open decisions (all consistent; spec write-back)
 
-- **Uppercase `/API/`.** `/API/…/a.webp` skips the proxy, because the `(?!api/)` lookahead is case-sensitive. The App Router is also case-sensitive, so the request returns 404 with no handler. This was tested live with `/API/webhooks/abc.png` → 404, while `/api/webhooks/abc.png` → 405. DF-19's "whatever the case" refers to the extension, and `/api/x/A.PNG` is gated. Residual risk: a future case-insensitive rewrite or catch-all page would reopen this path. Worth one MT row (`/API/x/a.png` → skipped, plus a comment explaining why that is safe).
-- **Pre-existing cosmetic issue.** Network-error reasons read `curl: curl: (7) …`, because the wrapper adds a `curl:` prefix to curl's own `curl:` prefix. The same pattern exists in checks 2, 3, 5 and 6.
-- **Context only.** The developer reports that `next build` repeatedly printed a "run next upgrade --agent=security" prompt. It was not acted on. This audit did not evaluate it.
+- **Impact:** Minor · **Intent:** Intended · **Sources:** migration, tests, spec §8.1–§8.3, D-43, D-62. None contradicts a decision.
+  1. A raise sorts before a clear at the same instant (`order by observed_at, value='cleared'`), so a tie closes with 0 s. Spec §8.3 and D-62 say "first *later* clear", so the wording needs a clarification.
+  2. Issue `first_observed_at` = the earliest of the log **and placed events** (`pull_request_linked`, `session_ended` included). Spec: "earliest in the log".
+  3. Wave `tokens_total` and `models` are summed when an event is placed, not recomputed. This is order-independent and survives the prune.
+  4. Linked PRs are merged onto the stored list by number when events are newer than the row's content time. The rule is sound, but see DR-1.
+  5. Any snapshot that reports a block logs a raise, following spec §8.1 and S-222-AC-7. D-62's text names only default-branch snapshots and should get a clarifying note.
+  6. Block observations use the **incoming** row's content time, even when the row is not newer. This is required for order independence; spec "the issue's `content_observed_at`" is ambiguous.
+  7. The parent PRD and wave are ensured for every listed row, newer or not. As a result, an old snapshot can leave an empty stub wave, which can be hidden by hand (D-60).
+  8. `prd_slug` given without `wave_key` keeps the stored wave only while it belongs to the named PRD; otherwise `wave_id` becomes null.
+  9. PRD content time is the push's `sent_at`. A wave's `position` defaults to 0 on insert.
+  10. Wave `first_observed_at` = the earliest stage cell ever reported or placed wave event.
+  11. An audit observation carries the incoming row's `drift_findings`, which is null when omitted.
+  12. Stored cell times are normalised to UTC. `received_at` = `clock_timestamp()` after the lock.
+  13. The function checks for an unknown repository before validating the payload. A missing `push_id` or invalid `kind` raises 22023 and rolls back. A duplicate does not bump the change marker.
+  14. Replaying an event whose push record has expired is `accepted` with 0 placed, and the marker still bumps.
+- **Next step:** `product-engineer` (`activity-drift-reconciliation`). Write items 1–14 back into spec §8.1–§8.3 and add a note to D-62 for item 5. Item 4 should be written after DR-1 is fixed.
 
----
+### DR-3 — An omitted scalar on a first insert makes scalars arrival-order dependent (spec gap)
 
-## 4. Security focus: bypass probe results
+- **Impact:** Minor · **Intent:** Undetermined · **Sources:** spec §8.2, D-42, scratch PG16 reproduction.
+- Rule §8.2 says an omitted scalar keeps its stored value, and an older row never overwrites. When the newer snapshot that omits a scalar arrives **first**, the older row's value is never stored. Reproduction: S_old (T1, title "old", wave W), then S_new (T3, `prd_slug` only) gives `old | W`. The reverse order gives `null | null`. The implementation follows the spec exactly, so this is not a defect of S-222.
+- **Next step:** `product-engineer`. Decide whether an older row may fill a scalar that is still null and was never set, or whether the CLI must always send every scalar.
 
-Method:
+### DR-4 — TC-222-35 does not assert that `service_role` cannot run the helpers
 
-- **Matcher alone.** Each path was run through `tests/helpers/next-matcher.ts`, Next 16.4.1's own pipeline, with a temporary probe test that was removed afterwards.
-- **Live server.** The same paths were sent to `next start` on the HEAD build at `127.0.0.1:3999`, with no cookie, dummy Supabase env, and `curl --path-as-is`.
-- **Placeholders.** `<U>` is the zero UUID and `<S>` is 40 zeros.
+- **Impact:** Minor · **Intent:** Unintended (test gap) · **Sources:** `tower-apply-push.test.ts` l.1571–1580.
+- The SQL revokes EXECUTE from `service_role` correctly, which the auditor confirmed on scratch PG16. The test checks only `anon` and `authenticated`, so a regression that grants a helper to `service_role` would pass.
+- **Next step:** `developer`. Add `has_function_privilege('service_role', p.oid, 'execute')` to the helper check.
 
-| Class | Path | Matcher alone | Live result | Exposure? |
-| ----- | ---- | ------------- | ----------- | --------- |
-| Baseline | `/api/repositories/<U>/field-guide/<S>/a.webp` | gated (old: skipped) | 401 | No |
-| Baseline | `…/index.html` | gated | 401 | No |
-| Query string | `…/a.webp?x=1` | gated | 401 | No |
-| Trailing slash | `…/a.webp/` | gated | 308 → no slash → 401 | No |
-| Uppercase extension | `…/A.WEBP`, `/api/x/A.PNG` | gated | 401 | No |
-| Uppercase prefix | `/API/…/a.webp` | skipped | 404 (no route) | No |
-| Double slash | `//api/…/a.webp`, `/api//…/a.webp` | skipped / gated | 308 to the normalised path | No |
-| Encoded letter | `/%61pi/…/a.webp` | skipped | 302 `/login` (proxy ran) | No |
-| Encoded slash | `/api%2Fruns%2F…` | skipped | 302 `/login` | No |
-| Encoded dot | `/api/x/a%2Ewebp` | gated | 401 | No |
-| Dot segments | `/foo/../api/…/a.webp`, `/./api/…`, `/_next/static/../../api/…` | skipped | 401 (normalised before matching) | No |
-| Encoded traversal | `/_next/static/..%2F..%2Fapi/webhooks/abc.png` | — | 404 | No |
-| `_next/data` prefix | `/_next/data/BUILD/api/x/a.webp` (`.json` too) | gated | 302 | No |
-| RSC suffix | `/api/x/a.webp.rsc`, `.segments/…segment.rsc` | gated | 401 | No |
-| Image optimiser | `/_next/image?url=/api/…/a.webp&w=64&q=75` | skipped (`_next/image`) | 401 | No |
-| Bare `/api` | `/api`, `/api/` | gated | 401; 308 → 401 | No |
+### DR-5 — The migration boundary test is narrower than its header
 
-**Other previously skipped static paths are still served:**
+- **Impact:** Minor · **Intent:** Undetermined · **Sources:** `tower-migrations.test.ts` `reachViolations`, `stripComments`.
+- Dynamic SQL is refused only inside `DO` blocks. An `execute` in a plpgsql function body is not refused. Reads of non-tower relations are checked only in view bodies, and `/* */` comments are not stripped (`update/**/public.runs` would slip through). This migration uses none of these; the auditor confirmed by grep that it has no `execute`, `format(` or block comment, so the test accepts it legitimately.
+- **Next step:** `developer`, optional. Extend the EXECUTE rule to function bodies and strip block comments.
 
-- `/_next/static/chunks/*.js` → 200, without the proxy.
-- `/_next/image` is still skipped.
-- `/logo.svg` and `/favicon.ico` → 404 both before and after this change, because the panel has no `public/` directory and no app icon.
-- `/Logo.PNG` → 302, gated, which fails safe (MT-27).
-- `/login` → 200.
+## 5. Edge-case and randomized outcomes
 
-**Public webhook route (TC-222-02):**
-
-- `/api/webhooks/**` is classified `internal`. The proxy returns `NextResponse.next()` without building a Supabase client and without calling `getClaims`. The component test proves the call count is 0.
-- Before S-222, `/api/webhooks/<token>.png` skipped the proxy entirely. It now passes through the proxy to the same handler, so the outcome is unchanged (live GET → 405 from the handler).
-- No auth regression: the handler's HMAC check is untouched.
-- No new exposure: the proxy adds no cookie side effects for the `internal` class.
-
-**Release gate, fail-closed check:**
-
-| Input | Expected | Evidence |
-| ----- | -------- | -------- |
-| 401 | Pass | Unit test; live dry run |
-| 200 | Fail ("served anonymously") | Unit and CLI tests |
-| 302 | Fail | Unit test |
-| 404 | Fail ("matcher is skipping /api paths") | Unit and CLI tests |
-| 5xx | Fail | Unit test |
-| Network or timeout (curl exits non-zero) | Fail | Unit test; live run against a dead port |
-| Missing probe | Fail | Unit test |
-| Malformed status (`"401x"`) | Fail | Unit test |
-| Parser path unreadable | Probes stay `{"error":"probe not run"}` → fail | Wrapper code |
-
-The wrapper does not follow redirects (no `-L`), so a 302 or 308 is judged as-is.
-
-**Matcher helper faithfulness:**
-
-- **Faithful.** It uses Next's own static extraction (SWC `extractExportedConstValue`), `getMiddlewareMatchers` (with the `_next/data` prefix and the `.json`/`.rsc`/segment-rsc suffix wrapping) and `getMiddlewareRouteMatcher`. Its compiled regexp equals the one in the HEAD build manifest.
-- **Fails loudly when internals move.** It `require`s `next/dist/...` internals directly with no fallback. If a Next upgrade moves them, the test files throw at import.
-- **Not version-pinned.** It has no explicit version assertion. `next` is pinned exactly (`16.4.1`) in `panel/package.json`, and an upgrade that keeps the module paths runs the new version's own logic, which stays faithful.
-- **Gap.** It does not model the server's pre-match request normalisation (D-3).
-
----
-
-## 5. Edge-case and randomized test outcomes
-
-| Plan item | Outcome |
-| --------- | ------- |
-| TC-222-01 (MT-01…27) | Pass: 27 rows, 38 assertions |
-| TC-222-02…04 | Pass (component test) |
-| TC-222-05 | Pass |
-| TC-222-06, -07 | Pass |
-| TC-222-08 (pending flag) | Superseded by the planner refinement. Replaced by the "no pending mechanism / no override" tests (D-1). |
-| TC-222-09 (INFRA-SIM) | Both probes returned 401 against local `next start` (reproduced by this audit). The full gate exits 1 locally only because checks 4 and 6 need Supabase and `WEBHOOK_PROBE_TOKEN`, as expected. `shellcheck` was not run locally because it is not installed (evidence gap, covered by CI). |
-| RT-05 | Pass. Seed 516001, 5,000 runs, all 5 property branches seen. Replay: `TEST_SEED=516001 pnpm --filter panel exec vitest run tests/unit/proxy-matcher.property.test.ts`. |
-| EC-03 (uppercase) | MT-20, MT-21 and MT-27 pass |
-| Edge matrix from the story (uppercase, query strings, trailing slash, bare `/api`) | All covered by MT rows and confirmed live |
-
-### Documentation structure
-
-`checkDocsStructure` was run from `llipe/dev-tasks` `core/checks`, because this repository has no `core/checks` and its `lint` does not run the check.
-
-- 34 failures, 0 staleness findings. All 34 are pre-existing: runbook filenames, frontmatter, and runbooks missing from `docs/runbooks/README.md`.
-- These include `docs/runbooks/panel-deployment.md`: not indexed, filename not `runbook-<verb>-<object>.md`, no frontmatter. S-222 only appended a section, so it introduced none of these.
-- Advisory and non-blocking. Routes to `technical-writer`.
-
-### Vocabulary conformance
-
-`checkExportedIdentifiers` was run over the added lines of the diff against `docs/domain/ubiquitous-language.md`. Result: 0 hits.
-
-### Runbook coverage (FR-49a / FR-49b)
-
-`scripts/verify-panel-auth.sh` changed materially, and `docs/runbooks/panel-deployment.md` was updated in the same PR. The update adds a "Gate check 7" section with a result table and adds the check to the PASS comments for Phase A and Phase B.
-
-Accuracy:
-
-- The probe paths match the parser.
-- "A local `next start` dry run returned 401 for both" was reproduced by this audit.
-- The 404 explanation is correct: proxy 401 comes before routing.
-- `classifyRoute` exists at `panel/lib/auth/route-policy.ts`.
-- The `pnpm --filter panel exec vitest run tests/unit/proxy-matcher.test.ts` command is valid (the package name is `panel`).
-
-No runbook-coverage finding.
-
-### Roadmap
-
-This is a story audit, and S-222 does not complete Wave B (S-223 onward remain). No roadmap-mismatch finding. The wave issue and its sub-issues were not read, because this is not a wave-completing scope.
-
----
+The story's edge-case matrix is covered by named cases: tie (TC-222-06), event before snapshot (TC-222-16), zero items (EC-30), wave move (EC-26), no PRD (fixture case), double raise and orphan clear (TC-222-27/28), passed then failed (TC-222-30), concurrency (TC-222-38–40). The randomized tactics use fixed default seeds, with `TEST_SEED` as an override and replay instructions in the file header. They are RT-01 (30 pushes × 12 orders), RT-02, RT-05 (15 pairs), RT-09 (10 permutations plus a double delivery, checked against an oracle) and RT-10 (40 pushes). RT-09's generator has no `pull_request_linked`, `session_ended` or wave usage, which is why it missed DR-1. No randomized failure was reported.
 
 ## 6. Recommendations
 
-| Item | Next step |
-| ---- | --------- |
-| D-1 | `product-engineer`: write back to story AC3 and test plan TC-222-08 to record "active from S-222" (planner refinement of D-30). |
-| D-2 | `developer`: change the parser comments "7–8" / "CHECKS 7 and 8" to "check 7". |
-| D-3 | `developer`/`qa-engineer`: add a helper-header note that request normalisation is out of scope. In S-223's E2E-B, add live rows for `//api/…`, `/foo/../api/…`, `/%61pi/…` and `/API/…`. Optionally add MT row `/API/x/a.png` → skipped, with a comment explaining why that is safe. |
-| Observation: `curl: curl:` | No action needed (cosmetic, pre-existing). |
-| Docs structure (pre-existing) | `technical-writer`, outside S-222 scope. |
+| Item | Owner | Action |
+| --- | --- | --- |
+| DR-1 | `developer` | Fix the PR fold base and extend RT-09 |
+| DR-2 | `product-engineer` | Spec §8.1–§8.3 write-back of items 1–14; D-62 note |
+| DR-3 | `product-engineer` | Decide the first-insert rule for omitted scalars |
+| DR-4 | `developer` | Add the `service_role` assertion to TC-222-35 |
+| DR-5 | `developer` (optional) | Widen the dynamic-SQL rule and strip block comments |
 
-## Changelog
+---
 
-| Version | Date | Summary | Author |
-| ------- | ---- | ------- | ------ |
-| 1.0 | 2026-12-02 | Initial audit of S-222 at `e87c48c`. | verifier |
+## Re-check at 8a5f744
+
+**Fidelity: High** · **Highest drift impact: Minor** · DR-1 and DR-4 closed. DR-5 mostly closed (one residual). DR-2 and DR-3 stay with `product-engineer`. One new write-back item (DR-6). All items are non-blocking.
+
+Scope: `git diff ecb71df..8a5f744` (6 files: the apply migration, three integration tests, `tower-migrations.test.ts`, task list v1.5). CI is reported 11/11 green. The auditor re-ran `tower-migrations.test.ts` locally (44 pass) and reloaded the four tower migrations into the scratch PostgreSQL 16.
+
+### What changed and why (plain language)
+
+The dashboard's list of linked pull requests for an issue now comes out the same no matter what order the updates arrive in. For each pull request, the newest report wins. Nothing is ever removed from the list. The tests now also prove that the internal helper steps cannot be called directly by any outside role, and the migration safety scan was hardened.
+
+### Closure
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| DR-1 | **Closed** | New `tower.apply_merge_pull_requests(stored, incoming, observed_at)` merges by number. A strictly newer report replaces the stored element, a tie keeps the stored one, and an unseen number is added. Nothing is removed, and the output is sorted by number. Snapshots (at the row's `content_observed_at`, applied whether or not the row is newer, like cells) and `pull_request_linked` events (at their `observed_at`, during placement) both call it. The recompute fold is gone. Scratch PG16: the earlier case gives `[10 open, 11 open]` in orders 1-2-3, 1-3-2 and 3-2-1 (previously `[10,11]` vs `[10]`). An extended 5-push case (a newer snapshot reports #10 merged, an older event re-reports #10 open) gives `[10 merged, 11 open]` in three permutations, including fully reversed. Tests: the DR-1 case in `tower-apply-push.test.ts` (l.1457), and RT-09 now generates `pull_request_linked`. |
+| DR-4 | **Closed** | TC-222-35 enumerates every `tower.apply_*` helper (including the new one) and asserts that anon, authenticated and service_role cannot execute them, while the owner can. `definer-grants.test.ts` lists `tower_apply_push(uuid,jsonb)`. Scratch PG16: all 9 helpers `svc=f anon=f auth=f`. `tower_apply_push`: `secdef=t`, `svc=t`, `anon=f`, `auth=f`. |
+| DR-5 | **Closed, with residual** | `stripComments` removes `/* … */`. EXECUTE outside DO blocks is refused, except `execute function|procedure` and `grant/revoke execute on`. New positive and negative probes pass. **Residual:** the function-body rule requires whitespace after `execute`, so `execute('drop table public.runs')` (valid PL/pgSQL, confirmed on PG16) evades it outside a DO block. The DO-block rule uses `\b` and does catch it. No tower migration uses EXECUTE today. Minor / Unintended / advisory. Suggested fix: `\bexecute\b(?!\s+(?:function\|procedure\|on)\b)`. |
+
+### Regression check
+
+- **D-58 (no removal):** no `delete` and no `hidden_at` write. The merge never drops an element, and a snapshot that omits a PR or omits the list keeps it.
+- **D-59 (frozen final):** the new event branch sits behind the `summary_final_at` guard in `apply_place_event`. The snapshot write sits behind the guard in `apply_snapshot_issue` (l.365). The recompute guard is unchanged.
+- **D-34 (arrival order):** strengthened. `pull_requests` is no longer an exception. The only order dependence left is an exact `observed_at` tie between two reports of the same PR number with different content, where the first arrival is kept. This is the stated tie rule, the same as for cells.
+- **D-33/D-35:** the duplicate and freshness paths are untouched by the diff.
+- **Definer and helper safety rules:** the new helper is `language sql stable` and security invoker, runs only inside the definer, and has `search_path = pg_catalog, pg_temp`. It references only built-ins and is revoked from `public, anon, authenticated, service_role`, so it is owner-only. Its rollback line has been added to the header. `tower_apply_push` keeps `TimeZone=UTC`, so stamped `observed_at` values are UTC.
+- **Observation (not a finding):** a stored element without `observed_at` would not compare, so the stored element and the incoming one would both be kept. This cannot happen: every write now goes through the helper, and no data predates it (ingest is S-223).
+
+### New drift
+
+**DR-6: the linked-PR rule and element shape differ from spec §8.2 (spec write-back)**
+- **Impact:** Minor. **Intent:** Intended. **Next step:** `product-engineer` (`activity-drift-reconciliation`). Non-blocking.
+- Spec §8.2 l.410 lists `pull_requests` among the scalars that a newer row replaces whole. The delivered rule merges by number, newest report wins, nothing removed. Stored elements also gain an `observed_at` field that is not in the §6 example (l.230) or the `PullRequest` type (l.334).
+- Write this together with DR-2 item 4, which now describes the fixed rule.
+
+### Still open
+
+- DR-2 and DR-3: with `product-engineer`, unchanged, not re-litigated.
+- DR-5 residual: `developer`, optional.
+- DR-6: `product-engineer`.

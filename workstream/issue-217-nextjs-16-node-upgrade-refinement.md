@@ -53,7 +53,7 @@
    - The `agents/dependency-update/agentcore/cdk` workspace member installs and tests on Node 26.
 8. **Docs.**
    - **ADR-008** (proxy on the Node runtime, with the preserved invariants including the internal-route branch)
-   - a `docs/technical-guidelines.md` pin row
+   - a `docs/tech.md` pin row
    - `panel/README.md` and the runbooks (`middleware.ts` → `proxy.ts`, the Node version)
    - a TESTING.md mention only if commands change
 9. **Delivery (D-09).** Merge, then the human-only `scripts/release-panel.sh` tag, then `deploy-panel.yml`. The auth gate (checks 1–5) and the OIDC token probe guard the release.
@@ -67,7 +67,7 @@
 - [ ] AC5: The CI image smoke test passes on `node:26-slim`: the build succeeds, PID 1 runs as uid 1001, the server answers on `:8080`, and a missing `/.fly/api` does not block start; route checks `/`→302, `/login`→200, SSE→401, internal POST→401 (D-16); CI logs `node -v` = v26. Validation: the CI `panel-quality` job.
 - [ ] AC6: The panel audit shows **no `next` advisory**, and no new high/critical advisory. Validation: `pnpm --filter panel run audit`.
 - [ ] AC7: The CDK workspace member installs and its tests pass on Node 26. Validation: `pnpm --filter ./agents/dependency-update/agentcore/cdk test`.
-- [ ] AC8: ADR-008 exists. `technical-guidelines.md`, `panel/README.md`, and the runbooks reference `proxy.ts` and Node 26. Validation: doc review.
+- [ ] AC8: ADR-008 exists. `tech.md`, `panel/README.md`, and the runbooks reference `proxy.ts` and Node 26. Validation: doc review.
 - [ ] AC9 (post-merge): the release pipeline deploys, `deploy-panel.sh` exits 0 (auth gate checks 1–5 plus the OIDC probe `status=200 token=present`), and an invoke from the deployed panel reaches `running`. Validation: the release log plus a live run id on #217.
 
 ## Constraints

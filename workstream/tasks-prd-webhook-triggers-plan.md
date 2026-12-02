@@ -225,7 +225,7 @@
 
 - [ ] 16.0 Integrate Webhook Triggers Phase 1
   - [ ] 16.1 All story PRs merged bottom-up into `integration/webhook-triggers` (`--no-ff`)
-  - [ ] 16.2 Pre-merge drift/stale-doc sweep: technical-guidelines current-state rows, `TESTING.md` rows, DESIGN.md confirmed, `product-context.md` §6 (webhooks no longer unbuilt), roadmap rows flipped to Done
+  - [ ] 16.2 Pre-merge drift/stale-doc sweep: technical-guidelines current-state rows, `TESTING.md` rows, DESIGN.md confirmed, `product.md` §6 (webhooks no longer unbuilt), roadmap rows flipped to Done
   - [ ] 16.3 Full `make validate` + E2E suite on the integration branch; coverage rollup
   - [ ] 16.4 **Operator deploy (each step needs user go-ahead):** `supabase db push`; set `bot_login`; create the GitHub endpoint and its Vault secret; register the webhook in GitHub (URL + secret + events); create the probe endpoint + `WEBHOOK_PROBE_TOKEN`; redeploy the panel; run the release gate (now with the webhook 401 check)
   - [ ] 16.5 Live verification: a real GitHub event (a `pull_request_review_comment` with body `security review`) fires `security-analyst` on that repo; GitHub's delivery page shows 2xx; the panel delivery log shows `fired`; a non-matching event shows `no_match`; a redelivery shows `duplicate`

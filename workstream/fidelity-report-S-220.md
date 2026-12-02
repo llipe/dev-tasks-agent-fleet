@@ -1,94 +1,151 @@
-# Fidelity Report — S-220 (#514): Read-only installation token minting
+# Fidelity Report — S-220 Tower token and repository lifecycle
 
-**Fidelity: High** · **Highest drift impact: Minor** · Scope: story S-220 / `llipe/dev-tasks-agent-fleet#514`, diff `claude/happy-mccarthy-xqdrco..story/S-220-token-minting` (commits 3d730eb, 8c73d7a, 2af5e3b; no PR open yet).
+**Fidelity: High** (re-checked at 15ec60e) | **Highest drift impact (S-220 scope): Minor** | One pre-existing **Major (latent)** panel-wide risk is recorded in D-4. It is outside S-220's scope.
+Scope: story S-220 (#488), PR #530 `story/S-220-token-lifecycle` → `integration/control-tower-wave-a`, head 922bd88. Diff `origin/integration/control-tower-wave-a...origin/story/S-220-token-lifecycle`.
+Audit date: 2026-12-01. Mode: Audit (grey-box). Verifier.
 
-All 7 acceptance criteria pass. There are 6 drift items, all Minor, and none blocks PR readiness or issue completion. Drift routes to `product-engineer` (`activity-drift-reconciliation`).
+Drift does not block this PR or the issue. Every item below is advisory and goes to `product-engineer`'s `activity-drift-reconciliation`.
+
+**Re-check at 15ec60e:** AC-5 now Pass (atomic RPC). D-1, D-2, D-6 closed. Open: D-3, D-5 (Minor), D-7 (Minor, new), D-4 (Major latent, outside S-220). See the last section.
 
 ## Changelog
 
 | Version | Date       | Summary                    | Author   |
 | ------- | ---------- | -------------------------- | -------- |
-| 1.0     | 2026-12-02 | Initial Audit Mode report. | verifier |
+| 1.0     | 2026-12-01 | Initial fidelity audit, S-220 | verifier |
+| 1.1     | 2026-12-01 | Re-check at 15ec60e (`922bd88..15ec60e`): D-1, D-2, D-6 closed; D-7 added | verifier |
 
----
+## Summary
 
-## Human-readable summary
+This story adds the server side for registering a repository with the Control Tower and managing its access key: register, replace ("rotate"), revoke, remove, and the "stale after N hours" setting. There is no screen yet; that is S-226.
 
-The panel can now get its own short-lived GitHub pass for a single repository. The pass only lets it read files. To get one, the panel reads the fleet App's private key from AWS, signs a request, and asks GitHub for read access to that one repository. If GitHub grants anything more (any other permission, write access, or more than one repository), the panel throws the pass away and refuses to continue. A pass is reused until five minutes before it expires. The key is kept in memory for one hour. When several requests for the same repository arrive together, only one pass is requested. Failures are reported as short codes. In tests, no pass, key, key location or GitHub reply ever appeared in an error or a log line.
+All eight acceptance criteria are delivered and tested. The key has the agreed format and only its fingerprint is stored. Every kind of bad key gets the same refusal, and keys that are well formed but wrong take the same time to refuse. Replacing a key disables the old one. Removing a repository removes everything under it. Nothing writes the key to a log.
 
-The first version signed the AWS request by hand. The rework replaced that code with Amazon's official Secrets Manager library and updated the technical guidelines to describe it. GitHub rate limits are now reported as a temporary "try again" condition, not as "access denied" (the RF-07 decision). Nothing calls this code yet: the pages that use it arrive in S-221 and later stories.
+The developer declared three deviations from the documents, and each one is reasonable:
+
+- Replacing a key happens in two steps instead of one. There is still never more than one active key. The only difference is a rare failure between the two steps: the repository is left with no active key, and the owner is told to rotate again. That is the safe direction.
+- During a database outage, a key check retries for about seven seconds before it fails. Later stories need to account for this.
+- The actions do not check the login themselves. The panel's front gate refuses an unauthenticated caller before the action runs. The code confirms this for `/tower`.
+
+The audit also found a gap that S-220 did not introduce. The front gate skips any address that ends in an image extension such as `.png`. Pages with a variable path segment may therefore run their actions without a login. This needs a runtime check and a separate fix. It also limits how S-226 can attach these actions to pages.
 
 ## Per-AC results
 
+Evidence key. Code: files under `panel/`. Tests: L1 unit tests were run locally (79/79 green: `tower-token`, `tower-repository-save`, `tower-actions`). L2.5 integration tests could not run here because there is no Supabase CLI, so they are taken from CI green at 922bd88 (`test:coverage` runs every project after `supabase db reset`). Workstream: `tasks-control-tower-plan.md` 3.0–3.18 are all checked.
+
 | AC-ID | Description | Codebase evidence | Workstream evidence | Test evidence | Result |
-| --- | --- | --- | --- | --- | --- |
-| AC1 | Reads the installation row (installation id, `app_id`, ARN). A null ARN is a `CredentialError`. | `queries.ts` `getInstallationCredentials` selects only those 3 columns by `github_installations.id`. `app-token.ts` `mint`: no row → `INSTALLATION_NOT_FOUND`; non-positive or unsafe ids → `INSTALLATION_INVALID`; null or blank ARN → `INSTALLATION_KEY_MISSING`, checked before any AWS or GitHub call. | Tasks 2.3 and 2.7 checked | TC-220-07, -13, -14; `installation-credentials-query.test.ts` (3) | Pass |
-| AC2 | RS256 JWT via `node:crypto`, `iat = now−60`, `exp = now+540`, `iss = app_id` | `buildAppJwt`: `alg: RS256`, whole seconds, `iss = String(appId)` (same as the agents' `str(app_id)`). The key must be RSA (`asymmetricKeyType === "rsa"`). | Task 2.8 | TC-220-01, -02 | Pass |
-| AC3 | Request body is exactly `{"repositories":["<name>"],"permissions":{"contents":"read","metadata":"read"}}` | `mintRequestBody` has fixed key order. `repositoryName` validates `owner/name` and rejects `.` and `..` before any I/O. The installation id in the URL is the GitHub bigint, not the uuid. | Task 2.9 | TC-220-07 (byte-exact body), -19, -20; TC-220-22 (the only permissions literal) | Pass |
-| AC4 | Response not exactly `contents:read` + `metadata:read`, or not exactly one entry whose `full_name` matches case-insensitively → `TokenScopeError`, token discarded | `checkTokenScope` is total and fail-closed: exactly 2 own keys, both `=== "read"`; `Array.isArray` with length 1; the entry's `full_name` must be a string that equals the expected one case-insensitively. The check runs before the token is read and before it is cached. | Task 2.5, 2.10 | TC-220-03…06, -15, -24, -25, -26; RT-04 (seed 514001, 5,000 iterations, only `TokenScopeError` is ever thrown); verifier probes (`__proto__` key, `"READ"`, an extra `undefined` key, a non-object entry, a non-string `full_name`): all rejected | Pass |
-| AC5 | Failure classes: 401/403/404 → `TOKEN_MINT_DENIED`; 422 → `TOKEN_MINT_INVALID`; 5xx/timeout → Upstream | `classifyFailure` follows this mapping, with the RF-07 exceptions: 429 and a rate-limited 403 → `UpstreamError TOKEN_MINT_RATE_LIMITED`; network error → `TOKEN_MINT_NETWORK`; 3xx or another status → `TOKEN_MINT_UPSTREAM`. There is no retry, and the timeout is 10 s. | Task 2.5a; RF-07 note | TC-220-16 (14 cases, exactly one POST each, no upstream sentinel in any error surface) | Pass (RF-07 refinement, see DR-02) |
-| AC6 | Token cached per repository until `expires_at − 5 min`; PEM cached 1 h | Token cache keyed by `repository.id`, hit only while `now < expires_at − 300 000 ms`; an expired entry is deleted first. Key cache keyed by ARN, expires at `now − fetchedAt ≥ 1 h`. Single-flight maps exist for both; failures are not memoised. | Task 2.6, 2.11 | TC-220-08…12, -17, -18 | Pass |
-| AC7 | `server-only`; no token or PEM in any thrown message or log line (FR-8, AC-9) | `import "server-only"` is the first import in `app-token.ts` and `secrets.ts`. Error classes carry only a code and a numeric status, with no `cause`. `SecretReadError` has a fixed message and allowlisted `$metadata`. The single log line contains the repository uuid, the code, the status and the ADR-009 suffix. | Task 2.12 | TC-220-21 (`afterEach` over every L2 case: no token, JWT, PEM line, ARN or upstream body), -22 (static), -23 (bundle; see DR-05); `aws-secrets.test.ts` (12) | Pass |
+| ----- | ----------- | ----------------- | ------------------- | ------------- | ------ |
+| S-220-AC-1 | Token format `twr_<12 a-z2-7>.<43 b64url>`; SHA-256 of the secret; plain token returned once, not stored | `lib/tower/token.ts` `generateTowerToken`: `byte & 31` over the RFC 4648 lowercase alphabet is uniform; 32 random bytes → base64url; `hashTowerSecret`. Register and rotate return `token` once. The store receives only `publicId` and `secretHash` | 3.5 | TC-220-01, TC-220-02 (L1); TC-220-03 (L2.5: no column holds the token or secret) | Pass |
+| S-220-AC-2 | Repository id for a valid active token; one identical negative for missing, malformed, unknown, wrong-secret and revoked | `verifyTowerToken` returns the frozen `TOWER_TOKEN_REFUSED` for every refusal and `{repositoryId, tokenId, publicId}` on success | 3.6 | TC-220-04, TC-220-05, RT-06 (L1); TC-220-04 (L2.5) | Pass |
+| S-220-AC-3 | `timingSafeEqual`; dummy compare for an unknown id; revoked token compared before refusal; malformed or non-`Bearer` refused with no DB call (D-54, D-55) | The length gate (`HEADER_LENGTH`) runs before one anchored regex with case-sensitive `Bearer` and no `m` flag, so a trailing `\n` is refused. A missing row, or a hash of the wrong length, is compared against `TOWER_DUMMY_HASH`. The revoked check comes after the compare. A lookup error is rethrown as `DatabaseError` carrying only the pg code | 3.7 | TC-220-06, -07, -08, -24, RT-06 (L1) | Pass |
+| S-220-AC-4 | Register creates the repository, token and marker; uppercase normalized; `already_registered`; `invalid_name` (D-50) | `normalizeTowerRepositoryName` trims, lowercases, caps at 200 and applies the §5.1 regex. 23505 maps to `duplicate`. A failure after the insert deletes the repository (cascade) | 3.8 | TC-220-09, -10, -11, -12, -25 (L2.5); unit cores | Pass (see D-6) |
+| S-220-AC-5 | Rotate revokes and issues "atomically"; the old token no longer verifies (PRD AC-5) | `resolveRotateTowerToken`: revoke (PATCH), then insert (POST). The partial unique index guarantees at most one active token. A lost race returns `conflict` | 3.9 | TC-220-13, -14, -15 (L2.5) | Drift (D-1, Intended) |
+| S-220-AC-6 | Revoke leaves no active token, and is a no-op `ok` when none is active; rotate after revoke issues a token (D-51); remove cascades | `resolveRevokeTowerToken` returns `not_found` only when 0 rows were revoked and the repository does not exist. Remove is `delete ... select id`, with cascade from the S-219 schema | 3.10 | TC-220-16, -26, -17, -18 (L2.5) | Pass |
+| S-220-AC-7 | Threshold 1–720 or null; anything else rejected | `validateTowerStaleThreshold`: integer and range check, `null` clears. A rejection makes no store call | 3.11 | TC-220-19, -20 (L2.5); unit cores | Pass |
+| S-220-AC-8 | No function logs the token or header | No `console`, logger or `log(` call in any of the four new modules. Failures return fixed messages. `dbError` drops PostgREST `details`, which can echo a row holding `secret_hash`. Postgres `message` for 23505 or 23514 names only the constraint | 3.12 | TC-220-21 (L1); TC-220-22, -23 (L2.5) | Pass |
 
-BR-2 holds. No code path requests write access: TC-220-22 rejects any `"write"` or `"admin"` literal under `lib/github`, and no other module calls `access_tokens`. A live write refusal (AC-9, second half) belongs to S-232.
+Other requirement checks:
 
-### Security review (focus items)
-
-- **Scope check.** Matches spec §8.1 step 5 exactly and fails closed. `repository_selection` is not inspected, and the spec does not require it. A response with `repository_selection: "all"` and exactly one matching entry is accepted. That is consistent with the spec.
-- **Secrets in errors, logs and responses.** Token, JWT, PEM, ARN, installation id and upstream body: none was found in any error surface (`message`, `stack`, `JSON.stringify`, own properties) or log line. The verifier probe threw an AWS error whose message held the ARN and a PEM fragment; neither reached the log. The 403 body is read only for a `rate limit` regex match and is never kept. Response exposure is not reachable yet, because no route imports the module.
-- **Remaining gap.** The ARN and the installation id are kept out only by convention when they arrive inside an AWS error `name`; see DR-03.
-- **Client bundle.** A production build (Next 16.4.1) was grepped by hand. `.next/static` contains no `access_tokens`, `BEGIN RSA PRIVATE KEY`, `app-token`, `secretsmanager`, `SecretsManager` or `TOKEN_MINT`. That result is vacuous until a route imports the module (DR-05).
-- **JWT.** RS256 only. Claims are correct. The total lifetime is 600 s, which is GitHub's maximum.
-- **Single-flight and cache boundaries.** One mint per repository id; another repository mints separately (TC-220-19). A rejected mint is not cached, and the next call mints again. The token cache is keyed by repository id, while the scope check uses the `full_name` the caller passes. If a repository were renamed within the token's lifetime, the old token would be served until it expires. That is harmless, because it is still read-only and still one repository.
-- **Redirects.** `redirect: "manual"` is asserted (TC-220-07). A 3xx becomes `UpstreamError TOKEN_MINT_UPSTREAM`, and the `location` value is never surfaced (TC-220-16 checks for `evil.example`).
-- **`server-only`.** Present in both new server modules. `errors.ts` holds no secrets and is safe for a client to import.
-- **ADR-009.** The AWS failure is logged through `describeAwsError` / `formatAwsErrorSuffix`, which carry only the name, the HTTP status and the request id. `SecretReadError` is added to `GENERIC_NAMES`, so a bare transport failure logs `aws_error=unknown`. The message is never read. Compliant.
-- **docs/tech.md accuracy.** §5, §8 ("Panel GitHub read path") and §16 describe the delivered behaviour correctly: the SDK client with the panel's credential provider, the exact scope check, the per-repository cache, single-flight, no retry, the failure classes including RF-07, and codes-only errors. Two small gaps are DR-04 and DR-06.
+- **§6.3 / SN-09 (session).** Delivered through the middleware. See D-3. Test evidence is thin: the unit test asserts only `classifyRoute("/tower") === "ui"`.
+- **D-11 / FR-4 (one token, one repository).** At most one active token is enforced by the S-219 partial index and is exercised by TC-220-14. The verifier returns the single `repository_id` of the row.
+- **D-76.** A removed repository's token row is gone by cascade, so it is refused like an unknown id (TC-220-18).
+- **`last_used_at`.** Written at most once a minute. The condition is in the statement (`.or(last_used_at.is.null,last_used_at.lte."<cutoff>")`) and a touch failure is swallowed (EC-29, L2.5).
+- **`secret_hash` exposure.** It is selected only in `findTowerTokenByPublicId` (`lib/tower/queries.ts`, `server-only`). That function returns it to `verifyTowerToken` (`lib/tower/token.ts`, `server-only`), which returns only ids. No Server Action calls the lookup. `insertTowerToken` uses return=minimal, and every other query selects `id` only. It never reaches a client-bound value.
 
 ## Drift catalog
 
-Every item below is **non-blocking to PR readiness and to issue completion**.
+Every item is **non-blocking** to PR readiness and to issue completion.
 
-| ID | Description | Impact | Intent | Evidence | Owner / route |
-| --- | --- | --- | --- | --- | --- |
-| DR-01 | A new server dependency, `@aws-sdk/client-secrets-manager@3.1126.0`, was added. Spec §16 says "No new server dependencies", and the planner's handoff said the same. The rework chose the official SDK over a hand-written SigV4 signer, and `docs/tech.md` §16 and changelog 1.61 record it. The spec was not updated. | Minor | Intended | `panel/package.json`, `pnpm-lock.yaml`, spec §16, tech.md 1.61 | `product-engineer`: spec §16 changelog write-back |
-| DR-02 | RF-07 resolution: 429 and a rate-limited 403 (`retry-after`, `x-ratelimit-remaining: 0`, or a "rate limit" message) → `UpstreamError TOKEN_MINT_RATE_LIMITED`; a network error → `TOKEN_MINT_NETWORK`. This narrows the AC literal "403 → `TOKEN_MINT_DENIED`". The code name also differs from spec §9's `UPSTREAM_RATE_LIMITED`, which is used for artifact reads. Further codes were added beyond the spec: `INSTALLATION_NOT_FOUND`, `INSTALLATION_INVALID`, `INSTALLATION_KEY_UNAVAILABLE`, `INSTALLATION_KEY_INVALID`, `REPOSITORY_NAME_INVALID`, `TOKEN_MINT_MALFORMED`, and `TOKEN_MINT_UPSTREAM` for a 3xx. | Minor | Intended | `app-token.ts` `classifyFailure`, `errors.ts`, TC-220-16, task list RF-07 note | `product-engineer`: record RF-07 and the code list in spec §8.1 and the story AC. The PR body must record RF-07 per the task-list note. |
-| DR-03 | ADR-009's charset (`[A-Za-z0-9_.:-]`) admits an ARN-shaped string. If an AWS error `name` (or `requestId`) were ever ARN-shaped, it would be logged verbatim. The verifier probe confirmed this: `aws_error=arn:aws:secretsmanager:…:secret:…`. Real SDK error names are exception types, so this is not exploitable today. But "no ARN in a log line" (spec §13) currently holds by AWS convention, not by construction. | Minor | Undetermined | Verifier probe against `createAppTokenProvider`; `secrets.ts` `SAFE`; `aws-error.ts` | `developer`: optional hardening, e.g. drop names that contain `arn:` or require an exception-type shape, plus a test |
-| DR-04 | The rework's lockfile update now records `@smithy/core@3.33.3`, shared by every panel AWS client including the new one that carries the PEM, as **deprecated** ("bug in custom logger data redaction … rotate any credentials", aws-sdk-js-v3#8393). The panel configures no SDK `logger`, so the bug is not reachable today. No test pins that, and `docs/tech.md` §16 says "No new advisory" without mentioning the deprecation. | Minor | Undetermined | `pnpm-lock.yaml` hunk `@@ -1355` (`deprecated:` added), `secrets.ts` `defaultClientFactory` | `developer`: plan a coordinated `@aws-sdk/*` / `@smithy/core` upgrade (pre-existing dependency, so possibly a follow-up issue) and add a test that `SecretsManagerClient` is built without a `logger`. `technical-writer`: note it in tech.md §16. |
-| DR-05 | TC-220-23 (bundle grep) is vacuous for now: no page or route imports `app-token.ts` until S-221/S-223. In this environment the vitest bundle harness also skips, because `pnpm run build` exits 1 after a successful build when spawned from vitest. That is environmental and pre-existing. A manual build plus grep was clean. | Minor | Undetermined | `bundle-secrets.test.ts`, verifier build log | `developer`/`qa-engineer`: re-run with `RUN_BUNDLE_SECRET_TEST=1` in CI once S-221/S-223 wire the module into routes |
-| DR-06 | `docs/tech.md` §16 still says "a byte-identical minor across all **four** is not achievable", but the list now includes `client-secrets-manager` (and `client-ses` before it). §5 says `secrets.ts` "caches it in memory for 1 h", but the cache lives in `app-token.ts` and holds the parsed key, not the secret. | Minor | Unintended | `docs/tech.md` §5, §16 | `technical-writer`: wording fix |
-
-**Runbook-coverage finding:** none. Task list 2.x contains code changes only; no script, workflow or infra change kind is involved. The panel GitHub read runbook (`docs/runbooks/panel-github-read.md`) is owned by S-219.
-
-**Roadmap-mismatch finding:** none. S-220 does not complete Wave B (S-219, S-221–S-225 are still open), so the trigger does not apply.
-
-**Not S-220 drift:** the spec §12 log-redaction helper (drop `Authorization` and `token` fields) is scheduled for S-221 (task 3.7 / 3.13). An over-scoped token is dropped but not revoked (`DELETE /installation/token`). The spec only asks for it to be dropped, so revoking it would be an optional hardening.
+| ID | Description | Impact | Intent | Evidence sources |
+| -- | ----------- | ------ | ------ | ---------------- |
+| D-1 | **Rotation is two PostgREST requests (revoke, then insert), not "one statement"** (spec §5.1), and not "atomic" (story AC-5). Behaviour holds: at most one active token at all times, and the old token is dead once rotate returns. On an insert failure after the revoke, the repository has **zero** active tokens. That fails closed, and the user message says so ("The old token is revoked; rotate again"). A revoke failure leaves the old token active, and that message says so too. A single statement would need an RPC, which means a migration, and the story opts out of migrations ("uses S-219's tables unchanged"). Nothing observable is lost except that one failure mode. | Minor | Intended | Code `tower-repository-save.ts` `resolveRotateTowerToken`; spec §5.1; story AC-5; unit "says whether the old token is still active"; TC-220-13/14 |
+| D-2 | **postgrest-js 2.117.3 retries GET/HEAD.** It retries up to 3 times on a fetch rejection or a 503/520, with backoff of 1 s, 2 s and 4 s (`DEFAULT_MAX_RETRIES = 3`, `getRetryDelay`). So `findTowerTokenByPublicId` takes about 7 s or more to fail during an outage. TC-220-22 confirms this with its 30 s timeout. **D-54 is not weakened.** Retries happen only on infrastructure errors, which surface as `DatabaseError`/500 regardless of the token, so they create no timing oracle between unknown, wrong and revoked. The writes (PATCH/POST/DELETE, `touch`) are not retried. This matters for S-223: ingest latency during an outage, connection hold time, and the §11 p95 targets. | Minor | Undetermined | `node_modules/@supabase/postgrest-js` `fetchWithRetry`; `queries.ts` `findTowerTokenByPublicId`; integration TC-220-22 |
+| D-3 | **The Server Actions do no session check of their own** (spec §6.3 "Each requires the session the panel's actions already require"). This matches every other panel action: none of the six `actions.ts` files checks a session. **The code shows an unauthenticated Server Action POST to `/tower` is refused before the action runs:** (a) `classifyRoute("/tower")` → `ui`, so `proxy.ts` runs `getClaims()` and returns 302 to `/login` on failure, a thrown error or a timeout, before any render or action. (b) In Next 16.4.1 an action executes only if it is in the requested page's worker (`manifests-singleton.js` `createServerModuleMap` reads `workers[workStore.page]`). A POST to the public `/login` naming a tower action ID is forwarded by an HTTP `fetch` to the owning worker's path (`createForwardedActionResponse`, `redirect: 'manual'`, original cookies). That fetch re-enters the proxy and gets 302. A spoofed `x-action-forwarded` header suppresses forwarding and yields "action not found". (c) Today no page imports `tower/actions.ts`, so the actions are in no worker and cannot be reached at all until S-226. Not exercised at runtime; SN-09's test asserts only the route class. | Minor | Intended | `panel/proxy.ts`, `panel/lib/auth/route-policy.ts`, `node_modules/next/dist/server/app-render/action-handler.js` L486–503, `manifests-singleton.js` L269–313, L328–342; `tests/unit/tower-actions.test.ts` |
+| D-4 | **Pre-existing, outside S-220. The proxy matcher bypasses requests to image-extension paths.** The matcher excludes any path ending in `.svg/.png/.jpg/.jpeg/.gif/.webp/.ico`. Dynamic routes such as `/webhooks/[id]`, `/runs/[id]` and `/agents/[slug]` will match `/webhooks/x.png`. Their workers hold actions: webhook actions via `RuleEditor`, notification actions via `NotificationBell` in `(panel)/layout.tsx`, and the inline `loadEarlier` in `runs/[id]`. A `Next-Action` POST to such a path would therefore run without the session gate. **This was established from code only, not reproduced.** For S-220 it is latent: tower actions are safe only while they are imported from static gated paths such as `/tower`, never from `(panel)/layout.tsx` or a dynamic-segment page, unless the matcher is fixed or the actions check the session themselves. | Major (latent, pre-existing) | Undetermined | `panel/proxy.ts` `config.matcher`; `app/(panel)/layout.tsx`; `app/(panel)/webhooks/[id]/page.tsx`; `components/webhooks/RuleEditor.tsx` |
+| D-5 | **Concurrent rotations can both return `ok`, and one of the returned tokens is already revoked** by the other rotation. TC-220-14 accepts this (`verified.filter(ok).toHaveLength(1)`). There is still exactly one active token. The same interleaving exists under the spec's one-statement design. D-51 ("rotate while a reveal is open closes the dialog first") is the UI mitigation in S-226. | Minor | Undetermined | `tower-repository.test.ts` TC-220-14; D-51 |
+| D-6 | **A failed rollback during register is swallowed** (`deleteRepository(...).catch(() => false)`). If the token or marker insert fails and the delete also fails, a repository remains with no token, and possibly no change marker. A re-register returns `already_registered`. A rotate recovers the token (D-51). A missing marker would affect Realtime (S-232) for that repository. This needs two consecutive database failures to happen. | Minor | Undetermined | `tower-repository-save.ts` `resolveRegisterTowerRepository` |
 
 ## Edge-case and randomized test outcomes
 
-- TC-220-01…26 are all present and pass. TC-220-09 pins the token boundary (cached at `expires_at − 300 s − 1 ms`, refreshed at `expires_at − 300 s`). TC-220-11 pins the key boundary (1 h). TC-220-10 covers skew: a token that already expires within 5 min is returned once and never reused. TC-220-17 checks that 10 concurrent first calls produce 1 POST, and TC-220-18 checks that failures are not memoised.
-- RT-04 (`tests/unit/github/scope.property.test.ts`) uses seed 514001 and 5,000 iterations, and passes. Replay with `TEST_SEED=<seed> pnpm --filter panel exec vitest run tests/unit/github/scope.property.test.ts -t "RT-04"`.
-- Gates run by the verifier (Node 24, pnpm 10.11):
-
-  | Gate | Result |
-  | --- | --- |
-  | `vitest --project unit` | 77 files, 1,770 passed, 8 skipped (the bundle harness) |
-  | Story files | 104 passed |
-  | `tsc --noEmit` | clean |
-  | `eslint` on changed paths | clean |
-  | `prettier --check lib tests` | clean |
-  | `scripts/audit.mjs` | OK (no advisory at high or above) |
-
-- **Documentation structure** (`checkDocsStructure`, run from dev-tasks `core/checks`, since this repository has none): 34 failures and 0 staleness findings. All 34 are pre-existing runbook index and filename items; S-220 changes no runbook, so they are not attributable to this story.
-- **Vocabulary conformance** (`checkExportedIdentifiers` on the diff's added lines against `docs/domain/ubiquitous-language.md`): no hits. Advisory, and never blocking (D-63).
+- **Edge cases from the story matrix.** Covered by TC-220-06 (L1): extra whitespace, wrong prefix, two dots, 10 KB header, `bearer`/`BEARER`, trailing newline, 42/44-character secret, uppercase or `0`/`1` in the public id. Rotate twice and the concurrent pair: TC-220-14. Revoke with no active token: TC-220-26. All green.
+- **RT-06** (2,000 random and near-miss headers). Green locally. The lookup is called only for well-formed headers, and nothing throws. The seed is whatever the test file fixes; no failure needed replay.
+- **Failure triage.** No randomized failures.
+- **Documentation structure.** Not run. `core/checks` (`checkDocsStructure`) does not exist in this repository, and `tsx` is not installed at the root. No docs or runbooks were changed by this PR.
+- **Vocabulary conformance.** No findings. `docs/domain/ubiquitous-language.md` is `status: unfilled`, so no forbidden synonyms exist. 47 new exported identifiers were listed and none could match. `checkExportedIdentifiers` is unavailable, for the same reason as above.
+- **Runbook coverage (FR-49b).** Not triggered. There are no configuration, environment, tooling, credential or data steps (3.4: "Migration: none"), and no scripts or workflows changed.
+- **Roadmap mismatch.** Not applicable. S-220 does not complete Wave A.
 
 ## Recommendations
 
-| Drift | Next step |
-| --- | --- |
-| DR-01 | `product-engineer`: spec §16 write-back (new server dependency accepted on rework) |
-| DR-02 | `product-engineer`: write RF-07 and the full code list into spec §8.1 / §9 and the S-220 AC. `developer`: state RF-07 in the PR body. |
-| DR-03 | `developer`: optional hardening and test. No action needed for this PR. |
-| DR-04 | `developer`: follow-up issue for the `@smithy/core` / `@aws-sdk/*` upgrade and a "no SDK logger" guard test. `technical-writer`: tech.md §16 note. |
-| DR-05 | `qa-engineer` / `developer`: run TC-220-23 in CI once S-221/S-223 import the module |
-| DR-06 | `technical-writer`: tech.md §5 / §16 wording |
+| ID | Next step | Owner |
+| -- | --------- | ----- |
+| D-1 | Write-back. In spec §5.1, replace "in one statement" with "revoke, then insert; one active token is guaranteed by the partial index; an insert failure leaves none (fails closed)". In story S-220 AC-5, change "atomically" to "never two active tokens". Add a decision-log entry. No code change. | `product-engineer` (drift-reconciliation, human-confirmed) |
+| D-2 | Task-list expansion for S-223. Either call `.retry(false)` on the token lookup (postgrest-js exposes it per request) so ingest fails fast with 500, or document the roughly 7 s outage latency against the §11 targets. Decide before S-223 is implemented. | `product-engineer` → `developer` (S-223) |
+| D-3 | Write-back of the rationale to spec §6.3 ("session enforced by the proxy chokepoint, as for all panel actions"). Expand S-226 with a real SN-09 test: an unauthenticated POST with a `Next-Action` header to `/tower` gets 302 and no action runs. | `product-engineer`; `developer`/`qa-engineer` (S-226) |
+| D-4 | New issue, outside S-220. Reproduce the image-extension bypass against a dynamic route that holds an action. If it reproduces, narrow the matcher to real static paths or add a session check inside actions. Until then, S-226 must not import tower actions into `(panel)/layout.tsx` or any dynamic-segment page. | `product-engineer` (new issue) → `developer` |
+| D-5 | No action needed in S-220. S-226 should implement the D-51 dialog rule. | — |
+| D-6 | Optional. Note it in the S-232 refinement: a repository without a change marker gets no live updates. No action needed now. | `product-engineer` |
+
+## Output contract
+
+- Mode / phase: Audit, Phase 4 complete.
+- Sources: `workstream/user-stories-control-tower.md` v1.5 (S-220), `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/decisions-control-tower.md`, `workstream/test-plan-control-tower-wave-a.md` v1.2, `workstream/tasks-control-tower-plan.md`.
+- AC coverage: 8/8 covered (7 Pass, 1 Intended drift).
+- GitHub publication: not performed, per the caller's instruction (no GitHub access in this run). The caller should post the PR-comment summary to #530/#488.
+- Blocking gaps: none. L2.5 evidence is taken from CI rather than re-run locally.
+
+## Re-check at 15ec60e
+
+**Fidelity: High** | **Highest drift impact (S-220 scope): Minor** | D-4 (Major, latent, pre-existing) unchanged and outside S-220.
+Scope: `git diff 922bd88..15ec60e` on `story/S-220-token-lifecycle` (PR #530). CI green 11/11. Local re-run: 5 tower unit files, 109/109 pass. L2.5 evidence (TC-220-14, the new AC-5 cases, `definer-grants.test.ts`) taken from CI.
+
+### Summary
+
+Replacing a key is now one step at the database. Either the new key replaces the old one completely, or nothing changes and the old key keeps working. Two replacements at the same moment wait for each other. The developer also fixed the two smaller items: a key check now fails at once during an outage instead of retrying for seven seconds, and a failed cleanup after a failed registration is reported instead of hidden.
+
+### AC-5 — now Pass (D-1 closed)
+
+- `public.tower_rotate_token` locks the repository row `FOR UPDATE`, then revokes and inserts inside one `begin ... exception` block. A `unique_violation` on `uq_tower_tokens_one_active` rolls back to the block's savepoint, which undoes the revoke too, and returns `conflict`. Any other error is re-raised and the whole call rolls back. So no failure path leaves zero or two active tokens.
+- Only `p_public_id` and `p_secret_hash` cross the wire (`queries.ts` `rotateTowerTokenAtomically`). The plain token never reaches the database. The function returns `{outcome, token_id}` only, and `secret_hash` never leaves it.
+- `dbError` keeps only `code` and `message`; `details` and `hint`, where Postgres echoes the failing row, are dropped. The unit tests in `tower-queries.test.ts` inject the hash hex into `details`/`hint` and assert it is absent from the message and from `logDetail`.
+- Tests: the new integration case forces a duplicate `public_id` (own repository and another repository's). It asserts `database_error`, one active token, the old token still verifies, and the row count is unchanged. TC-220-14 now runs five concurrent rotations and asserts exactly one active token and exactly one returned token that verifies.
+- The domain error message is corrected to "The old token is still active", which is now true on every failure path.
+
+### Definer function safety — Pass
+
+- `security definer` with `set search_path = pg_catalog, pg_temp`, with `pg_temp` explicitly last. This is the same pattern as `tower.cells_valid` in S-219. Every table reference is schema-qualified (`public.tower_*`).
+- No dynamic SQL (`execute`/`format`). All inputs are bound as plpgsql parameters, so nothing can be injected.
+- `revoke execute ... from public, anon, authenticated; grant execute ... to service_role`. This matches S-219 and #357. The integration case asserts `{definer: true, anon: false, authed: false, svc: true}`. `definer-grants.test.ts` also enumerates every public definer function, so it covers this one.
+- The rollback line is documented in the header, as in the S-219 migrations.
+
+### D-2 closed
+
+`.retry(false)` on `findTowerTokenByPublicId`. Unit tests assert one fetch on a rejected fetch and on a 503, and a `DatabaseError` from `verifyTowerToken` at once. **D-54 is unaffected:** `token.ts` is unchanged in this diff, so the compare and dummy-hash paths are untouched. The 401 paths (missing, malformed, unknown, wrong secret, revoked) are unchanged, and their tests still pass. The change only shortens the infrastructure-error path, which was already token-independent.
+
+### D-6 closed
+
+If the cleanup delete throws after a failed register, the result is `rollback_failed` with a remediation message. The domain type is extended, and the unit tests cover it.
+
+### Narrowed migration test (S-219 DR-1) — Pass, with one advisory gap
+
+- S-219's two files keep the strict rules: functions only in `tower.`, and no drop, policy, publication or cron. The checks are now a single `violations()` with probe-SQL tests, so the rules are shown to fail. The strict set is slightly stronger than before: `alter` now covers every object kind, not only tables.
+- Later tower files may create `public.tower_*` functions and alter or drop tower objects. Probes show they may not alter or drop a non-tower table, function or schema object, create a non-tower table, index or function, create a policy, or alter default privileges. The new migration passes.
+- **D-7 (new):** as before the narrowing, the text scan does not flag `grant`/`revoke` on non-tower objects, `create trigger ... on <non-tower table>`, `create view`, DML against non-tower tables, or dynamic SQL inside `do` blocks. Later files can now hold `public` functions, which makes a trigger or a grant on a non-tower table a more plausible slip. This is not a regression.
+
+### Drift catalog (delta)
+
+| ID | Status | Impact | Intent | Note |
+| -- | ------ | ------ | ------ | ---- |
+| D-1 | **Closed** | — | — | Spec §5.1 / AC-5 now hold. No write-back needed. Withdraw the earlier D-1 recommendation. |
+| D-2 | **Closed** | — | — | `.retry(false)` plus tests. |
+| D-3 | Open | Minor | Intended | Unchanged: rationale write-back to §6.3, plus a real SN-09 test in S-226. |
+| D-4 | Open (owner) | Major (latent, pre-existing) | Undetermined | Outside S-220. Not re-assessed. |
+| D-5 | Open | Minor | Undetermined | Now serialized by the row lock, so concurrent rotations all return `ok` and only the last token is live. TC-220-14 asserts exactly one verifies. The D-51 dialog rule in S-226 still applies. |
+| D-6 | **Closed** | — | — | `rollback_failed`. |
+| D-7 | New | Minor | Undetermined | Gaps in the migration text scan for grants, triggers, views and DML on non-tower objects. Optional: add `grant\|revoke ... on <non-tower>` and `create trigger ... on <non-tower>` rules with probes. Owner: `qa-engineer`/`developer`, at the latest when S-222 adds `tower_apply_push`. |
+
+All drift is non-blocking to PR readiness and to issue completion, and routes to `product-engineer`'s `activity-drift-reconciliation`.
+
+### Runbook coverage
+
+Not a finding. The diff adds a migration file and no setup or configuration steps, so it is not at the threshold of three or more steps.

@@ -120,7 +120,7 @@ The contract's extension allowlist (SKILL.md line 36: 18 extensions, case-insens
 
 ## 4. Consolidated open items (de-duplicated)
 
-Sources: per-story reports `workstream/fidelity-report-S-216.md` … `S-225.md` (S-216 to S-218 copies live in the fleet `workstream/`), the planner state file, and this rollup. Items already closed by the Wave B docs pass (`6b788d8`, `1616f9a`, `7e0b3bb`) are listed in §4.4, not here. Impact is Minor unless stated.
+Sources: per-story reports `workstream/fidelity-report-repo-knowledge-S-216.md` … `S-225.md` (S-216 to S-218 copies live in the fleet `workstream/`), the planner state file, and this rollup. Items already closed by the Wave B docs pass (`6b788d8`, `1616f9a`, `7e0b3bb`) are listed in §4.4, not here. Impact is Minor unless stated.
 
 **Gate legend:** **C** = fix before Wave C starts (S-226/S-227/S-228 build on it); **R** = before the Wave B release or deploy, or before the consolidated PR is marked ready; **L** = later or optional.
 
@@ -172,7 +172,7 @@ Sources: per-story reports `workstream/fidelity-report-S-216.md` … `S-225.md` 
 
 - S-217 D-2 (Major), D-6, D-7, D-9: resolved in rework `57d8648` / `1cc89c7`; re-audit High / Minor.
 - S-223 DR-02 (test plan expiry 60 min): fixed in `7350878`.
-- S-223 DR-10 (`next dev` logs capability URLs; unlogged 500 on malformed escapes) and DR-11 (ADR-008 → ADR-011 pointer): fixed in `6b788d8`.
+- S-223 DR-10 (`next dev` logs capability URLs; unlogged 500 on malformed escapes) and DR-11 (ADR-008 → ADR-012 pointer): fixed in `6b788d8`.
 - S-222 note "tech.md §6 lists checks 1–4": fixed in `6b788d8` (checks 1–7).
 - S-221 "no reader paragraph in tech.md": fixed in `6b788d8` (§8).
 - S-225 "TESTING.md E2E row says `next dev`": fixed in `6b788d8`.

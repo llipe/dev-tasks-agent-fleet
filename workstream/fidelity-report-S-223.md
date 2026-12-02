@@ -1,113 +1,87 @@
-# Fidelity Report — S-223 Field-guide route with sandbox CSP
+# Fidelity Report — S-223 (#491) `POST /api/tower/ingest`: authenticate, cap, validate, apply
 
-**Fidelity: High** · **Highest drift impact: Major** (WebKit evidence missing; environmental, not a code defect) · **Merge blocked: no** · **Security defects found: none** · **Evidence status: incomplete for WebKit (TC-223-29/-42), Layer 2.5, and a verifier re-run of TC-223-42**
-
-Scope: Story S-223 (llipe/dev-tasks-agent-fleet#517), branch `story/S-223-field-guide-route` against `claude/happy-mccarthy-xqdrco` (spike 634be3c/1ea9bd4/49826c8; merge 9d0b109; 6d39b1b, e2ed2a7, fd26b02, 494c247, 647753f, 63cfaba; QA 0fcdef9; docs bcd7dc7; rework db26cd9, 40a3bd4, 8d01f4b, 9637c8e, 6a2715d, 80e8dc8, f623520). Audited 2026-12-02 by `verifier` (Audit Mode).
-
-All drift below is **non-blocking** to PR readiness and issue completion. It routes to `product-engineer`'s `activity-drift-reconciliation`.
+**Fidelity: High** · **Highest drift impact: Minor** · 8 drift items (DR-1 to DR-8, all Minor). DR-1 to DR-7 are Intended (write-back); DR-8 is Undetermined. No defects. All findings are non-blocking.
+Scope: story S-223 / issue #491 · branch `story/S-223-ingest-endpoint` @ `abdbe67` · PR #532 into `integration/control-tower-wave-a` · delivered scope `git diff origin/integration/control-tower-wave-a...origin/story/S-223-ingest-endpoint` (15 files, +2665/−22)
+Audit status: **complete**, not blocked. All 8 story ACs pass, and so do PRD AC-2, AC-3, AC-4, AC-6, AC-7 and FR-5, FR-6, FR-7, FR-11. Every TC-223 case in test plan v1.2 appears in the test suite, and every test-suite TC-223 id is in the plan. CI is reported green at `abdbe67`. The auditor re-ran the S-223 Layer 1 and component suites locally: `tower-ingest`, `tower-ingest-route`, `auth-route-policy` and `proxy-gate`, 128 tests, all passing. The Layer 2.5 suite (`tower-ingest.test.ts`, real Postgres) was not re-run locally; its evidence is CI.
 
 ## Changelog
 
-| Version | Date       | Summary                 | Author   |
-| ------- | ---------- | ----------------------- | -------- |
-| 1.0     | 2026-12-02 | Initial audit of S-223. | verifier |
+| Version | Date       | Change                                    | Author   |
+| ------- | ---------- | ----------------------------------------- | -------- |
+| 1.0     | 2026-12-01 | Initial Audit Mode report for S-223 #491. | verifier |
 
-## Sources
+## 1. Summary in plain language
 
-- Story S-223, `workstream/user-stories-prd-repo-knowledge-views.md` (v1.5)
-- Spec `workstream/specification-prd-repo-knowledge-views.md` v1.5: §6, §6.1, §6.1.1, §6.2, §7, §8.6, §12, §12.1, §13
-- PRD `docs/requirements/prd-repo-knowledge-views.md` (FR-11, FR-12, FR-13; BR-3)
-- Decisions D-22, D-23, D-33, D-34, D-37, D-38, D-39 (`workstream/decisions-repo-knowledge-views.md`)
-- Test plans and matrices `workstream/{test-plan,traceability-matrix}-prd-repo-knowledge-views{,-waves-a-b}.md` (TC-223-01…43, PT-01…49, RT-01, RT-05, RT-07)
-- Task list `workstream/tasks-prd-repo-knowledge-views-wave-b-plan.md` §5.0 and its notes (RF-01, RF-02, RF-06, RF-09)
-- `docs/adr/ADR-008-proxy-node-runtime-auth-chokepoint.md`, `docs/adr/ADR-011-field-guide-capability-url.md`, `docs/runbooks/panel-deployment.md`, `docs/tech.md` 1.64–1.65, `/TESTING.md`
-- QA report as relayed by the caller: `coverage_gate: PASS` (L1–2), 28 security-negative tests, live 25-path proxy probe with no bypass
+This story opens the single address that repositories use to send their reports to the panel. Before it does anything else, it checks the sender's key. Every bad key gets the same refusal, so an outsider cannot learn which keys exist. Reports that are too large, unreadable, sent for the wrong repository, or malformed are refused, each with a precise reason. Each of these refusals is counted against the repository, and none of them changes what the panel displays. A report that arrives twice is recognised the second time and has no further effect.
 
-## Human-readable summary
+The delivered behaviour matches the request. The developer settled several points the specification left open, all reasonably. The most visible one is that the panel records the specific kind of refusal instead of a generic "rejected", because the database only accepts the specific values. The developer also added two small database functions the story said it would not need. These points should be written back into the story and specification. One file unrelated to the story was committed: an instruction file that the web framework generates for AI assistants. The owner should decide whether it stays. Nothing here blocks the PR.
 
-The panel can now show a repository's field guide, the small website a repository keeps about itself, exactly as it was at one commit. The guide is treated as untrusted. It runs locked in a sandbox: it cannot reach the panel, read the panel's login, send data anywhere, or submit forms.
-
-A sandboxed guide cannot carry the user's login with it, so its pictures, styles and links broke in the first experiment. The agreed fix (D-38) is a short-lived pass in the guide's address. The panel issues a pass that only works for one repository at one commit for one hour. With the pass, the guide's own files load. Without a valid pass or a login, the server refuses. A wrong or expired pass is refused even if the user is logged in. The pass is never written to the logs. Rotating the panel's main database key cancels every open pass.
-
-A second fix (D-39) lets the guide's own web fonts load. It is allowed only for fonts reached through a pass, never for anything else.
-
-An "open full screen" address now exists. It checks the login, issues a fresh pass and forwards the browser to the guide. The button that uses it, the Field guide tab itself and a Reload control for expired passes come with the next story (S-226).
-
-What was not checked: the behaviour in Safari's engine (WebKit), because it could not be downloaded here; and the database-backed test layer, because no local database was available.
-
-## Independent probes (verifier)
-
-| # | Probe | Result |
-| --- | --- | --- |
-| 1 | Proxy exemption cannot be widened | `panel/proxy.ts` matcher adds exactly `api/repositories/[0-9a-f-]{36}/field-guide/[0-9a-f]{40}/~cap\.` inside the root-anchored negative lookahead, as a string literal. Evaluated through Next's own extract→compile→match pipeline with 14 extra near-miss paths: uppercase id, uppercase SHA, `/API/`, `Field-guide`, `graph/…/~cap.`, `//api`, `/api//`, `/x/api/…` are all **gated**; the exact prefix (including a bare `~cap.` and a 36-dash id) is skipped. Every path the regex skips routes only to the field-guide catch-all (the only route under that prefix), which is the gate there and fails closed: a non-UUID id or bad SHA can never verify (`route-guards.ts`). A raw `…/~cap.x/../../../graph/…` string matches the skip, but Next normalises dot segments before the matcher (RF-01, live-observed), and the graph route re-checks the session anyway (D-22 layer 2). Matcher tests MT-01…27, TC-223-40 rows and RT-05 P5/P6 (seeded) pass. |
-| 2 | Capability mint/verify | `capability.ts`: HKDF-SHA256, ikm `SUPABASE_SERVICE_ROLE_KEY`, salt `""`, info `field-guide-cap-v1`, 32 bytes; HMAC-SHA256 over `repoId|sha|exp`; `exp` canonical decimal (`^[1-9][0-9]{0,11}$`); accepted only while `now < exp ≤ now + 3,660`; length check then `timingSafeEqual`; never throws (a throwing verifier is mapped to 401 in the guard). `repoId` is lowercased in the guard before verify, and the opener mints with the stored row id (lowercase from Postgres), so mint and verify agree. Missing/blank key → `null` signer: capability paths 401, opener 500 `FG_INTERNAL` (`CAPABILITY_KEY_MISSING`); a memoised signer is dropped when the key disappears. |
-| 3 | Session + invalid capability | `guardKnowledgeRequest` with a capability option never calls `getClaims()`; invalid → 401 `capability_invalid` → `FG_CAPABILITY_INVALID`, with a session too (tests "(d) session + forged or expired capability", QA-223-05). |
-| 4 | Capability never logged | The route log line carries `repoId`, short SHA, `auth`, status, outcome, cause, bytes only; the opener line never includes `Location`; the reader logs `pathClass`, not the path. QA-223-02 asserts no MAC or `exp` on any outcome. Caveat: `next dev` logs request URLs (declared); `next start` does not. |
-| 5 | Headers per response | `csp.ts` CSP is D-23 with D-34's `font-src 'self' https://fonts.gstatic.com`; nosniff, `no-referrer`, CORP `cross-origin` only when the URL carries `~cap.`, else `same-origin`; `private, max-age=300` / `no-store`. ACAO `*` only when `ok && auth === "capability" && font extension`; never ACAC. Content type always from `content-type.ts`, never from GitHub (QA-223-01 feeds hostile upstream headers). No `Set-Cookie` from the handler (capability paths never touch the auth client). |
-| 6 | Opener | Session required (guard without capability option), exactly one `sha` (`getAll("sha").length === 1`), valid id/SHA/non-archived; 303 with a relative same-origin `Location`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. `/repositories/**` is `ui` class, so the proxy redirects a sessionless request to login first (QA-223-09). |
-| 7 | Gate check 7 | `panel/scripts/panel-auth-check.mjs` has no diff on this branch; `FIELD_GUIDE_PROBE_PATHS` carry no `~cap.` segment and still expect 401 only. |
-| 8 | ADR-011 / runbook | ADR-011 states the exemption, its exact prefix, the route-as-gate rule, the fail-closed key, CORP/ACAO scope and the bearer-credential consequence accurately against the code. The runbook covers derivation, rotation (all open capabilities invalidated), rolling-deploy mismatch and missing-key fail-closed. ADR-008 itself does not point forward to ADR-011 (DR-11). |
-| 9 | Test runs | The 16 S-223/S-222/S-224-touched test files: **544 passed**. `pnpm run validate` (lint, format:check, typecheck, test, audit): **exit 0**, 3,131 passed / 377 skipped (Layer 2.5 suites skip without Supabase); audit "no advisories ≥ high". No `panel/AGENTS.md` generated. |
-
-## Per-AC result table
+## 2. Per-AC results
 
 | AC-ID | Description | Codebase evidence | Workstream evidence | Test evidence | Result |
 | --- | --- | --- | --- | --- | --- |
-| AC1 | §6.1 checks in order: 401 → 404 id/archived → 404 SHA → 404 path (no GitHub call) → 415 → 404 absent → 413 → 502 → 500 `FG_INTERNAL` | `field-guide.ts`, `route-guards.ts`, `path.ts`, `content-type.ts` | Task 5.4, 5.7; RF-01/RF-02/RF-06 pinned in notes | `field-guide-route.test.ts` (132), `path.test.ts` (89), PT table, RT-01, TC-223-35, -37 | Pass |
-| AC2 | Spike first, Chromium **and** WebKit (TC-223-29); stop for D-33 on failure | `playwright.config.ts` webkit project; spike stub removed | 5.0a result: outcome B, stopped, D-38 accepted | Chromium observed; WebKit not run (download blocked) | Drift (DR-01) |
-| AC3 | D-23 header set on every handler response, `no-store` errors | `csp.ts` `fieldGuideHeaders` on every path, including errors | 5.5, 5.8 | `csp.test.ts` snapshot; route tests on 200 and every error; RT-07 | Pass (CORP refined by AC8/D-38; DR-04) |
-| AC4 | Content type from the D-23 map | `content-type.ts` | 5.9 | `content-type.test.ts` (38), QA-223-01 | Pass |
-| AC5 | Error bodies are `FG_*` only | `fail()` body = code; `FG_INTERNAL` never carries message | 5.10 | TC-223-22 sentinel tests, QA-223-02 | Pass |
-| AC6 | Inline `dynamic = "force-dynamic"` | Both route files | 5.11 | `field-guide-route-static.test.ts`, `field-guide-open-route-static.test.ts` | Pass |
-| AC7 | Wave B E2E: unauthenticated 401s and raw-path traversal against a real server | `repository-wave-b.spec.ts` S-223 block | 5.5a; live run recorded in notes | Self-reported Chromium pass against `next start`; not re-run by verifier (no local Supabase) | Pass (reported; DR-09) |
-| AC8 | D-38 capability URL: HKDF key, HMAC over (repoId, sha, exp), 60 min; strip `~cap.` first; session OR capability; invalid → 401 even with session; exact proxy prefix; CORP cross-origin; opener mints and 303s; no capability in logs; TC-223-29 passes in Chromium with the capability | `capability.ts`, `field-guide.ts`, `route-guards.ts`, `proxy.ts`, opener route | 5.0b; ADR-011; runbook; tech.md 1.64 | `capability.test.ts` (43), negative suite (28), matcher table + RT-05, TC-223-41, TC-223-42 (Chromium, self-reported) | Pass |
-| D-39 | ACAO `*` on capability-authorised font 200 only; never ACAC | `csp.ts`, `field-guide.ts` | Decision D-39; spec v1.5; ADR-011 decision 5 | TC-223-25 updated, header tests, TC-223-42 font assertion | Pass (`.ttf`/`.otf` stay 415; DR-03) |
+| S-223-AC-1 | Valid push 202 `accepted`; same `push_id` 200 `duplicate` (AC-2, AC-6) | `ingest.ts` step 6 maps `applyTowerPush` → 202 `{status, placed_events, ignored_events}` / 200 frozen `{status:"duplicate"}` | spec §6.1 responses, D-25 | TC-223-01/02/03 (L1 + L2.5), CT-I-01/03/04, TC-223-26 | Pass |
+| S-223-AC-2 | Missing, malformed, unknown and revoked tokens → one identical 401; nothing stored (AC-3) | The route refuses a malformed header with no client (`parseTowerAuthorization`, D-54). `verifyTowerToken` handles the rest. One frozen `{status:"unauthorized"}` body; a 401 is never recorded | spec §7, §12, D-23, D-54 | TC-223-04/05/12 (6 variants, byte-identical body and header names, digest unchanged), SN-04/05/07/08, RT-06 (S-220, seed 220006) | Pass |
+| S-223-AC-3 | Another repository's name (lowercased) → 403, no tower data, counted; missing or non-string `repository` → 422 (AC-4, D-38, D-50, D-65) | Step 4: `isObject` / `hasOwnProperty` / `typeof` → 422 recorded as `rejected_payload`; `toLowerCase()` on both sides → 403 recorded as `rejected_repository` | spec §6.1 order step 4 | TC-223-06/07/23/24, CT-I-06/12/15, SN-06/10 | Pass |
+| S-223-AC-4 | Over 1 MiB → 413, reader stops within one chunk and cancels, with or without `Content-Length`; invalid JSON or contract failure → 422 with `supported_versions` and `errors` (AC-7) | `readBodyWithLimit` (declared length short-circuit; streaming count, then `reader.cancel()`); 413 `{status:"too_large", limit_bytes:1048576}`; strict UTF-8 then `JSON.parse` → 422 `$`; `validatePush` errors | spec §6.1.1, D-52 | TC-223-08/10/11, CT-I-02/07/08/13, live-stream cap tests (L1), exactly 1 MiB → 202 | Pass |
+| S-223-AC-5 | Order token → size → JSON → repository → contract; first failure decides; no body before token; 405 for other methods; no `Content-Type` check; removed repository → 401 (D-38, D-51, D-66, D-76) | Linear pipeline; `readBody` called only after `verify` ok; 405 on GET/HEAD/PUT/PATCH/DELETE/OPTIONS; a removed repository returns the fixed 401 from `context`, `record` and `apply` (`unknown_repository`) | spec §6.1 order, §8.1 step 2 | TC-223-12/13/14/25/27/28/29, EC-27 (every path, nothing recorded), EC-28, CT-I-16 | Pass |
+| S-223-AC-6 | 403/413/422 recorded in `tower_pushes`; `last_received_at` and `last_push_outcome` set, never `last_accepted_at` (D-35) | `public.tower_record_rejection`: a row-locked insert plus update, all in one transaction; `last_accepted_at` untouched | spec §5.1, D-33, D-35 | TC-223-15/16 (rows asserted exactly, `last_accepted_at` unchanged, B's tower data zero), TC-223-26 | Pass with drift (DR-1, DR-2) |
+| S-223-AC-7 | `/api/tower/ingest` class `internal` and passes the login gate; every other `/api/tower/**` stays `api` | `route-policy.ts`: `pathname === "/api/tower/ingest"` (exact), placed before the `/api/` branch | spec §7 table | TC-223-17/18 (trailing slash, sub-path, `ingestx`, `repositories`, `stream` → `api`; `/API/...` → `ui`), TC-223-19 (proxy passes through with no session lookup; `GET /api/tower/repositories` → 401 `{error:"UNAUTHORIZED"}`) | Pass |
+| S-223-AC-8 | Unhandled error → 500, only the error name logged; token, header, body never logged | `catch` logs `{at, status:500, outcome:"error", error_name}`, where the name must match an identifier regex or is logged as `unknown`. Log lines carry only status, outcome, repository id and UUID `push_id` | spec §12, §13 | CT-I-10, TC-223-20/21/22 (console and both process streams scanned), SN-12 | Pass |
 
-AC coverage: 9 of 9 evaluated; 8 Pass, 1 Drift.
+**PRD trace.** AC-2 maps to S-223-AC-1. AC-3 maps to S-223-AC-2, and the release-gate probe is checked in §5 below. AC-4 maps to S-223-AC-3 and S-223-AC-6. AC-6 maps to S-223-AC-1. AC-7 maps to S-223-AC-4 (unsupported `contract_version` → 422 with `supported_versions: [1]`). FR-11 maps to S-223-AC-6: the specific outcome stored satisfies "that push's outcome" more precisely than the story's generic word.
 
-## Drift catalog
+## 3. SQL review — `supabase/migrations/20261201123000_tower_ingest.sql`
 
-| ID | Finding | Impact | Intent | Evidence | Routing |
+| Check | `tower_ingest_context(uuid)` | `tower_record_rejection(uuid, text, uuid, text)` |
+| --- | --- | --- |
+| `security definer` with a fixed `search_path` | yes, `pg_catalog, pg_temp`, with `pg_temp` last | yes, `pg_catalog, pg_temp` |
+| Every name schema-qualified | `public.tower_repositories`, `tower.config_int` | `public.tower_repositories` (both statements), `public.tower_pushes` |
+| No dynamic SQL | no `execute`, no `format` | none |
+| `service_role` only | revoked from `public, anon, authenticated`; granted to `service_role`; listed in `definer-grants.test.ts`; integration test "both functions are executable by service_role only" | same |
+| Atomic | read-only, `stable` | one plpgsql call: `for update` lock, then insert, then update |
+| Touches only `tower_pushes` and `last_received_at` / `last_push_outcome` | n/a | yes. No write to PRDs, waves, issues, events, observations, the change marker or `last_accepted_at` |
+| `unknown_repository` | returns `{outcome:"unknown_repository"}` | returns it before any write, so nothing is recorded (D-76) |
+| Guards | — | an outcome outside the three `rejected_*` values raises `22023`, so a caller can never write an `accepted` row that would claim a `push_id`; a `kind` outside `snapshot`/`event` is stored as null |
+
+`tower.config_int` is invoker-rights with its own `search_path = tower, pg_temp`. Called from inside a definer function, it runs with the owner's rights, so it needs no extra grant. Rollback (dropping both functions) is documented and additive.
+
+## 4. Drift catalog
+
+Every item below is **non-blocking** to PR readiness and to issue completion. Each one routes to `product-engineer`'s `activity-drift-reconciliation`.
+
+| ID | Description | Impact | Intent | Evidence | Recommendation |
 | --- | --- | --- | --- | --- | --- |
-| DR-01 | WebKit never ran: AC2 and TC-223-29/-42 require Chromium **and** WebKit; only Chromium was observed. A Safari-specific frame/cookie/CORS behaviour is unverified. Failure would be fail-closed (assets do not load), not a leak. | Major | Unintended (environmental) | Task notes "WebKit not run"; `playwright.config.ts` webkit project exists | `qa-engineer`/`developer`: run `frame-assets.spec.ts` in the `webkit` project on a machine that can install WebKit, before S-226 or before the Wave B release |
-| DR-02 | Test plans not updated for D-38: TC-223-38 still says expiry "mint time + 10 min" in both plan files (and TC-232-19 "wait past 10 min"); rows TC-223-38…43 still read "Conditional — only if D-33 is confirmed"; matrix rows still "Not yet run" / G-6 "Open (D-33)". Commit bcd7dc7's subject claims "TC-223-38 expiry to 60 min", but that commit changed only TC-223-25. The caller's note "plan updated" is therefore not borne out. | Minor | Unintended | `git show --stat bcd7dc7`; plan lines 534, 974; matrix lines 196, 329 | `product-engineer` (drift reconciliation; verifier Design Mode refresh) |
-| DR-03 | D-39 names `.ttf`/`.otf`, but the D-23 allowlist does not serve them (415). The code is fail-safe (ACAO can only reach `.woff`/`.woff2`). This is a spec inconsistency, not a code defect. Either narrow D-39's text to woff/woff2 or record a decision to widen the allowlist. | Minor | Undetermined | `csp.ts` comment; `content-type.ts`; spec §12.1 Fonts bullet | `product-engineer`: write back to spec §12.1 / D-39 (recommend narrowing the text; widening the allowlist needs Llipe) |
-| DR-04 | CORP `cross-origin` is applied only on capability URLs; session URLs keep `same-origin`. Spec §12.1 says "this route sends CORP cross-origin". The implementation is stricter and matches TC-223-41 and ADR-011. | Minor | Intended | `csp.ts`; TC-223-41 | `product-engineer`: reword §12.1 to "capability URLs" |
-| DR-05 | Spec sections outside §12.1 still describe the pre-D-38 design: §6 table auth column ("proxy gate + in-route getClaims"), §6.1 row 1 and its code list (no `FG_UNAUTHORIZED`/`FG_CAPABILITY_INVALID`), §8.6 (`iframe src` without the capability; "Open full screen" as a plain link to the same URL). S-226 will build the frame from §8.6. | Minor | Unintended | Spec lines 133–151, 297–300 | `product-engineer`: write back §6, §6.1, §8.6 to point at §12.1 before S-226 |
-| DR-06 | Graph route (S-224 code) now sends CORP `same-origin` on every response. Out of S-223's file list, but required by TC-223-41 and ADR-011. | Minor | Intended | `graph.ts` `respond()`; `graph-route.test.ts` | No action needed |
-| DR-07 | The proxy's own sessionless 401 (graph and capability-less field-guide paths) carries no CORP. This is within the spec §6.1 documented exemption and carries no content. | Minor | Intended | `proxy.ts` `unauthorizedJson` | No action needed |
-| DR-08 | Field guide tab, its "Open full screen" link and the expiry Reload control are not in this story. The opener route exists; nothing in the UI links to it yet. D-38 (1) says "the repository page mints". Stories v1.5 assign this to S-226. | Minor | Intended | Task notes; stories v1.5 changelog | No action needed (track in S-226) |
-| DR-09 | E2E evidence is self-reported: TC-223-42 and the S-223 Wave B rows ran in Chromium against a scratch harness (a local Supabase HTTP stand-in kept out of the repo), not the committed global setup. TC-223-42 is opt-in (`FIELD_GUIDE_E2E=1`), so default `test:e2e` and CI never run it. Layer 2.5 was not run. The verifier could not re-run either. | Minor | Undetermined (environmental) | Task notes; `/TESTING.md` | `qa-engineer`: run against a real local Supabase; consider a CI job for TC-223-42 |
-| DR-10 | A malformed percent-escape (`%zz`, truncated UTF-8) on a capability path gets Next's own 500 before any handler. It is unlogged and carries no content. `next dev` logs request URLs including the capability; `next start` does not. | Minor | Intended (framework behaviour, declared) | Task notes RF-01; tech.md 1.64 | `technical-writer`: add one line to the runbook/TESTING that `next dev` logs capability URLs (never paste them) |
-| DR-11 | ADR-008 ("the single place authorization is decided") has no forward reference to ADR-011's exception. A reader of ADR-008 alone will not learn about the exemption. | Minor | Unintended | `docs/adr/ADR-008-…md` unchanged | `technical-writer`: add a "Related/Amended by ADR-011" line |
-| DR-12 | TC-223-25 "no `Set-Cookie` on any response" is proven at the handler level only. Through the full stack, a **session-path** request whose token the proxy refreshes carries the proxy's own `Set-Cookie` (by design, ADR-008 AC7). Capability paths never do (proxy skipped, no auth client). No leak: the guide runs at an opaque origin. | Minor | Undetermined | `proxy.ts` success path; `field-guide-route.test.ts` set-cookie assertions | `product-engineer`: scope TC-223-25 to handler-produced responses, like the H exemption |
-| DR-13 | Roadmap mismatch (advisory): the `prd-repo-knowledge-views` Wave B row still reads `Not started` / "Entire wave", but S-220, S-221, S-222, S-224 and S-225 are merged on the integration branch (planner state file). S-219 (#513) is excluded and S-223 (#517) is open, so the wave is not complete and `In progress` is the correct status. No wave issue was looked up through porcelain (GraphQL refused); comparison used the planner state file and the issue's REST state. | Minor | Unintended | `docs/roadmap.md`; `workstream/planner-state-repo-knowledge-views-a-b.md` | `product-engineer`/`planner`: set the row to `In progress` with the merged stories |
+| DR-1 | `last_push_outcome` stores the specific `rejected_payload` / `rejected_size` / `rejected_repository`. Story AC-6, task 5.10 and test plan S-223-AC-6 say `rejected`, but the S-219 check `chk_tower_repositories_last_push_outcome` does not allow a generic `rejected`. Spec §5.1 ("the outcome of that last push") and PRD FR-11 already support the specific value | Minor | Intended | `tower_schema.sql` check; `tower_ingest.sql` l.98; TC-223-15 `toMatch(/^rejected_/)` | Write-back: reword story S-223 AC-6, task 5.10 and test plan S-223-AC-6 to "the rejection's `rejected_*` outcome" |
+| DR-2 | A rejected `tower_pushes` row keeps only `push_id` and `kind`. `contract_version`, `branch` and `is_default_branch` stay null even when readable. This follows D-33 literally; spec §5.1 lists those columns without saying when they are filled | Minor | Intended | `tower_record_rejection` insert column list | Write-back to spec §5.1: those three columns are filled on `accepted`/`duplicate` rows only |
+| DR-3 | A migration was added although the story's Migration Requirements say "none — no data-model change". It adds two functions and no table change. They exist because `tower.config` is not reachable through PostgREST (D-71) and because recording a rejection must be atomic. Spec §5.3/§5.4 and the §12 least-privilege list name only `tower_apply_push` and `tower.prune`. Task list v1.6 already records the correction (5.4) | Minor | Intended | migration file; tasks v1.6 changelog | Write-back to story S-223 Migration Requirements, spec §5.3, §5.4 and §12 |
+| DR-4 | 405 is answered with `Allow: POST` and **no body**, and HEAD and OPTIONS also get 405. Spec §6.1 says "every body is JSON `{status}`" but has no 405 row. The contract document (v1.2) was updated to match | Minor | Intended | `route.ts` `methodNotAllowed`; CT-I-16, route tests | Write-back to spec §6.1: add a 405 row (`Allow: POST`, empty body) |
+| DR-5 | `push_id` is recorded and logged only when it is a well-formed UUID, lowercased; otherwise null (the column is `uuid`). `kind` is recorded only when it is `snapshot` or `event`. Both are read from any parsed JSON object, including one that later fails validation | Minor | Intended | `readable()` in `ingest.ts`; unit tests on non-UUID and case | Write-back to spec §5.1 / §12: define "could be read" |
+| DR-6 | When the store fails while recording a rejection, or token verification fails because the database is down, the answer is 500 `{status:"error"}`, not the 4xx or a 401. This is consistent with §13 ("an RPC failure is a 500"), but the spec does not address a failure while recording | Minor | Intended | `ingest.ts` `catch`; test "a verification that throws … is 500, not 401" | Write-back to spec §13: one sentence |
+| DR-7 | A rejection locks the repository row `for update` (serialized with `tower_apply_push`), stamps `clock_timestamp()` and does not bump `tower_change_markers`, so counters do not trigger a live refresh | Minor | Intended | migration header and body | Write-back to spec §8.1 / §5.3; confirm with S-226/S-232 that counters refresh without a marker bump |
+| DR-8 | `panel/AGENTS.md` was committed. It is a Next.js-generated agent-instruction block ("This is NOT the Next.js you know"). It is unrelated to S-223, is not among the task list's Relevant Files, and would be loaded by agent tooling working in `panel/` | Minor | Undetermined | diff, new file | Owner decision. Keep it as a deliberate repo convention (record it in the task list or `docs/tech.md`), or drop it in a separate housekeeping change |
 
-Runbook coverage (FR-49b): **no finding**. The PR updates `docs/runbooks/panel-deployment.md` with the capability exemption, key derivation and rotation. No new script or workflow under `templates/` or `.github/workflows/`.
+**Decisions the spec left open (PR body not visible to the auditor).** DR-1 to DR-7 are the open points that can be inferred from the code. All seven are classified Intended and suitable for write-back; none is a defect.
 
-## Edge-case and randomized test outcomes
+**Evidence gap (not drift).** Task 5.15 (manual `curl` of a fixture at the local panel) is still unchecked. The Layer 2.5 HTTP tests cover the same responses, so this is non-blocking. Either tick it once it is done or record why it was waived.
 
-- RT-01 (path normaliser, seed 517001), RT-05 (proxy matcher incl. P5/P6, seed from the S-222 helper), RT-07 (route headers, seed 517002): all pass. Replay per `/TESTING.md`.
-- Boundaries verified by tests: 16/17 segments, 255/256 code points, 1,024/1,025 total; 5 MiB inclusive; `exp = now` rejected, `now + 3,660` accepted, `+3,661` rejected; every single-character MAC change rejected; cross-repo and cross-SHA replay rejected with no lookup and no read.
-- Failure triage: no randomized failure occurred; no inconclusive retries.
+## 5. Read path and release-gate checks
 
-### Documentation structure
+- `GET /api/tower/repositories` (S-225, not implemented): class `api` (TC-223-18). Unauthenticated, the proxy answers 401 `{ "error": "UNAUTHORIZED" }` (TC-223-19). That meets spec §7 and the second probe in §12.
+- `/api/tower/ingest` is `internal` by **exact** path only. `/api/tower/ingest/`, `/api/tower/ingest/x` and `/api/tower/ingestx` stay `api`, so they fail closed.
+- The ingest handler's 401 body is exactly `{"status":"unauthorized"}`. The integration test compares the bytes against `'{"status":"unauthorized"}'` for all six variants, including no header at all. Content type is `application/json`. This is the body S-227's probe requires (D-40), and it differs from the gate's `{"error":"UNAUTHORIZED"}`.
 
-`checkDocsStructure` (from `llipe/dev-tasks` `core/checks`, run against this tree): 0 staleness findings. It reports 34 structural failures, all **pre-existing** and none introduced by S-223: runbook filenames not matching `runbook-<verb>-<object>.md`, missing frontmatter, and `docs/runbooks/README.md` not listing nine runbooks, including `panel-deployment.md`. This repository's `lint` does not run that check, so these are not gate failures here. Routing: `technical-writer` (FR-51), outside this story.
+## 6. Edge-case, randomized, documentation and vocabulary outcomes
 
-### Vocabulary conformance
+- Every item in the edge-case matrix is covered. Wrong content type: EC-28. Empty body: 422. Exactly 1 MiB: 202. 1 MiB + 1: 413. GET: 405. Repository removed mid-request: fixed 401 with nothing recorded, on the context, record and apply paths (EC-27, TC-223-29).
+- Randomized: RT-06 (S-220-AC-2, S-223-AC-2; seed 220006; `panel/tests/unit/tower-token.test.ts`) is in place. No randomized failures to triage.
+- **Documentation structure:** not run. This repository has no `core/checks` (`checkDocsStructure` unavailable), and the PR touches no `docs/runbooks/`. No findings.
+- **Vocabulary conformance:** not run (`checkExportedIdentifiers` unavailable). `docs/domain/ubiquitous-language.md` defines no terms, so it forbids nothing. No findings (advisory class, D-63).
+- **Runbook coverage (FR-49b):** below the threshold. The task list has one data/config step (5.4 migration), and the PR touches no script or workflow (FR-49a). No finding.
+- **Roadmap:** not applicable. S-223 does not complete Wave A.
 
-`checkExportedIdentifiers` over the branch's added lines against `docs/domain/ubiquitous-language.md`: **no hits**.
+## 7. Recommendations
 
-## Recommendations
-
-| Drift | Next step |
-| --- | --- |
-| DR-01 | `qa-engineer`/`developer`: WebKit run of `frame-assets.spec.ts` before the Wave B release |
-| DR-02, DR-03, DR-04, DR-05, DR-12 | `product-engineer` drift reconciliation: test plan/matrix refresh (60 min, conditionals resolved), spec §6/§6.1/§8.6/§12.1 write-back, D-39 font-list clarification |
-| DR-09 | `qa-engineer`: re-run against a real local Supabase; decide whether TC-223-42 joins CI |
-| DR-10, DR-11 | `technical-writer`: `next dev` logging note; ADR-008 forward link |
-| DR-13 | `product-engineer`/`planner`: roadmap Wave B row → `In progress` |
-| DR-06, DR-07, DR-08 | No action needed |
-
-**Merge blockers:** none. No security defect was found. The proxy exemption is exact and case-sensitive. The route fails closed on every capability path. The capability is constant-time verified, bound to repository, commit and expiry, and never logged. Header scoping matches D-23/D-34/D-38/D-39.
+- DR-1 to DR-7: `product-engineer`, through `activity-drift-reconciliation`. Write back to story S-223 (AC-6 wording, Migration Requirements), test plan S-223-AC-6, and spec §5.1, §5.3, §5.4, §6.1 (405 row), §8.1, §12 and §13. No code change needed.
+- DR-8: owner or `product-engineer` decides whether `panel/AGENTS.md` stays; `housekeeping` removes it if not.
+- Task 5.15: `developer` runs the manual `curl` check, or records the waiver.

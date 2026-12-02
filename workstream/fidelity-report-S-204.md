@@ -66,7 +66,7 @@ No Critical or Major drift. No Unintended drift.
 
 **Not executed:** TC-204-15 and TC-204-19 (no Docker or Supabase CLI, D1); the agentcore.json half of TC-204-16 (S-214, D2); the TC-204-17 CI run link (no `gh`, per instruction); image build (no Docker).
 
-**Documentation structure:** not run. `core/checks` (`checkDocsStructure`) does not exist in this repository, and no equivalent docs-structure checker was found. The verifier did not re-derive the check by hand. Note: the repository still uses the old foundation-document names (`docs/technical-guidelines.md`, `docs/product-context.md`), and this PR edits the old name in place. Proposing `dev-tasks migrate docs` is outside S-204's scope.
+**Documentation structure:** not run. `core/checks` (`checkDocsStructure`) does not exist in this repository, and no equivalent docs-structure checker was found. The verifier did not re-derive the check by hand. Note: the repository still uses the old foundation-document names (`docs/tech.md`, `docs/product.md`), and this PR edits the old name in place. Proposing `dev-tasks migrate docs` is outside S-204's scope.
 
 **Vocabulary conformance:** not run. `core/checks` (`checkExportedIdentifiers`) does not exist here. `docs/domain/ubiquitous-language.md` is present, but nothing in the repository runs the scan, and the verifier did not do it by hand.
 

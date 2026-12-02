@@ -79,7 +79,7 @@ Existing modules the panel will interact with, none of which it can import (Pyth
 - `agents/dependency-update/agentcore/cdk/` — TypeScript CDK app. The only existing JS/TS package; establishes `pnpm` + jest 29 (ts-jest) as in-repo precedent.
 - `docs/reference/credentials.ts` — orphan module, no importer. Written for a `lib/aws/credentials.ts` destination per its header comment.
 
-**Folder convention is undecided.** `technical-guidelines.md` §9 explicitly defers it ("defined when Phase 2 implementation begins... v1 does not impose a monorepo structure yet"). Since `agents/` occupies a top-level slot, the spec must choose whether the panel is `panel/`, `web/`, or root-level — and whether the repo becomes a pnpm workspace.
+**Folder convention is undecided.** `tech.md` §9 explicitly defers it ("defined when Phase 2 implementation begins... v1 does not impose a monorepo structure yet"). Since `agents/` occupies a top-level slot, the spec must choose whether the panel is `panel/`, `web/`, or root-level — and whether the repo becomes a pnpm workspace.
 
 ### S2 — APIs and contracts
 
@@ -155,7 +155,7 @@ This is a migration-tooling gap the spec must address: `001_schema.sql` / `002_s
 |---|---|
 | Root `package.json` | absent |
 | `pnpm-workspace.yaml` | absent |
-| Linter / formatter for TS | none at root (`technical-guidelines.md` §12 confirms) |
+| Linter / formatter for TS | none at root (`tech.md` §12 confirms) |
 | `Makefile` `validate` | Python-only: lint, format-check, typecheck, test-cov, audit |
 | CI | `.github/workflows/ci.yml`, Python 3.13 + 3.14 matrix |
 | `credentials.ts` env vars | `AWS_ROLE_ARN` (Fly only), `AWS_REGION`, `AWS_PROFILE` (local, optional), plus `FLY_APP_NAME` and `FLY_MACHINE_ID` read for detection |
@@ -218,7 +218,7 @@ None. This research was codebase-only. The one question that would benefit from 
 - **`001_schema.sql` lines 108-233** (full `runs`, `run_steps`, `run_events`, `run_artifacts` column lists and indexes). Sampled, not exhaustively transcribed — the PRD §9 ER diagram already enumerates them. Null constraints on the snapshot columns are unconfirmed (see Relationships).
 - **`agent_reporter.py` write sequencing** (buffering, `seq` monotonicity, retry). Read only for the env-var contract. Matters for what the panel *sees* arriving, but no panel decision depends on it.
 - **`reap_stale_runs()` lines 274-330.** Confirmed it exists and the two clocks; did not verify the `run_event` explanation rows it writes, which the run detail will display.
-- **`.github/workflows/ci.yml`** not opened. Its existence and Python matrix are quoted from `TESTING.md` and `technical-guidelines.md`, not verified directly.
+- **`.github/workflows/ci.yml`** not opened. Its existence and Python matrix are quoted from `TESTING.md` and `tech.md`, not verified directly.
 - **`scripts/`** directory contents not examined.
 - **Live Supabase project state.** Cannot be inspected — no credentials used, and per `pending-manual-config...md` the schema is likely not applied at all.
 - **Whether `InvokeAgentRuntime` via `@aws-sdk` wraps payloads in `prompt`.** Requires either SDK source reading or a live call. `unwrap_payload` tolerates both, so this was deprioritized.

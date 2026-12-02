@@ -20,10 +20,18 @@
  *      surface. This is the single most important check.
  *   5. An unauthenticated POST to an /api/internal/** endpoint returns 401.
  *   6. An unsigned POST to /api/webhooks/<probe-token> returns 401 (S-175).
- *   7–8. Unauthenticated GETs of a field-guide `index.html` and an image
+ *   7. A POST to /api/tower/ingest with no token returns 401 with the ingest
+ *      handler's own body `{ "status": "unauthorized" }` (S-227, D-40). The
+ *      login gate's 401 `{ "error": "UNAUTHORIZED" }` FAILS it: that body means
+ *      the route was misclassified behind the session gate.
+ *   8. A GET of /api/tower/repositories with no session returns 401 JSON
+ *      (S-227, D-26): an `/api/**` read answers 401, not a page's 302.
+ *   9. Unauthenticated GETs of a field-guide `index.html` and an image
  *      (`a.webp`) under `/api/repositories/<id>/field-guide/<sha>/` return 401
- *      (S-222, D-30). Active now: the proxy answers 401 before routing, so a
- *      404 means the matcher skipped the request and fails the gate.
+ *      (S-222, D-30; two probes, one check). Active now: the proxy answers 401
+ *      before routing, so a 404 means the matcher skipped the request and fails
+ *      the gate. (Numbered 7 on the repo-knowledge branch; renumbered 9 when it
+ *      merged with the control-tower checks 7 and 8.)
  *
  * The parsing/decision logic lives here (PURE, no I/O) so it is unit-testable
  * from fixtures; `scripts/verify-panel-auth.sh` supplies the live probe results
@@ -375,8 +383,117 @@ export function checkWebhookRejected(probe) {
   return { ok: true, reason: null };
 }
 
+/** The ingest handler's fixed 401 body (spec §6.1, D-23). Nothing else returns it. */
+export const TOWER_INGEST_UNAUTHORIZED_BODY = Object.freeze({ status: "unauthorized" });
+
+/** A probe's raw body parsed as JSON, or undefined when it is absent or not JSON. */
+function jsonBodyOf(probe) {
+  if (!probe || typeof probe !== "object" || typeof probe.body !== "string") return undefined;
+  try {
+    return JSON.parse(probe.body);
+  } catch {
+    return undefined;
+  }
+}
+
+const isPlainObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+
 /**
- * CHECKS 7 and 8 — unauthenticated GETs of a field-guide file return 401
+ * CHECK 7 — `POST /api/tower/ingest` with no `Authorization` header (S-227,
+ * spec §12, D-26, D-40). The route is classed `internal`, so the login gate
+ * lets it through and the handler's bearer-token check answers. Only status
+ * 401 AND the handler's exact body `{ "status": "unauthorized" }` pass:
+ *
+ *   - 200/202: an unauthenticated push was accepted (critical).
+ *   - 401 with `{ "error": "UNAUTHORIZED" }`: the LOGIN GATE answered, so the
+ *     route is misclassified behind the session gate and the CLI could never
+ *     push (D-40). Fails.
+ *   - 401 with any other, empty or non-JSON body: not the handler. Fails.
+ *   - 302/404/405/5xx, a timeout, a missing probe: fails (fail-closed).
+ *
+ * Probe shape: `{ status, body }` (body is the raw response text) or
+ * `{ error }`. The body is never echoed into the reason.
+ */
+export function checkTowerIngestRejected(probe) {
+  const name = "Tower ingest probe (POST /api/tower/ingest, no token)";
+  if (!probe || typeof probe !== "object") {
+    return { ok: false, reason: `${name} produced no result (fail-closed).` };
+  }
+  if (probe.error) {
+    return { ok: false, reason: `${name} failed to complete: ${String(probe.error)}` };
+  }
+  const status = statusOf(probe);
+  if (status === null) {
+    return { ok: false, reason: `${name} returned no usable status code.` };
+  }
+  if (status === 200 || status === 202) {
+    return {
+      ok: false,
+      reason: `${name} returned ${status}: an unauthenticated push was ACCEPTED (token check NOT enforcing).`,
+    };
+  }
+  if (status !== 401) {
+    return {
+      ok: false,
+      reason: `${name} returned ${status}; expected 401 from the ingest handler.`,
+    };
+  }
+  const body = jsonBodyOf(probe);
+  const keys = isPlainObject(body) ? Object.keys(body) : [];
+  if (keys.length === 1 && body.status === TOWER_INGEST_UNAUTHORIZED_BODY.status) {
+    return { ok: true, reason: null };
+  }
+  if (isPlainObject(body) && body.error === "UNAUTHORIZED") {
+    return {
+      ok: false,
+      reason: `${name} got the login gate's 401, not the ingest handler's: the route is behind the session gate, so no CLI can push (D-40).`,
+    };
+  }
+  return {
+    ok: false,
+    reason: `${name} returned 401 without the handler's body { "status": "unauthorized" } (D-40).`,
+  };
+}
+
+/**
+ * CHECK 8 — `GET /api/tower/repositories` with no session (S-227, spec §12,
+ * D-26, PRD AC-23). The path is class `api`, so the login gate answers 401
+ * JSON before the handler runs. Only 401 with a JSON object body passes; a
+ * 200 is an anonymous read of every repository, a 302 means the path was
+ * classed as a page (C7), and anything else, a timeout or a missing probe
+ * fails (fail-closed). The body's content is not pinned: the read endpoints
+ * answer `{ "error": "…" }` (spec §13), and either the gate or the handler
+ * refusing is a refusal.
+ */
+export function checkTowerReadRejected(probe) {
+  const name = "Tower read probe (GET /api/tower/repositories, no session)";
+  if (!probe || typeof probe !== "object") {
+    return { ok: false, reason: `${name} produced no result (fail-closed).` };
+  }
+  if (probe.error) {
+    return { ok: false, reason: `${name} failed to complete: ${String(probe.error)}` };
+  }
+  const status = statusOf(probe);
+  if (status === null) {
+    return { ok: false, reason: `${name} returned no usable status code.` };
+  }
+  if (status === 200) {
+    return {
+      ok: false,
+      reason: `${name} returned 200: an anonymous request can read the tower repositories.`,
+    };
+  }
+  if (status !== 401) {
+    return { ok: false, reason: `${name} returned ${status}; expected 401 JSON.` };
+  }
+  if (!isPlainObject(jsonBodyOf(probe))) {
+    return { ok: false, reason: `${name} returned 401 without a JSON object body.` };
+  }
+  return { ok: true, reason: null };
+}
+
+/**
+ * CHECK 9 — unauthenticated GETs of a field-guide file return 401 (two probes)
  * (S-222, D-22/D-30). The two probe paths below are the release-gate evidence
  * that the proxy matcher gates every `/api/**` path, including images
  * (`a.webp`), which the matcher used to skip.
@@ -446,7 +563,9 @@ export function checkFieldGuideUnauthorized(probe, opts = {}) {
  *     signupProbe:      { rejected, ... }
  *     internalProbe:    { status }         | { error }
  *     webhookProbe:     { status }         | { error } | { unset: true }
- *     fieldGuideProbes: { index: { status } | { error }, image: { status } | { error } }
+ *     towerIngestProbe: { status, body }  | { error }   // check 7 (S-227)
+ *     towerReadProbe:   { status, body }  | { error }   // check 8 (S-227)
+ *     fieldGuideProbes: { index: { status } | { error }, image: { status } | { error } }   // check 9 (S-222)
  *   }
  */
 export function evaluateAuthGate(input) {
@@ -460,6 +579,8 @@ export function evaluateAuthGate(input) {
     signupRejected: checkSignupRejected(src.signupProbe),
     internalRejected: checkInternalRejected(src.internalProbe),
     webhookRejected: checkWebhookRejected(src.webhookProbe),
+    towerIngestRejected: checkTowerIngestRejected(src.towerIngestProbe),
+    towerReadRejected: checkTowerReadRejected(src.towerReadProbe),
     fieldGuideIndexUnauthorized: checkFieldGuideUnauthorized(fieldGuide.index, { which: "index" }),
     fieldGuideImageUnauthorized: checkFieldGuideUnauthorized(fieldGuide.image, { which: "image" }),
   };
@@ -504,7 +625,7 @@ function mainCli() {
   const verdict = evaluateAuthGate(parsed);
   if (verdict.pass) {
     console.log(
-      "[panel-auth] OK — auth boundary holds: env names present, protected UI → /login, SSE → 401, signups rejected, internal endpoint → 401, unsigned webhook → 401, field-guide files → 401.",
+      "[panel-auth] OK — auth boundary holds: env names present, protected UI → /login, SSE → 401, signups rejected, internal endpoint → 401, unsigned webhook → 401, tower ingest → handler 401, tower read → 401, field-guide files → 401.",
     );
     process.exit(0);
   }

@@ -169,7 +169,11 @@ jobs:
       # name here so a regression in the gate parser reddens CI independently of
       # the broader suite. A protected-path-200 / SSE-200 / successful-signup /
       # missing-env fixture must make the parser report a failing verdict.
-      - name: Auth-gate parser test (S-122)
+      # S-227 (D-26, D-40): the filter matches panel-auth-check.test.ts and
+      # panel-auth-check-cli.test.ts, so the two Control Tower probes (ingest
+      # 401 with the handler's body; read 401 JSON) run here by name too.
+      # Runbook: docs/runbooks/control-tower.md.
+      - name: Auth-gate parser test (S-122, S-227)
         run: pnpm --filter panel exec vitest run --project unit panel-auth-check
 
       # Static-check the release-gate shell script itself (shellcheck ships on

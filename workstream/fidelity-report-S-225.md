@@ -1,125 +1,94 @@
-# Fidelity Report — S-225 Repository page, tabs and Agent activity
+# Fidelity Report — S-225 Read contract version 1 (#493)
 
-**Fidelity: High** · **Highest drift impact: Minor** · **Merge blocked: no** · **Evidence status: incomplete for AC10 (E2E not executed) and TC-225-09 (Layer 2.5 not executed)**
+**Fidelity: High** | **Highest drift impact: Minor** | Scope: S-225 (#493), PR #534 `story/S-225-read-contract` → `integration/control-tower-wave-a` at f3b1b69 (`git diff origin/integration/control-tower-wave-a...origin/story/S-225-read-contract`)
 
-Scope: Story S-225 (llipe/dev-tasks-agent-fleet#519), branch `story/S-225-repository-page` (c3acced, 1079254, 32abbfd, 629eb46, b7ce4a8) against `claude/happy-mccarthy-xqdrco`. Audited 2026-12-02 by `verifier` (Audit Mode).
+Every drift item below is advisory and **non-blocking** to PR readiness and issue completion. Findings route to `product-engineer` (`activity-drift-reconciliation`) for write-back.
 
 ## Changelog
 
-| Version | Date       | Summary                 | Author   |
-| ------- | ---------- | ----------------------- | -------- |
-| 1.0     | 2026-12-02 | Initial audit of S-225. | verifier |
-
-## Sources
-
-- Story S-225, `workstream/user-stories-prd-repo-knowledge-views.md` (v1.5)
-- Spec `workstream/specification-prd-repo-knowledge-views.md` v1.4: §8.4, §10, §11
-- PRD `docs/requirements/prd-repo-knowledge-views.md`: FR-1, FR-2, FR-3, FR-4, FR-10
-- Decisions D-05, D-21, D-28, D-30, D-35, DF-17, DF-23, DF-24, DF-25
-- Test plan and traceability matrix `workstream/{test-plan,traceability-matrix}-prd-repo-knowledge-views-waves-a-b.md` (TC-225-01…26, RT-08, E2E-B-03, -05…-09)
-- Task list `workstream/tasks-prd-repo-knowledge-views-wave-b-plan.md` §7.0
-- `/DESIGN.md` v1.15 (§3.11, §3.12, §5.6.1)
+| Version | Date       | Summary                                  | Author   |
+| ------- | ---------- | ---------------------------------------- | -------- |
+| 1.0     | 2026-12-01 | Audit Mode report for S-225 at f3b1b69. | verifier |
 
 ## Human-readable summary
 
-Each repository in the panel now has its own page. From the Repositories list, clicking a repository's name opens a page with three tabs: Field guide, Dependency graph and Agent activity. The chosen tab is kept in the address bar, so a reload or a shared link opens the same tab.
+The story adds one shared way for the panel and any later plugin to read Control Tower data: two addresses, one listing repositories and one returning a repository's full tree, both behind the panel login. One module computes everything they return, and the document `docs/reference/tower-read-contract.md` describes it, with examples that tests compare against the real output.
 
-Agent activity lists the most recent runs against that repository from every agent, with a link to the full list when there are more than 25. Below it sits a card saying workflow telemetry is not collected yet. The two other tabs show a "viewer not available yet" notice for now, because the guide and graph viewers arrive in the next wave. If GitHub or the panel's credentials fail, those two tabs say so and offer Retry, while Agent activity keeps working.
-
-Unknown, malformed and archived repository addresses show "not found". A repository that is switched off but not archived still opens normally.
-
-What was not proven here: the browser-level end-to-end checks and one database check (that the activity list never shows another repository's runs) could not run in this environment. The code was read directly and the filter is correct, but those tests first run in CI only when a pull request targets `main` or an `integration/**` branch.
+What was delivered matches what was asked. Each place where the developer filled a gap the spec left open fits the spec's intent. The written spec should now be updated so it says what the code does. The largest gap is that the story said no database change was needed, and one was added. The change is a small read-only function, needed because the panel cannot read the tower settings directly. Only the panel's server account can call it, and it changes no data. Token usage, models and lanes are stored but not served, as planned for Wave A.
 
 ## Per-AC results
 
 | AC | Description | Codebase evidence | Workstream evidence | Test evidence | Result |
 | --- | --- | --- | --- | --- | --- |
-| AC1 | Name cell links `/repositories/{id}`; Sidebar active on `/repositories/*` | `RepositoryTable.tsx` (`<Link href=/repositories/${row.id}>`, Archive in own cell); `Sidebar.tsx` prefix `/repositories/` | 7.7 | TC-225-01, -02 pass (`RepositoryTable.test.tsx`, `Sidebar.test.tsx`) | Pass |
-| AC2 | Non-UUID, unknown, archived → `notFound()` | `page.tsx`: `REPOSITORY_ID_RE` before `createServerClient`; `row === null \|\| archived_at !== null` → `notFound()` before any reader or runs call | 7.2, 7.11 | TC-225-03, -04, -05, -26 pass; seven injected ids rejected with no I/O | Pass |
-| AC3 | Shared `Tabs`, arrow keys, `aria-selected`; `?tab=`, default/fallback `guide` | `Tabs.tsx` (ArrowLeft/Right wrap, Home/End, roving tabindex, aria-controls); `repository-tab.ts` exact-match parser; `RepositoryTabs.tsx` `history.replaceState` | 7.3, 7.12 | TC-225-06, -07 pass; RT-08 (seed 519001) pass; manual TC-225-20 developer-attested | Pass (see DR-03, DR-05) |
-| AC4 | Agent activity via `getFilteredRuns({repositoryId})`, `RunHistoryRow`, `showAgentColumn` | `loadActivity`: `agentSlug: null`, `repositoryId: row.id`, page size 25; `RunHistoryTable showAgentColumn`; query `.eq("repository_id", id)` on `v_runs` | 7.6, 7.13 | TC-225-08, -10 pass; TC-225-09 (L2.5) **not executed** (skipped, no Docker); static verification below | Pass (static + L2); L2.5 unverified (see DR-04) |
-| AC5 | Unlinked telemetry placeholder, exact text | `TELEMETRY_PLACEHOLDER` constant, no anchor in card | 7.6, 7.14 | TC-225-11, -25 pass | Pass |
-| AC6 | `ArtifactState` variants incl. not-present link and error Retry | `ArtifactState.tsx` five FR-10 variants + `pending`; error `role=alert` + `router.refresh()`; not-present `role=status` + skill URL | 7.4, 7.6a, 7.15 | TC-225-12, -13 pass; CT-04 mapping pass (`artifact-state.test.ts`) | Pass (see DR-02) |
-| AC7 | Field guide and Graph render placeholder `ArtifactState` | `loadArtifactStates` → `pending` / `not-present` / `error` | 7.16 | TC-225-14, -17 pass; TC-225-18 adapted | Pass (see DR-01) |
-| AC8 | Breadcrumb; inline `force-dynamic` | `page.tsx` breadcrumb nav; inline `dynamic`, `revalidate`, `fetchCache` | 7.17 | TC-225-15, -16 pass | Pass |
-| AC9 | Disabled, not archived, renders normally (DF-24) | Only `archived_at` gates `notFound()`; stat line shows `disabled` | 7.6a | TC-225-24 pass | Pass |
-| AC10 | Wave B E2E (404s, tab URL state) under `test:e2e`, no GitHub stub | `tests/e2e/repository-wave-b.spec.ts`: E2E-B-03, -05…-09, F-08; picked up by `playwright.config.ts` `testMatch` | 7.8a | **Not executed** here (no Docker/Supabase CLI). Not counted as covered. | Unverified |
+| AC-1 | Pure `buildRepositoryTree` / `buildRepositorySummaries`, §6.2 shapes | `panel/lib/tower/read.ts` (no I/O, no clock, input not mutated); adds `hidden` per D-73 | Task 7.7 | TC-225-01, TC-225-02, CT-R-03, RT-08 (pass locally) | Pass (shape drift D-2 is spec-side) |
+| AC-2 | Step gaps over consecutive `passed`/`skipped`, null when missing/negative | `gap()`, `stepGaps()` | 7.8 | TC-225-04, -05, -29 | Pass |
+| AC-3 | `in_wave`, `no_prd_issues`, `no_wave_issues` (D-39) | `place()`; issue placed once | 7.9 | TC-225-06, -07, CT-R-08 | Pass |
+| AC-4 | Unreported is `null` (AC-14, FR-27) | `projectCell`, `projectIssue` (`waiting_reported` gate) | 7.10 | TC-225-08, -09 | Pass |
+| AC-5 | Staleness, `rejected_since`, threshold source (AC-16, AC-17, D-29, D-35) | `summarize()`; SQL `tower_read_context` | 7.11 | TC-225-10, -11, -26, EC-01..07, EC-33 | Pass (D-4, D-5 notes) |
+| AC-6 | Scope window, hidden, 400s, inclusive boundary (AC-18, D-44, D-45, D-60, D-73) | `buildRepositoryTree`, `inWindow`, `parseTowerTreeParams` | 7.12 | TC-225-12..14, -31, -32, EC-08..13, CT-R-04 | Pass (D-6 note) |
+| AC-7 | Rollups ignore scope, include no-wave; ship passed / audit null (AC-10, D-57) | Rollup loop over counted rows; stages projected as stored | 7.13 | TC-225-15, -16, -17, -28 | Pass |
+| AC-8 | Endpoints return module output; 404; lowercase (D-50); 401 (AC-23) | `read-handlers.ts`, two `route.ts`; class `api` in proxy | 7.14 | TC-225-18, -19, -20, -27, CT-R-05 | Pass |
+| AC-9 | 1,000-row paging; 2,500 issues returned | `readAllPages`, `TOWER_READ_PAGE_SIZE` | 7.15 | TC-225-21..23, EC-14..16 | Pass (L2.5 per CI) |
+| AC-10 | Reference document; fixture equality test | `docs/reference/tower-read-contract.md`; `read-*.json` | 7.16 | TC-225-24 (L2.5), TC-225-25, CT-R-07 | Pass (D-5 doc gap) |
 
-### Priority probe — cross-repository data exposure (QA risk #2)
+Test runs: locally `vitest run` on `tower-read`, `tower-queries`, `tower-contract` and `proxy-gate`: 447/447 pass (Node 22 locally, which is outside the declared engine range). Layer 2.5 (`tower-read.test.ts`, `definer-grants.test.ts`) needs Postgres. It was not run locally; the caller reports CI green at f3b1b69.
 
-- `getFilteredRuns` → `applyRunFilterClauses` applies `q.eq("repository_id", filter.repositoryId)` when non-null. PostgREST renders this as `repository_id=eq.<uuid>`, i.e. SQL `repository_id = $1`. A NULL `repository_id` never satisfies `=`, and another repository's id never equals the bound value. The view `v_runs` (initial schema, never redefined) selects `r.*` from `runs`, so the column is the run's own `repository_id`, not a joined value.
-- The value bound is `row.id` from the database lookup, itself reached only after the UUID regex. User input never reaches the filter.
-- Provenance: the filter is **pre-existing** (S-143, commit 10d9978, #216) and already used by `/runs?repo=` with `agentSlug: null`. Earlier Layer 2.5 tests in `filtered-runs.test.ts` exercised `repositoryId` only **combined with** an `agentSlug` (repo A vs decoy repo B). The repository-only shape with a null-`repository_id` decoy and two agents is **new** in this story (TC-225-09) and has not executed.
-- Static verdict: the filter is strict. Residual risk is limited to the unexecuted L2.5 confirmation.
+## Migration review — `supabase/migrations/20261201125000_tower_read.sql`
 
-### Other probes
+- **Read-only:** a single `language sql stable` SELECT. No DML or DDL beyond its own creation. It does not read the clock: `p_now` is supplied by the caller.
+- **Definer-safe:** `security definer`, `set search_path = pg_catalog, pg_temp`, and every object is schema-qualified (`public.tower_*`, `tower.config_int`). This matches the other `public.tower_*` functions.
+- **Privileges:** `revoke execute … from public, anon, authenticated`, then `grant … to service_role`. This is pinned in `definer-grants.test.ts`.
+- **Output:** counts, two settings and one timestamp. No token, secret or row content.
+- **Rollback:** documented and additive.
 
-- **Non-UUID before I/O:** confirmed in code and by TC-225-03 plus seven injection vectors (newline, leading space, `%00`, traversal, SQL quote, non-hex, braces). The JS regex has no `m` flag, so a trailing newline fails.
-- **Archived / disabled:** archived (including archived + disabled) → 404 with no reader or runs call; disabled-not-archived renders and performs every read (TC-225-24, -26).
-- **`?tab` injection:** exact-match allowlist; the server never echoes the value; the client writes only allowlisted ids. Tests cover `"><script>`, `javascript:`, NUL, trailing space and repeated keys.
-- **Error state leakage:** `artifactErrorCode` returns only the typed `code` of known error classes (union-typed codes, ADR-009), else `KNOWLEDGE_INTERNAL`; messages are never rendered. The client `ArtifactState` receives `variant`, `code`, `path`, `artifact`, `sha` only. TC-225-19 sentinel scan (token, ARN, installation id) passes over HTML and element props.
-- **External links:** PR links use `target=_blank rel="noopener noreferrer"` and only well-formed `https:` URLs (pre-existing `isSafeArtifactUrl`); the skill link uses `rel="noreferrer"`, which implies `noopener` in current browsers (informational, no action).
-- **Hidden panels:** all three panels are server-rendered on every request; hidden ones carry `hidden`. Same user, so no exposure. Cost: every page load performs the HEAD/staleness GitHub reads and the runs read regardless of tab (HEAD is cached 60 s, staleness per SHA). Recorded as DR-05.
-- **Auth:** `/repositories/*` is a gated UI route under `classifyRoute`'s default (`ui`); the page itself adds no session check, consistent with other panel pages.
-- **TC-225-23:** no new migration in the diff.
-- **TC-225-22 (DESIGN.md review):** §3.11 Tabs, §3.12 ArtifactState, §5.6.1 page layout added; every `var(--…)` used in the new CSS is an existing token; no raw hex, `rgb()` or light-theme values in the diff. Pass.
+## Drift catalog (all non-blocking)
 
-## Drift catalog
+| ID | Description | Impact | Intent | Evidence |
+| --- | --- | --- | --- | --- |
+| D-1 | The story and task list said "Migration: none". A migration was added (`tower_read_context`) because `tower.config` cannot be reached through PostgREST, the same reason as D-71. Spec §5.4's list of migrations and §11 ("four queries … push counts") do not mention it. Task list v1.9 records the change. | Minor | Intended | Migration file; task 7.6; spec §5.4, §11 |
+| D-2 | The §6.2 TS types are out of date. They declare `Prd.title: string` and a non-null `status`, `Wave.name: string`, and `Issue.title: string`, and they omit `hidden`. The code and the reference doc use `| null` (FR-27) and add `hidden` (D-73). | Minor | Intended | `read.ts` types vs spec §6.2 |
+| D-3 | Spec §11 says the list endpoint is "one aggregate query". The implementation makes four paged table reads across all repositories plus one RPC, then aggregates in the module. | Minor | Intended | `getTowerListRows` |
+| D-4 | `has_open_work` and `stale` ignore hidden open work even with `show_hidden=true`, while `open_issue_count`/`issue_count` do include hidden items. As a result, a tree can show `open_issue_count > 0` with `has_open_work: false`. This matches §8.3 word for word ("any issue that is not hidden"), FR-31, D-14 and D-60 (hidden = abandoned). It also keeps the list and tree flags identical. D-73 says nothing about the two booleans. | Minor | Intended | `summarize()`; doc "Hidden items"; TC-225-11 |
+| D-5 | When a repository has never had an accepted push, `rejected_since` falls back to the earliest retained rejection. D-35 requires this ("all rejected goes stale … shows pushes rejected since"). However, the reference doc describes only "first rejection after the last accepted push", and no named unit or integration case asserts a non-null `rejected_since` with `last_accepted_at: null`. RT-08 may exercise it, but only incidentally. | Minor | Intended (doc/test gap) | SQL `r.last_accepted_at is null or …`; `summarize()`; doc "Staleness" |
+| D-6 | `recent` keep rules go beyond §8.3 in two ways. A wave is also kept by its own `shipped_at` (unshipped or in-window) even when it lists no issue. A PRD with no counted child is kept as an empty open container, including when all its children are hidden. | Minor | Intended | `buildRepositoryTree`; doc "Scope"; TC-225-14 |
+| D-7 | The other open choices are consistent with the spec and need only optional write-back. A PR element is `{number,url,state,base}` with no `observed_at`. Token totals, models, lanes and a cell's `received_at`/`branch` are not served (story note, CT-R-06). Hidden inherits from PRD and wave (D-73). Unreported scalars are `null` (FR-27). `rejected_*` maps to `rejected`, which matches the §6.2 union exactly, and the DB check allows only those five values. The 24 h counter includes its boundary, as D-45 does. Every issue carries all eight step keys, with `merged: null` when there is no wave; this follows §6.2's `Record<StepName, Cell>`, and §5.2 should say so. Sort order: PRDs by slug, waves by position then key, issues by number. | None–Minor | Intended | `read.ts`, doc |
 
-All drift items are **non-blocking** to PR readiness and issue completion. They route to `product-engineer`'s `activity-drift-reconciliation`.
+### Classification of the developer's ten open choices
 
-| ID | Drift | Impact | Intent | Evidence | Routing |
-| --- | --- | --- | --- | --- | --- |
-| DR-01 | TC-225-18 / spec §11 say HEAD and staleness start in parallel; S-221's `staleness(repo, headSha)` needs the HEAD SHA, so the page runs HEAD ∥ runs and staleness after HEAD. | Minor | Intended | `reader.ts` signature; `page.tsx` `loadArtifactStates`; adapted test passes | product-engineer: amend spec §11 row "Page time" and TC-225-18 to "HEAD ∥ runs; staleness after HEAD" |
-| DR-02 | Sixth `ArtifactState` variant `pending` beyond FR-10's five, for the Wave B placeholder (AC7). | Minor | Intended | `artifact-state.ts`, DESIGN.md §3.12 ("S-226/S-227 remove it") | product-engineer: add an S-226/S-227 task to remove `pending` (or record it as kept) |
-| DR-03 | `CadencePicker` was not migrated onto the shared `Tabs`; spec says `Tabs` is "extracted from" it. Two tablist implementations remain. DESIGN.md §3.11 records why (segmented choice control, no panels). | Minor | Intended | `Tabs.tsx`; DESIGN.md §3.11 last paragraph | product-engineer: confirm, or open a follow-up refactor issue |
-| DR-04 | Activity tab shows the newest 25 runs plus "View all {n} runs in All runs" → `/runs?repo=<id>`; story says "lists that repository's runs" without a bound. | Minor | Intended | `ACTIVITY_PAGE_SIZE = 25`; `serializeRunFilter`; test pins href | product-engineer: record the cap in spec §10 |
-| DR-05 | Tab switching uses `history.replaceState` with every panel server-rendered and hidden, so each load performs all reads whatever the tab. Satisfies FR-2 (URL state, reload keeps tab). | Minor | Intended | `RepositoryTabs.tsx`, `Tabs.tsx` | product-engineer: note in spec §10/§11; revisit when S-226/S-227 make artifact tabs heavier |
-| DR-06 | Run table has a 980 px floor and scrolls inside its own container at 1,024 px; page does not scroll sideways (D-35). | Minor | Intended | `page.module.css`, DESIGN.md §5.6.1, commit 32abbfd | No action needed |
-| DR-07 | Test plan TC-225-21 still specifies a 390 px viewport; D-35/DF-25 moved the requirement to 1,024 px (story v1.4, spec v1.3). E2E-B-05 already checks 1,024 px. | Minor | Intended | test plan row TC-225-21 | product-engineer / verifier Design refresh: update TC-225-21 to 1,024 px |
-| DR-08 | Verification gap: TC-225-09 (L2.5) and AC10 E2E have not executed anywhere, and CI does not trigger on `claude/happy-mccarthy-xqdrco` (see below). The planned integration branch name `integration/repo-knowledge-wave-b` would have triggered CI on push. | Minor (behavior statically correct) | Undetermined | `.github/workflows/ci.yml` `on:` filters | developer/planner: run CI before the consolidated PR is marked ready (open the PR to `main`, or push to an `integration/**` ref) |
+| # | Choice | Verdict |
+| --- | --- | --- |
+| 1 | PR elements exclude `observed_at` | Intended. Spec write-back: define `PullRequest` in §6.2. |
+| 2 | Tokens, models, lanes, cell `received_at`/`branch` not exposed | Intended. Required by the story and Wave A. |
+| 3 | `hidden` inherits; with `show_hidden=true`, counts include hidden items but `has_open_work`/`stale` do not (D-4) | Intended. Matches FR-31, §8.3, D-60 and D-73. Write-back to D-73/§6.2. |
+| 4 | `recent` keep rules for waves and PRDs (D-6) | Intended. Write-back to §8.3. |
+| 5 | Unreported PRD/wave scalars are `null` (D-2) | Intended. Write-back to the §6.2 types. |
+| 6 | `rejected_*` → `rejected` | Intended. Matches spec exactly; no drift. |
+| 7 | `rejected_since` fallback with no accepted push (D-5) | Intended (D-35). The doc and a named test are missing. |
+| 8 | 24 h window includes its boundary | Intended. Consistent with D-45. |
+| 9 | All eight step keys on every issue | Intended. Write-back to §5.2/§6.2. |
+| 10 | Sort order | Intended. Write-back to §6.2. |
 
-## Edge-case and randomized test outcomes
+No choice is a defect.
 
-- EC-04 (`?tab` domain): TC-225-07 + RT-08 (seed 519001, replay via `tests/component/tab-param.property.test.ts`) pass.
-- EC-18 (credential failure before S-219): TC-225-17 pass; E2E-B-06 not executed.
-- EC-21 (archived/unknown/disabled): TC-225-05, -24, -26 pass; E2E-B-09 not executed.
-- Zero runs: TC-225-10 pass.
+## Read path, D-12 / D-27 and token exposure
 
-### Test runs (executed by this audit)
+- No other tower data leaves the panel. Only `lib/tower/queries.ts` and `lib/tower/ingest.ts` read `tower_*` tables. The ingest route returns outcomes only, and `(panel)/tower/actions.ts` holds only the lifecycle actions. A tower token is refused on both read paths (TC-225-20).
+- Wave A serves no token data. `ISSUE_COLUMNS` and `WAVE_COLUMNS` never select `tokens_total`/`models`, and the repository columns exclude `lanes`. CT-R-06 asserts that these fields are absent from every body.
+- The reference doc matches the code. Its types equal the `read.ts` interfaces field for field. Its rules (staleness `>` threshold, inclusive window, placement, rollups, hidden) match the implementation. TC-225-25 and CT-R-07 tie its examples and fields to `read-list.json`/`read-tree.json`. The only gap is D-5.
 
-- S-225 suites (`vitest run` over the 10 S-225 files): 9 files passed, 1 skipped; **153 passed, 16 skipped** (the skipped file is `tests/integration/filtered-runs.test.ts`, skipped for lack of a local DB).
-- `pnpm run validate` (panel: lint, format:check, typecheck, test, audit): **exit 0**; 149 files passed, 42 skipped; 2,720 tests passed, 377 skipped (all Layer 2.5 suites skip without Docker); audit reports no advisory at high or above.
+## Edge-case and randomized outcomes
 
-### CI trigger (when the unrun tests first execute)
+Every edge-case row that the test plan lists for S-225 has a named test: never pushed, a PRD with no waves, a wave with no issues, all issues shipped, hidden items, a no-wave issue's gaps (D-69), and the clock exactly at the threshold. RT-08 passed with a fixed seed over 500 generated row sets. A note for the record, not a drift item: the module compares `rejected_since` at millisecond precision, while SQL compares in microseconds. A rejection in the same millisecond after an accepted push would be dropped, which is negligible.
 
-`.github/workflows/ci.yml` runs on `push` to `main` or `integration/**`, and on `pull_request` targeting `main` or `integration/**`. The `panel-quality` job (with `REQUIRE_LOCAL_DB=1`, `supabase start`, `test:coverage` incl. Layer 2.5, and `test:e2e`) has no further branch condition. Therefore:
-
-- pushes to `claude/happy-mccarthy-xqdrco` or `story/S-225-repository-page`: **no CI run**;
-- a PR from a story branch into `claude/happy-mccarthy-xqdrco`: **no CI run** (base not matched);
-- first execution of TC-225-09 and `repository-wave-b.spec.ts`: when a PR from `claude/happy-mccarthy-xqdrco` (or any branch) **targets `main`** (or an `integration/**` branch), or a push lands on an `integration/**` branch. `deploy-panel.yml` runs only on `release: published`.
-
-### Documentation structure
-
-`checkDocsStructure` (from `llipe/dev-tasks` `core/checks`, run against this repository): 34 failures, 0 staleness findings, all in `docs/runbooks/` (9 `index-omits-file`, 13 `runbook-filename`, 12 `runbook-frontmatter`). All are pre-existing; this story touches no file under `docs/runbooks/`, and this repository's `lint` does not run that check. Advisory, routed to `technical-writer`.
-
-### Vocabulary conformance
-
-`checkExportedIdentifiers` over the diff's added lines with `docs/domain/ubiquitous-language.md`: **0 hits**.
-
-### Runbook coverage and roadmap
-
-- Runbook coverage: §7.0 has no configuration, environment, tooling, credential or data steps. No finding.
-- Roadmap: S-225 does not complete Wave B (S-219 and S-223 are open), so no formal finding. Observation: the Wave B row in `docs/roadmap.md` reads `Not started` while S-220, S-221, S-222, S-224 and S-225 are delivered on the working branch; `planner` updates it in the consolidated PR.
+- **Documentation structure:** not run. `core/checks` (`checkDocsStructure`) is not present in this repository.
+- **Vocabulary conformance:** no findings. `docs/domain/ubiquitous-language.md` is `status: unfilled` and forbids nothing.
+- **Runbook coverage:** not triggered. Fewer than three setup, config or data steps, and no script or workflow changes.
+- **Roadmap mismatch:** not applicable. This story does not complete a wave.
 
 ## Recommendations
 
 | Item | Next step |
 | --- | --- |
-| DR-01, DR-04, DR-05 | product-engineer: spec §10/§11 changelog entries |
-| DR-02 | product-engineer: task in S-226/S-227 to remove `pending` |
-| DR-03 | product-engineer: confirm or open a refactor issue |
-| DR-06 | No action needed |
-| DR-07 | product-engineer: refresh TC-225-21 in the test plan |
-| DR-08 | planner/developer: get CI to run Layer 2.5 and E2E before the consolidated PR to `main` is marked ready |
-| Docs structure | technical-writer: pre-existing runbook index, naming and frontmatter issues (separate issue) |
+| D-1, D-2, D-3, D-6, D-7 | `product-engineer`: spec write-back (§5.4 migration list, §6.2 types with nullable title/name/status, `hidden` and `PullRequest`, §11 query description, §8.3 keep rules). No code change. |
+| D-4 | `product-engineer`: add a line to D-73/§6.2 saying `has_open_work`/`stale` exclude hidden work regardless of `show_hidden`. No code change. |
+| D-5 | `developer` (optional, small): add the never-accepted fallback sentence to the reference doc's Staleness section, and add a named unit or integration case asserting a non-null `rejected_since` with `last_accepted_at: null`. |

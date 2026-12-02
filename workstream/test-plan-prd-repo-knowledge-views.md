@@ -1402,7 +1402,7 @@ v1.0/v1.1; DF-01…DF-24 are not reused. All findings are advisory and non-block
 
 ## 16. Execution status after Waves A–B (c1.1)
 
-Recorded by `product-engineer` from the per-story fidelity reports (`workstream/fidelity-report-S-222.md` … `S-225.md`)
+Recorded by `product-engineer` from the per-story fidelity reports (`workstream/fidelity-report-repo-knowledge-S-222.md` … `S-225.md`)
 and the rollup (`workstream/fidelity-report-repo-knowledge-views-wave-a-b-rollup.md`). A case is marked **passed** only
 where a report shows it ran. No E2E, Layer 2.5 or WebKit case is marked run: CI has never run on this work (rollup
 OI-10), and WebKit was never available (OI-11).

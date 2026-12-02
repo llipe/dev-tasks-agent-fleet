@@ -158,23 +158,33 @@ export { proxy };
 export default proxy;
 
 /**
- * Matcher (spec §7.2; S-222 / D-22): run on everything EXCEPT Next internals, the
- * favicon, and static image assets, so the gate never fires on static files.
+ * Matcher (spec §7.2; S-222 / D-22; control-tower S-225 / #493, PRD AC-23): run on
+ * everything EXCEPT Next internals, the favicon, and static image assets, so the
+ * gate never fires on static files. Everything else — pages, `/api/**`, and the
+ * SSE stream — is gated.
  *
  * The image-extension skip carries its own `(?!api/)` lookahead, so it NEVER
  * applies under `/api/`: every `/api/**` path is gated, whatever its extension
- * (before S-222, `/api/…/a.webp` skipped the proxy entirely). The skip stays
- * lowercase-only — an uppercase static image such as `/Logo.PNG` is gated, which
- * fails safe (spec §7, DF-19). The `_next/static`, `_next/image` and
- * `favicon.ico` exclusions are unchanged and anchored at the root.
+ * (before S-222, `/api/…/a.webp` skipped the proxy entirely). A repository may be
+ * named `acme/icons.svg`, and the tower read handler relies on this gate (no
+ * per-handler session check, ADR-008 / D-27). The skip stays lowercase-only — an
+ * uppercase static image such as `/Logo.PNG` is gated, which fails safe (spec §7,
+ * DF-19). The `_next/static`, `_next/image` and `favicon.ico` exclusions are
+ * unchanged and anchored at the root.
  *
- * One `/api/` exception (S-223 / D-38, spec §12.1): a path that starts with the
- * exact field-guide capability prefix
+ * Both lines of work closed the same gap (`/api/**` with an image suffix). The
+ * control-tower branch did it with a separate `"/api/:path*"` entry; that entry
+ * is NOT used here, because Next runs the proxy when ANY entry matches, so it
+ * would also gate the capability prefix below and break D-38. The single entry
+ * gates every path that `"/api/:path*"` gates except that one prefix.
+ *
+ * One `/api/` exception (repo-knowledge S-223 / D-38, spec §12.1, ADR-012): a path
+ * that starts with the exact field-guide capability prefix
  * `/api/repositories/<36 of [0-9a-f-]>/field-guide/<40 lowercase hex>/~cap.` is
  * skipped. A sandboxed (opaque-origin) frame sends no session cookie, so the
  * field-guide route itself is the gate there: it verifies the capability (or a
  * session) and answers 401 otherwise. Every other `/api/**` path stays gated,
- * including the capability-less field-guide paths release-gate check 7 probes.
+ * including the capability-less field-guide paths release-gate check 9 probes.
  *
  * Next reads this object by STATIC analysis at build time, so the matcher MUST
  * stay a string literal here — an identifier or computed value is silently

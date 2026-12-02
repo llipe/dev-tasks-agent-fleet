@@ -1,0 +1,44 @@
+{
+  "read_contract_version": 1,
+  "generated_at": "2026-11-30T12:00:00.000Z",
+  "repositories": [
+    {
+      "full_name": "acme/console",
+      "prd_count": 2,
+      "open_issue_count": 3,
+      "issue_count": 8,
+      "last_accepted_at": "2026-11-29T06:00:00.000Z",
+      "last_received_at": "2026-11-30T11:59:00.000Z",
+      "last_push_outcome": "rejected",
+      "rejected_since": "2026-11-29T16:00:00.000Z",
+      "held_events": 2,
+      "has_open_work": true,
+      "stale": true,
+      "stale_threshold_hours": 24,
+      "threshold_source": "default",
+      "pushes_last_day": {
+        "accepted": 0,
+        "rejected": 2
+      }
+    },
+    {
+      "full_name": "acme/idle",
+      "prd_count": 0,
+      "open_issue_count": 0,
+      "issue_count": 0,
+      "last_accepted_at": null,
+      "last_received_at": null,
+      "last_push_outcome": null,
+      "rejected_since": null,
+      "held_events": 0,
+      "has_open_work": false,
+      "stale": false,
+      "stale_threshold_hours": 48,
+      "threshold_source": "repository",
+      "pushes_last_day": {
+        "accepted": 0,
+        "rejected": 0
+      }
+    }
+  ]
+}

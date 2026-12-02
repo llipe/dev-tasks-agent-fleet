@@ -263,3 +263,92 @@ describe("TC-222-05 the new routes classify as `api` (401 on denial, never a red
     expect(classifyRoute(path)).toBe("api");
   });
 });
+
+/**
+ * Control-tower S-225 (#493) — the proxy matcher, evaluated the way Next 16
+ * evaluates it (PRD AC-23, ADR-008, D-27; verifier Wave A rollup W-1).
+ *
+ * The matcher decides whether `proxy.ts` — the panel's ONLY authorization
+ * chokepoint — runs at all. A path the matcher skips is never gated, so a route
+ * handler without its own session check is served to anyone. These rows came
+ * from the control-tower line of work (merged from `main`); they run against the
+ * same Next-compiled matcher as the tables above (`isGated`).
+ */
+function gated(pathname: string): boolean {
+  return isGated(pathname);
+}
+
+describe("proxy matcher — every /api/** path is gated whatever its suffix (control-tower S-225, PRD AC-23)", () => {
+  it.each([
+    // The W-1 case: a registered repository whose name ends in an image extension.
+    "/api/tower/repositories/acme/icons.svg",
+    "/api/tower/repositories/acme/x.png",
+    "/api/tower/repositories/acme/x.jpg",
+    "/api/tower/repositories/acme/x.jpeg",
+    "/api/tower/repositories/acme/x.gif",
+    "/api/tower/repositories/acme/x.webp",
+    "/api/tower/repositories/acme/x.ico",
+    "/api/tower/repositories/e2e/icons.svg",
+    "/api/tower/repositories/icons.svg/console",
+    "/api/runs/a.ico",
+    "/api/runs/a.svg/events/stream",
+    "/api/favicon.ico",
+    "/api/_next/static/x.png",
+    "/api/x.png",
+  ])("gates %s", (pathname) => {
+    expect(gated(pathname)).toBe(true);
+  });
+
+  it.each([
+    "/api",
+    "/api/tower/repositories",
+    "/api/tower/repositories/acme/console",
+    "/api/tower/ingest",
+    "/api/runs/z/events/stream",
+    "/api/internal/fire-due-schedules",
+  ])("still gates %s", (pathname) => {
+    expect(gated(pathname)).toBe(true);
+  });
+
+  it("still gates pages", () => {
+    expect(gated("/")).toBe(true);
+    expect(gated("/tower")).toBe(true);
+    expect(gated("/agents/x")).toBe(true);
+    expect(gated("/runs/y")).toBe(true);
+    expect(gated("/login")).toBe(true); // matched, then short-circuited as public
+  });
+});
+
+describe("proxy matcher — static assets outside /api are still not gated (control-tower S-225)", () => {
+  it.each([
+    "/_next/static/chunks/main.js",
+    "/_next/static/media/logo.svg",
+    "/_next/image",
+    "/favicon.ico",
+    "/logo.svg",
+    "/brand.png",
+    "/photo.jpg",
+    "/photo.jpeg",
+    "/anim.gif",
+    "/icon.webp",
+    "/icons/sprite.svg",
+  ])("does not gate %s", (pathname) => {
+    expect(gated(pathname)).toBe(false);
+  });
+
+  it("does not gate a path that only starts with the letters 'api' but is not under /api/", () => {
+    expect(gated("/apidocs.png")).toBe(false);
+    expect(gated("/api-logo.svg")).toBe(false);
+  });
+});
+
+describe("proxy matcher — the capability prefix is the only /api/** path skipped (merge of S-222/D-38 and control-tower S-225)", () => {
+  it("has no catch-all `/api/:path*` entry, which would re-gate the D-38 capability prefix", () => {
+    expect(config.matcher).toHaveLength(1);
+    expect(config.matcher).not.toContain("/api/:path*");
+  });
+
+  it("a tower path with a capability-looking segment stays gated", () => {
+    expect(gated(`/api/tower/repositories/acme/~cap.${CAP}/index.html`)).toBe(true);
+  });
+});
