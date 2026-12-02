@@ -11,7 +11,7 @@
   - `gh auth status` is `llipe`.
   - Any mismatch stops the change (`blocked`).
 - **Cost:** no new recurring cost. The schema is additive on the existing Supabase plan, and the existing Fly machine size is unchanged. The `tower-prune` cron runs once a day for a few seconds.
-- **Approval:** pending: the owner approves this plan, then each step separately.
+- **Approval:** plan approved by Llipe on 2026-12-02 ("Yes approved"). Each step still needs its own approval when it runs.
 
 ## Risks the owner should see before approving
 
