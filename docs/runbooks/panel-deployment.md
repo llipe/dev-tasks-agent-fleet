@@ -635,7 +635,9 @@ running today on the legacy anon key. `fly.toml` already declares the public `[h
    printenv NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY   # confirm it is EXPORTED (prints a value) before running
 
    ./scripts/verify-panel-auth.sh https://dt-agent-fleet-panel.fly.dev -a dt-agent-fleet-panel
-   # PASS (exit 0): env names present, protected UI → 302 /login, SSE → 401, signUp REJECTED.
+   # PASS (exit 0): env names present, protected UI → 302 /login, SSE → 401, signUp REJECTED,
+   # internal → 401, unsigned webhook → 401, tower ingest → 401 {"status":"unauthorized"},
+   # tower read → 401 JSON (checks 7-8, S-227: see docs/runbooks/control-tower.md).
    ```
    > **Gotcha (recorded from a real run).** A fail-closed check 4 with the "not set" WARN almost always
    > means the vars were *set but not exported* into the gate's shell — not an app problem (checks 1–3

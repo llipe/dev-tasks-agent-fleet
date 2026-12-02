@@ -1,0 +1,698 @@
+{
+  "now": "2026-11-30T12:00:00.000Z",
+  "rows": {
+    "config": {
+      "stale_threshold_hours": 24,
+      "default_window_days": 14
+    },
+    "repositories": [
+      {
+        "id": "22500000-0000-4000-8000-000000000001",
+        "full_name": "acme/console",
+        "stale_threshold_hours": null,
+        "last_accepted_at": "2026-11-29T06:00:00+00:00",
+        "last_received_at": "2026-11-30T11:59:00+00:00",
+        "last_push_outcome": "rejected_payload"
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000002",
+        "full_name": "acme/idle",
+        "stale_threshold_hours": 48,
+        "last_accepted_at": null,
+        "last_received_at": null,
+        "last_push_outcome": null
+      }
+    ],
+    "counters": [
+      {
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "held_events": 2,
+        "pushes_accepted_last_day": 0,
+        "pushes_rejected_last_day": 2,
+        "rejected_since": "2026-11-29T16:00:00+00:00"
+      },
+      {
+        "repository_id": "22500000-0000-4000-8000-000000000002",
+        "held_events": 0,
+        "pushes_accepted_last_day": 0,
+        "pushes_rejected_last_day": 0,
+        "rejected_since": null
+      }
+    ],
+    "prds": [
+      {
+        "id": "22500000-0000-4000-8000-000000000101",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "slug": "ops-console",
+        "title": "Ops console",
+        "roadmap_status": "in_progress",
+        "last_activity_at": "2026-11-29T06:00:00+00:00",
+        "hidden_at": null
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000102",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "slug": "billing",
+        "title": "Billing (abandoned)",
+        "roadmap_status": "not_started",
+        "last_activity_at": "2026-10-01T09:00:00+00:00",
+        "hidden_at": "2026-11-01T09:00:00+00:00"
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000103",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "slug": "docs-refresh",
+        "title": null,
+        "roadmap_status": null,
+        "last_activity_at": null,
+        "hidden_at": null
+      }
+    ],
+    "waves": [
+      {
+        "id": "22500000-0000-4000-8000-000000000201",
+        "prd_id": "22500000-0000-4000-8000-000000000101",
+        "key": "Wave A",
+        "name": "Wave A — Read-only",
+        "scope": "Read-only views of runs and schedules.",
+        "position": 1,
+        "stages": {
+          "refine": {
+            "result": "passed",
+            "observed_at": "2026-11-10T09:00:00+00:00",
+            "received_at": "2026-11-10T09:00:05+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "file",
+              "ref": "docs/requirements/prd-ops-console.md"
+            },
+            "branch": "main"
+          },
+          "spec": {
+            "result": "passed",
+            "observed_at": "2026-11-11T10:30:00+00:00",
+            "received_at": "2026-11-11T10:30:05+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "file",
+              "ref": "workstream/specification-ops-console.md"
+            },
+            "branch": "main"
+          },
+          "build": {
+            "result": "in_progress",
+            "observed_at": "2026-11-26T13:50:00+00:00",
+            "received_at": "2026-11-26T13:50:04+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "issue",
+              "ref": "912"
+            },
+            "branch": "main"
+          },
+          "ship": {
+            "result": "pending",
+            "observed_at": "2026-11-26T13:50:00+00:00",
+            "received_at": "2026-11-26T13:50:04+00:00",
+            "reason": null,
+            "evidence": null,
+            "branch": "main"
+          }
+        },
+        "first_observed_at": "2026-11-10T09:00:00+00:00",
+        "shipped_at": null,
+        "hidden_at": null,
+        "tokens_total": 120000,
+        "models": ["model-a"]
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000202",
+        "prd_id": "22500000-0000-4000-8000-000000000101",
+        "key": "Wave B",
+        "name": "Wave B — Staff",
+        "scope": null,
+        "position": 2,
+        "stages": {
+          "refine": {
+            "result": "skipped",
+            "observed_at": "2026-11-22T08:00:00+00:00",
+            "received_at": "2026-11-22T08:00:02+00:00",
+            "reason": "scope agreed in Wave A refinement",
+            "evidence": null,
+            "branch": "main"
+          }
+        },
+        "first_observed_at": null,
+        "shipped_at": null,
+        "hidden_at": null,
+        "tokens_total": null,
+        "models": []
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000203",
+        "prd_id": "22500000-0000-4000-8000-000000000101",
+        "key": "Wave 0",
+        "name": "Wave 0 — Foundations",
+        "scope": "Schema and access.",
+        "position": 0,
+        "stages": {
+          "refine": {
+            "result": "passed",
+            "observed_at": "2026-11-01T09:00:00+00:00",
+            "received_at": "2026-11-01T09:00:03+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "file",
+              "ref": "docs/requirements/prd-ops-console.md"
+            },
+            "branch": "main"
+          },
+          "ship": {
+            "result": "passed",
+            "observed_at": "2026-11-25T12:00:00+00:00",
+            "received_at": "2026-11-25T12:00:03+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "file",
+              "ref": "docs/roadmap.md"
+            },
+            "branch": "main"
+          }
+        },
+        "first_observed_at": "2026-11-01T09:00:00+00:00",
+        "shipped_at": "2026-11-25T12:00:00+00:00",
+        "hidden_at": null,
+        "tokens_total": null,
+        "models": []
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000204",
+        "prd_id": "22500000-0000-4000-8000-000000000102",
+        "key": "All",
+        "name": null,
+        "scope": null,
+        "position": 0,
+        "stages": {},
+        "first_observed_at": null,
+        "shipped_at": null,
+        "hidden_at": null,
+        "tokens_total": null,
+        "models": []
+      }
+    ],
+    "issues": [
+      {
+        "id": "22500000-0000-4000-8000-000000000312",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "prd_id": "22500000-0000-4000-8000-000000000101",
+        "wave_id": "22500000-0000-4000-8000-000000000201",
+        "number": 912,
+        "title": "Run list with filters",
+        "steps": {
+          "plan": {
+            "result": "passed",
+            "observed_at": "2026-11-24T09:12:00+00:00",
+            "received_at": "2026-11-24T09:12:04+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "file",
+              "ref": "workstream/tasks-ops-console-plan.md"
+            },
+            "branch": "main"
+          },
+          "test_design": {
+            "result": "passed",
+            "observed_at": "2026-11-24T11:40:00+00:00",
+            "received_at": "2026-11-24T11:40:04+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "file",
+              "ref": "workstream/test-plan-ops-console.md"
+            },
+            "branch": "main"
+          },
+          "build": {
+            "result": "in_progress",
+            "observed_at": "2026-11-26T13:50:00+00:00",
+            "received_at": "2026-11-26T13:50:04+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "pull_request",
+              "ref": "915"
+            },
+            "branch": "story/912-run-list"
+          },
+          "quality_gates": {
+            "result": "failed",
+            "observed_at": "2026-11-26T12:15:00+00:00",
+            "received_at": "2026-11-26T12:15:04+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "gate",
+              "ref": "lint"
+            },
+            "branch": "story/912-run-list"
+          }
+        },
+        "subtasks_done": 3,
+        "subtasks_total": 7,
+        "coverage_gate": "SKIPPED",
+        "coverage_gate_reason": "docs-only change",
+        "drift_findings": 2,
+        "pull_requests": [
+          {
+            "number": 915,
+            "url": "https://github.com/acme/console/pull/915",
+            "state": "open",
+            "base": "integration/ops-console",
+            "observed_at": "2026-11-26T13:50:00+00:00"
+          }
+        ],
+        "blocked_on_owner_since": "2026-11-26T11:20:00+00:00",
+        "blocked": false,
+        "first_observed_at": "2026-11-24T09:12:00+00:00",
+        "shipped_at": null,
+        "rework_count": 1,
+        "waiting_seconds": 3600,
+        "waiting_reported": true,
+        "event_count": 4,
+        "workflow_agents": ["developer", "verifier"],
+        "hidden_at": null,
+        "tokens_total": 52000,
+        "models": ["model-a", "model-b"]
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000313",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "prd_id": "22500000-0000-4000-8000-000000000101",
+        "wave_id": "22500000-0000-4000-8000-000000000201",
+        "number": 913,
+        "title": "Schedule detail page",
+        "steps": {
+          "plan": {
+            "result": "passed",
+            "observed_at": "2026-11-12T10:00:00+00:00",
+            "received_at": "2026-11-12T10:00:02+00:00",
+            "reason": null,
+            "evidence": null,
+            "branch": "main"
+          },
+          "test_design": {
+            "result": "passed",
+            "observed_at": "2026-11-12T12:00:00+00:00",
+            "received_at": "2026-11-12T12:00:02+00:00",
+            "reason": null,
+            "evidence": null,
+            "branch": "main"
+          },
+          "build": {
+            "result": "passed",
+            "observed_at": "2026-11-14T10:00:00+00:00",
+            "received_at": "2026-11-14T10:00:02+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "pull_request",
+              "ref": "919"
+            },
+            "branch": "main"
+          },
+          "quality_gates": {
+            "result": "passed",
+            "observed_at": "2026-11-14T11:00:00+00:00",
+            "received_at": "2026-11-14T11:00:02+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "gate",
+              "ref": "test"
+            },
+            "branch": "main"
+          },
+          "coverage_gate": {
+            "result": "skipped",
+            "observed_at": "2026-11-14T11:00:00+00:00",
+            "received_at": "2026-11-14T11:00:02+00:00",
+            "reason": "UI-only change, covered by E2E",
+            "evidence": {
+              "kind": "gate",
+              "ref": "coverage_gate"
+            },
+            "branch": "main"
+          },
+          "fidelity_audit": {
+            "result": "passed",
+            "observed_at": "2026-11-15T09:00:00+00:00",
+            "received_at": "2026-11-15T09:00:02+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "file",
+              "ref": "workstream/fidelity-913.md"
+            },
+            "branch": "main"
+          },
+          "merged": {
+            "result": "passed",
+            "observed_at": "2026-11-16T09:00:00+00:00",
+            "received_at": "2026-11-16T09:00:02+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "pull_request",
+              "ref": "919"
+            },
+            "branch": "main"
+          },
+          "shipped": {
+            "result": "passed",
+            "observed_at": "2026-11-20T12:00:00+00:00",
+            "received_at": "2026-11-20T12:00:02+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "issue",
+              "ref": "913"
+            },
+            "branch": "main"
+          }
+        },
+        "subtasks_done": 4,
+        "subtasks_total": 4,
+        "coverage_gate": "PASS",
+        "coverage_gate_reason": null,
+        "drift_findings": 0,
+        "pull_requests": [
+          {
+            "number": 919,
+            "url": "https://github.com/acme/console/pull/919",
+            "state": "merged",
+            "base": "integration/ops-console",
+            "observed_at": "2026-11-16T09:00:00+00:00"
+          }
+        ],
+        "blocked_on_owner_since": null,
+        "blocked": false,
+        "first_observed_at": "2026-11-12T10:00:00+00:00",
+        "shipped_at": "2026-11-20T12:00:00+00:00",
+        "rework_count": 0,
+        "waiting_seconds": 0,
+        "waiting_reported": false,
+        "event_count": 9,
+        "workflow_agents": ["developer"],
+        "hidden_at": null,
+        "tokens_total": null,
+        "models": []
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000314",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "prd_id": "22500000-0000-4000-8000-000000000101",
+        "wave_id": "22500000-0000-4000-8000-000000000201",
+        "number": 914,
+        "title": "Run detail header",
+        "steps": {
+          "shipped": {
+            "result": "passed",
+            "observed_at": "2026-11-10T12:00:00+00:00",
+            "received_at": "2026-11-10T12:00:02+00:00",
+            "reason": null,
+            "evidence": null,
+            "branch": "main"
+          }
+        },
+        "subtasks_done": null,
+        "subtasks_total": null,
+        "coverage_gate": null,
+        "coverage_gate_reason": null,
+        "drift_findings": null,
+        "pull_requests": [],
+        "blocked_on_owner_since": null,
+        "blocked": false,
+        "first_observed_at": "2026-11-05T12:00:00+00:00",
+        "shipped_at": "2026-11-10T12:00:00+00:00",
+        "rework_count": 2,
+        "waiting_seconds": 0,
+        "waiting_reported": false,
+        "event_count": 0,
+        "workflow_agents": [],
+        "hidden_at": null,
+        "tokens_total": null,
+        "models": []
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000318",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "prd_id": "22500000-0000-4000-8000-000000000101",
+        "wave_id": "22500000-0000-4000-8000-000000000201",
+        "number": 918,
+        "title": "Abandoned spike",
+        "steps": {},
+        "subtasks_done": null,
+        "subtasks_total": null,
+        "coverage_gate": null,
+        "coverage_gate_reason": null,
+        "drift_findings": null,
+        "pull_requests": [],
+        "blocked_on_owner_since": null,
+        "blocked": true,
+        "first_observed_at": "2026-11-20T12:00:00+00:00",
+        "shipped_at": null,
+        "rework_count": 0,
+        "waiting_seconds": 0,
+        "waiting_reported": false,
+        "event_count": 0,
+        "workflow_agents": [],
+        "hidden_at": "2026-11-28T09:00:00+00:00",
+        "tokens_total": null,
+        "models": []
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000316",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "prd_id": "22500000-0000-4000-8000-000000000101",
+        "wave_id": "22500000-0000-4000-8000-000000000203",
+        "number": 916,
+        "title": "Tower schema",
+        "steps": {
+          "merged": {
+            "result": "passed",
+            "observed_at": "2026-11-24T10:00:00+00:00",
+            "received_at": "2026-11-24T10:00:02+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "pull_request",
+              "ref": "921"
+            },
+            "branch": "main"
+          },
+          "shipped": {
+            "result": "passed",
+            "observed_at": "2026-11-24T12:00:00+00:00",
+            "received_at": "2026-11-24T12:00:02+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "issue",
+              "ref": "916"
+            },
+            "branch": "main"
+          }
+        },
+        "subtasks_done": 5,
+        "subtasks_total": 5,
+        "coverage_gate": "PASS",
+        "coverage_gate_reason": null,
+        "drift_findings": 1,
+        "pull_requests": [
+          {
+            "number": 921,
+            "url": "https://github.com/acme/console/pull/921",
+            "state": "merged",
+            "base": "integration/foundations",
+            "observed_at": "2026-11-24T10:00:00+00:00"
+          }
+        ],
+        "blocked_on_owner_since": null,
+        "blocked": false,
+        "first_observed_at": "2026-11-02T09:00:00+00:00",
+        "shipped_at": "2026-11-24T12:00:00+00:00",
+        "rework_count": 1,
+        "waiting_seconds": 5400,
+        "waiting_reported": true,
+        "event_count": 12,
+        "workflow_agents": ["developer", "qa-engineer", "verifier"],
+        "hidden_at": null,
+        "tokens_total": 88000,
+        "models": ["model-a"]
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000317",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "prd_id": "22500000-0000-4000-8000-000000000101",
+        "wave_id": null,
+        "number": 917,
+        "title": "Hotfix: timezone in run list",
+        "steps": {
+          "fidelity_audit": {
+            "result": "passed",
+            "observed_at": "2026-11-28T10:00:00+00:00",
+            "received_at": "2026-11-28T10:00:02+00:00",
+            "reason": null,
+            "evidence": null,
+            "branch": "main"
+          },
+          "shipped": {
+            "result": "passed",
+            "observed_at": "2026-11-28T12:00:00+00:00",
+            "received_at": "2026-11-28T12:00:02+00:00",
+            "reason": null,
+            "evidence": {
+              "kind": "issue",
+              "ref": "917"
+            },
+            "branch": "main"
+          }
+        },
+        "subtasks_done": null,
+        "subtasks_total": null,
+        "coverage_gate": null,
+        "coverage_gate_reason": null,
+        "drift_findings": null,
+        "pull_requests": [],
+        "blocked_on_owner_since": null,
+        "blocked": false,
+        "first_observed_at": "2026-11-28T10:00:00+00:00",
+        "shipped_at": "2026-11-28T12:00:00+00:00",
+        "rework_count": 0,
+        "waiting_seconds": 0,
+        "waiting_reported": false,
+        "event_count": 2,
+        "workflow_agents": ["developer"],
+        "hidden_at": null,
+        "tokens_total": null,
+        "models": []
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000320",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "prd_id": "22500000-0000-4000-8000-000000000102",
+        "wave_id": "22500000-0000-4000-8000-000000000204",
+        "number": 920,
+        "title": "Invoice export",
+        "steps": {},
+        "subtasks_done": null,
+        "subtasks_total": null,
+        "coverage_gate": null,
+        "coverage_gate_reason": null,
+        "drift_findings": null,
+        "pull_requests": [],
+        "blocked_on_owner_since": null,
+        "blocked": false,
+        "first_observed_at": "2026-10-01T09:00:00+00:00",
+        "shipped_at": null,
+        "rework_count": 0,
+        "waiting_seconds": 0,
+        "waiting_reported": false,
+        "event_count": 0,
+        "workflow_agents": [],
+        "hidden_at": null,
+        "tokens_total": null,
+        "models": []
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000330",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "prd_id": null,
+        "wave_id": null,
+        "number": 930,
+        "title": "Fix flaky stream test",
+        "steps": {
+          "plan": {
+            "result": "passed",
+            "observed_at": "2026-11-29T08:00:00+00:00",
+            "received_at": "2026-11-29T08:00:02+00:00",
+            "reason": null,
+            "evidence": null,
+            "branch": "main"
+          }
+        },
+        "subtasks_done": 0,
+        "subtasks_total": 0,
+        "coverage_gate": null,
+        "coverage_gate_reason": null,
+        "drift_findings": null,
+        "pull_requests": [],
+        "blocked_on_owner_since": null,
+        "blocked": true,
+        "first_observed_at": "2026-11-29T08:00:00+00:00",
+        "shipped_at": null,
+        "rework_count": 0,
+        "waiting_seconds": 0,
+        "waiting_reported": false,
+        "event_count": 1,
+        "workflow_agents": ["developer"],
+        "hidden_at": null,
+        "tokens_total": null,
+        "models": []
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000331",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "prd_id": null,
+        "wave_id": null,
+        "number": 931,
+        "title": "Upgrade Node",
+        "steps": {
+          "shipped": {
+            "result": "passed",
+            "observed_at": "2026-10-21T12:00:00+00:00",
+            "received_at": "2026-10-21T12:00:02+00:00",
+            "reason": null,
+            "evidence": null,
+            "branch": "main"
+          }
+        },
+        "subtasks_done": null,
+        "subtasks_total": null,
+        "coverage_gate": null,
+        "coverage_gate_reason": null,
+        "drift_findings": null,
+        "pull_requests": [],
+        "blocked_on_owner_since": null,
+        "blocked": false,
+        "first_observed_at": "2026-10-20T12:00:00+00:00",
+        "shipped_at": "2026-10-21T12:00:00+00:00",
+        "rework_count": 0,
+        "waiting_seconds": 0,
+        "waiting_reported": false,
+        "event_count": 0,
+        "workflow_agents": [],
+        "hidden_at": null,
+        "tokens_total": null,
+        "models": []
+      },
+      {
+        "id": "22500000-0000-4000-8000-000000000332",
+        "repository_id": "22500000-0000-4000-8000-000000000001",
+        "prd_id": null,
+        "wave_id": null,
+        "number": 932,
+        "title": "Triage the backlog",
+        "steps": {},
+        "subtasks_done": null,
+        "subtasks_total": null,
+        "coverage_gate": null,
+        "coverage_gate_reason": null,
+        "drift_findings": null,
+        "pull_requests": [],
+        "blocked_on_owner_since": null,
+        "blocked": false,
+        "first_observed_at": null,
+        "shipped_at": null,
+        "rework_count": 0,
+        "waiting_seconds": 0,
+        "waiting_reported": false,
+        "event_count": 0,
+        "workflow_agents": [],
+        "hidden_at": null,
+        "tokens_total": null,
+        "models": []
+      }
+    ]
+  }
+}

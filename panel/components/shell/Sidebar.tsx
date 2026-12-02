@@ -7,6 +7,7 @@ import {
   AgentsIcon,
   AllRunsIcon,
   CollapseIcon,
+  ControlTowerIcon,
   ExpandIcon,
   RepositoriesIcon,
   SchedulesIcon,
@@ -56,6 +57,8 @@ export function Sidebar({ collapsed, onToggle, authenticated }: SidebarProps) {
   const webhooksActive = pathname === "/webhooks" || pathname.startsWith("/webhooks/");
   // Notifications (S-163) owns "/notifications".
   const notificationsActive = pathname === "/notifications";
+  // Control Tower (S-226) owns "/tower" and anything under it.
+  const towerActive = pathname === "/tower" || pathname.startsWith("/tower/");
 
   return (
     <nav
@@ -111,6 +114,13 @@ export function Sidebar({ collapsed, onToggle, authenticated }: SidebarProps) {
           icon={<NotificationsIcon />}
           label="Notifications"
           active={notificationsActive}
+          collapsed={collapsed}
+        />
+        <NavItem
+          href="/tower"
+          icon={<ControlTowerIcon />}
+          label="Control Tower"
+          active={towerActive}
           collapsed={collapsed}
         />
         <DisabledNavItem icon={<SettingsIcon />} label="Settings" collapsed={collapsed} />

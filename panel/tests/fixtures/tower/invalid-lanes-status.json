@@ -1,0 +1,19 @@
+{
+  "contract_version": 1,
+  "push_id": "6f1c2a9e-4b7d-4c3e-9a51-000000000119",
+  "repository": "llipe/riel",
+  "kind": "snapshot",
+  "branch": "integration/ops-console",
+  "is_default_branch": false,
+  "sent_at": "2026-11-26T14:03:11Z",
+  "sender": {
+    "cli_version": "0.19.0",
+    "platform": "claude-code"
+  },
+  "prds": [],
+  "issues": [],
+  "lanes": {
+    "status": "broken",
+    "observed_at": "2026-11-26T14:00:00Z"
+  }
+}

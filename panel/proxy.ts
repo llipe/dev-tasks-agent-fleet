@@ -195,9 +195,18 @@ export default proxy;
  * Matcher (spec §7.2): run on everything EXCEPT Next internals, the favicon, and
  * image assets, so the gate never fires on static files. Everything else — pages,
  * `/api/**`, and the SSE stream — is gated.
+ *
+ * S-225 (#493, PRD AC-23, verifier W-1): the image-extension exclusion never
+ * applies under `/api/`. The first entry gates every `/api/**` path whatever its
+ * suffix — a repository may be named `acme/icons.svg`, and the tower read
+ * handler relies on this gate (no per-handler session check, ADR-008 / D-27).
+ * The second entry keeps the static-asset exclusions for non-API paths. Next runs
+ * the proxy when ANY entry matches. Pinned by `tests/unit/proxy-matcher.test.ts`,
+ * which evaluates these entries with Next's own matcher compilation.
  */
 export const config = {
   matcher: [
+    "/api/:path*",
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

@@ -236,7 +236,10 @@ describe("middleware matcher — static assets are not gated (edge case)", () =>
   // The matcher decides whether the middleware runs AT ALL. A static asset must
   // be excluded so the gate never fires on it. We assert the exported matcher
   // regex directly (the runtime uses it to decide invocation).
-  const pattern = config.matcher[0];
+  // S-225: the static-asset entry is the LAST one (the first gates `/api/**`
+  // whatever its suffix). The full matcher set, compiled the way Next compiles
+  // it, is pinned by tests/unit/proxy-matcher.test.ts.
+  const pattern = config.matcher[config.matcher.length - 1];
   const re = new RegExp(`^${pattern}$`);
 
   it("excludes _next/static, _next/image, favicon, and image assets", () => {
@@ -356,5 +359,95 @@ describe("proxy auth gate — fail-closed getClaims() timeout (issue 217 D-15)",
     const mw = createMiddleware(fakeFactory(AUTH_ERROR), 10_000);
     const res = await mw(req("/"));
     expect(res.status).toBe(302);
+  });
+});
+
+describe("proxy auth gate — the tower routes (S-223, TC-223-19)", () => {
+  it("lets an unauthenticated POST /api/tower/ingest through to the handler, with no session check", async () => {
+    let called = false;
+    const mw = createMiddleware(
+      fakeFactory(() => {
+        called = true;
+        return Promise.resolve(NO_SESSION);
+      }),
+    );
+    const res = await mw(
+      new NextRequest(new URL("/api/tower/ingest", "https://panel.example.com"), {
+        method: "POST",
+      }),
+    );
+    // A pass-through, never a 401/302: the handler's bearer-token check decides.
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+    expect(called).toBe(false);
+  });
+
+  it("answers an unauthenticated GET /api/tower/repositories with 401 JSON", async () => {
+    const mw = createMiddleware(fakeFactory(NO_SESSION));
+    const res = await mw(req("/api/tower/repositories"));
+    expect(res.status).toBe(401);
+    await expect(res.json()).resolves.toEqual({ error: "UNAUTHORIZED" });
+  });
+  // S-225 (#493), TC-225-20 (PRD AC-23, FR-4): both read paths refuse a
+  // request with no session, and a tower token is not a read credential. The
+  // gate answers itself: a pass-through would be a 200 from `NextResponse.next()`.
+  it("TC-225-20: both read paths answer 401 JSON with no cookie, and with only a tower bearer token", async () => {
+    const mw = createMiddleware(fakeFactory(NO_SESSION));
+    const token = `twr_abcdefghijkl.${"s".repeat(43)}`;
+    for (const path of [
+      "/api/tower/repositories",
+      "/api/tower/repositories/llipe/riel",
+      "/api/tower/repositories/Llipe/Riel?scope=all&show_hidden=true",
+    ]) {
+      const variants: Record<string, string>[] = [{}, { authorization: `Bearer ${token}` }];
+      for (const headers of variants) {
+        const res = await mw(
+          new NextRequest(new URL(path, "https://panel.example.com"), { headers }),
+        );
+        expect(res.status, path).toBe(401);
+        expect(res.headers.get("location")).toBeNull();
+        await expect(res.json()).resolves.toEqual({ error: "UNAUTHORIZED" });
+      }
+    }
+  });
+
+  // S-226 (#494), SN-09: a Server Action is a POST to its page's path with a
+  // `Next-Action` header. The gate refuses it before any render or action runs:
+  // 302 to /login, with no session, an auth error, or a tower bearer token.
+  it("SN-09: an unauthenticated Server Action POST to /tower is redirected to /login", async () => {
+    const token = `twr_abcdefghijkl.${"s".repeat(43)}`;
+    for (const result of [NO_SESSION, AUTH_ERROR]) {
+      for (const extra of [{}, { authorization: `Bearer ${token}` }] as Record<string, string>[]) {
+        const mw = createMiddleware(fakeFactory(result));
+        const res = await mw(
+          new NextRequest(new URL("/tower", "https://panel.example.com"), {
+            method: "POST",
+            headers: {
+              "next-action": "7f00000000000000000000000000000000000000",
+              "content-type": "text/plain;charset=UTF-8",
+              accept: "text/x-component",
+              ...extra,
+            },
+            body: JSON.stringify(["e2e/sn09"]),
+          }),
+        );
+        expect(res.status).toBe(302);
+        expect(parseLocation(res).pathname).toBe("/login");
+        expect(res.headers.get("x-middleware-next")).toBeNull();
+      }
+    }
+  });
+
+  it("SN-09: with a session, the Server Action POST to /tower passes through", async () => {
+    const mw = createMiddleware(fakeFactory(VALID_SESSION));
+    const res = await mw(
+      new NextRequest(new URL("/tower", "https://panel.example.com"), {
+        method: "POST",
+        headers: { "next-action": "7f00000000000000000000000000000000000000" },
+        body: "[]",
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
   });
 });

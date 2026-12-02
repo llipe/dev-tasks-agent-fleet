@@ -72,6 +72,31 @@ describe("classifyRoute (spec §7.3)", () => {
     },
   );
 
+  // S-223 (#491, D-56, TC-223-17): the tower ingest endpoint is called by the
+  // dev-tasks CLI, which holds no session; its handler's bearer-token check is
+  // the authorization. Matched EXACTLY: every other `/api/tower/**` path is a
+  // session-gated read (class `api`, spec §7).
+  it("TC-223-17: classifies /api/tower/ingest as internal", () => {
+    expect(classifyRoute("/api/tower/ingest")).toBe("internal");
+  });
+
+  it.each([
+    "/api/tower",
+    "/api/tower/",
+    "/api/tower/ingest/",
+    "/api/tower/ingest/x",
+    "/api/tower/ingestx",
+    "/api/tower/repositories",
+    "/api/tower/repositories/o/n",
+    "/api/tower/stream",
+  ])("TC-223-18: keeps %s class api (session-gated)", (p) => {
+    expect(classifyRoute(p)).toBe("api");
+  });
+
+  it.each(["/API/tower/ingest", "/tower"])("TC-223-18: classifies %s as ui", (p) => {
+    expect(classifyRoute(p)).toBe("ui");
+  });
+
   it("fails closed: an unknown path defaults to ui", () => {
     expect(classifyRoute("/some/future/route")).toBe("ui");
   });
