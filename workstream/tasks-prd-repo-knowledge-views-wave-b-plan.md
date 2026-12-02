@@ -38,6 +38,10 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `panel/lib/knowledge/errors.ts` - `NotPresentError`, `TooLargeError` (S-221)
 - `panel/tests/unit/knowledge/{lru,lru.property,staleness-rule,staleness-rule.property,caps,reader,staleness}.test.ts`, `panel/tests/unit/github/client.test.ts` - S-221 tests (TC-221-01…34, ST, LR, RT-02, RT-03)
 - `panel/tests/helpers/knowledge-harness.ts` - S-221 reader harness
+- `panel/playwright.config.ts` - WebKit project for the frame-asset spike only (S-223, DF-36)
+- `panel/tests/e2e/frame-assets.spike.spec.ts` - TC-223-29 frame-asset spike (S-223, runs only with `FIELD_GUIDE_SPIKE=1`)
+- `panel/tests/e2e/fixtures/field-guide-spike/**` - Spike fixture guide (`index.html`, `internals.html`, `style.css`, `screens/a.webp`, `fonts/a.woff2`)
+- `panel/app/api/repositories/[id]/field-guide/[sha]/[...path]/route.ts` - S-223 spike stub (404 unless `FIELD_GUIDE_SPIKE=1`); replaced by the real route after D-33
 - `panel/tests/fixtures/github/{commit-sha-response.txt,commits-path-response.json,compare-response.json}` - Recorded shapes for HEAD, guide commits and compare (S-221)
 - `panel/lib/knowledge/path.ts` - Path normaliser
 - `panel/lib/knowledge/csp.ts` - D-23 header builder
@@ -148,7 +152,8 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [x] 4.9 Run Tests: `pnpm run test:unit`, `pnpm run validate`
 
 - [ ] 5.0 Implement Story S-223 - https://github.com/llipe/dev-tasks-agent-fleet/issues/517: Field-guide route with sandbox CSP
-  - [ ] 5.0a [panel] **Spike first (DF-07, D-33).** Add a WebKit project to `panel/playwright.config.ts` (DF-36). Serve a fixture guide with an image, a stylesheet and a font through a stub route. In Chromium and WebKit via Playwright, record whether the sandboxed frame's requests carry the session cookie and pass `CORP: same-origin` (TC-223-29). If not, **stop and ask Llipe** to confirm the spec §12.1 contingency before 5.1
+  - [x] 5.0a [panel] **Spike first (DF-07, D-33).** Add a WebKit project to `panel/playwright.config.ts` (DF-36). Serve a fixture guide with an image, a stylesheet and a font through a stub route. In Chromium and WebKit via Playwright, record whether the sandboxed frame's requests carry the session cookie and pass `CORP: same-origin` (TC-223-29). If not, **stop and ask Llipe** to confirm the spec §12.1 contingency before 5.1
+    - _Result (2026-12-02): **outcome B, story stopped for D-33.** Chromium (Chrome for Testing 158): the sandboxed frame's `index.html` (navigated by the panel page) carries the session cookie, but `style.css` and `screens/a.webp` are sent without it, so `proxy.ts` answers 401 and ORB blocks them; the font is never requested; the in-frame link to `internals.html` is also sent without the cookie (401). With the session gate bypassed (uncommitted diagnostic), `CORP: same-origin` itself blocks the stylesheet and image (`ERR_BLOCKED_BY_RESPONSE.NotSameOrigin`). WebKit not run: its build cannot be downloaded in this environment (host blocked). Tasks 5.1–5.13 not started; TC-223-38…43 wait for D-33._
   - [ ] 5.1 [panel] Write failing L1 tests (D-23):
     - path normaliser: `..`, `%2e%2e`, `..%2f`, double-encoded, `\`, NUL, absolute, empty segments;
     - CSP builder snapshot;
