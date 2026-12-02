@@ -9,7 +9,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 > - RF-01, RF-02, RF-06: S-223
 > - RF-03, RF-04, RF-05, RF-06: S-224
 > - RF-07: S-220
-> - RF-12: S-221
+> - RF-12: S-221 — settled (2026-12-02): LRU total 64 MiB = 67,108,864 bytes (`caps.ts`, TC-221-34); a future committer date clamps `ageDays` to 0 (ST-10); the 1 h key-cache boundary is S-220's (`≥ 1 h` expires)
 > - RF-09 applies only if D-33 is confirmed.
 >
 > Source: `workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md` § Refresh findings.
@@ -28,10 +28,17 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `panel/tests/unit/github/app-token.test.ts`, `scope.property.test.ts`, `github-static.test.ts` - S-220 tests (TC-220-01…26, RT-04)
 - `panel/tests/unit/aws-secrets.test.ts`, `panel/tests/unit/installation-credentials-query.test.ts` - S-220 tests (key read, installation row)
 - `panel/tests/fixtures/github/access-token-response.json` - Recorded `access_tokens` response shape (CT-03)
-- `panel/lib/github/client.ts` - `fetch` wrapper (timeout, API version, raw Accept)
-- `panel/lib/knowledge/reader.ts` - `resolveHead`, `readArtifact`
-- `panel/lib/knowledge/lru.ts` - 64 MB byte-bounded LRU
-- `panel/lib/knowledge/staleness.ts` - Field-guide staleness
+- `panel/lib/github/client.ts` - `fetch` wrapper (10 s timeout over response and body, API version, json/raw/sha Accept, no redirect, 401 invalidates the token) (S-221)
+- `panel/lib/github/app-token.ts` - S-221 adds `invalidate(repositoryId)` / `invalidateToken()`
+- `panel/lib/github/errors.ts` - S-221 adds the read `UpstreamError` codes (`HEAD_UNRESOLVED`, `UPSTREAM_*`)
+- `panel/lib/knowledge/reader.ts` - `resolveHead`, `readArtifact`, `staleness` (S-221)
+- `panel/lib/knowledge/lru.ts` - 64 MiB byte-bounded LRU (S-221)
+- `panel/lib/knowledge/staleness.ts` - Field-guide staleness rule (S-221)
+- `panel/lib/knowledge/caps.ts` - MiB caps and the HEAD window (S-221)
+- `panel/lib/knowledge/errors.ts` - `NotPresentError`, `TooLargeError` (S-221)
+- `panel/tests/unit/knowledge/{lru,lru.property,staleness-rule,staleness-rule.property,caps,reader,staleness}.test.ts`, `panel/tests/unit/github/client.test.ts` - S-221 tests (TC-221-01…34, ST, LR, RT-02, RT-03)
+- `panel/tests/helpers/knowledge-harness.ts` - S-221 reader harness
+- `panel/tests/fixtures/github/{commit-sha-response.txt,commits-path-response.json,compare-response.json}` - Recorded shapes for HEAD, guide commits and compare (S-221)
 - `panel/lib/knowledge/path.ts` - Path normaliser
 - `panel/lib/knowledge/csp.ts` - D-23 header builder
 - `panel/lib/knowledge/content-type.ts` - Extension allowlist
@@ -97,9 +104,9 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [x] 2.13 AC-to-test mapping: AC1–AC6 → `app-token.test.ts` T-220-01…T-220-10
   - [x] 2.14 Run Tests: `pnpm run test:unit`, `pnpm run validate`
 
-- [ ] 3.0 Implement Story S-221 - https://github.com/llipe/dev-tasks-agent-fleet/issues/515: Artifact reader, cache and staleness
-  - [ ] 3.1 [panel] Write failing L1 tests: LRU byte accounting and eviction order; staleness boundaries at 29/30/31 days and 99/100/101 commits (AC-6, D-11)
-  - [ ] 3.2 [panel] Write failing L2 tests with an injected fetch (D-25):
+- [x] 3.0 Implement Story S-221 - https://github.com/llipe/dev-tasks-agent-fleet/issues/515: Artifact reader, cache and staleness
+  - [x] 3.1 [panel] Write failing L1 tests: LRU byte accounting and eviction order; staleness boundaries at 29/30/31 days and 99/100/101 commits (AC-6, D-11)
+  - [x] 3.2 [panel] Write failing L2 tests with an injected fetch (D-25):
     - 404 → `NotPresent`;
     - 401/403/429/5xx → `Upstream`;
     - a cache hit makes no fetch;
@@ -109,19 +116,19 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
     - file exactly at the cap;
     - `commits?path` empty → `NotPresent`;
     - `ahead_by = 0`
-  - [ ] 3.3 [panel] Implement `lib/github/client.ts`: 10 s timeout, `X-GitHub-Api-Version: 2022-11-28`, raw Accept, uses `tokenFor()`
-  - [ ] 3.4 [panel] Implement `lib/knowledge/lru.ts`: 64 MB, key `(repoId, sha, path)`, no TTL, over-cap bodies never inserted (D-25)
-  - [ ] 3.5 [panel] Implement `resolveHead()` on `repositories.default_branch`, expiring at ≥ 60 s; HEAD 404/422 → `Upstream` `HEAD_UNRESOLVED`. Implement `readArtifact()` with `contents?ref=sha`; 404/422 → `NotPresent`; caps inclusive, in MiB (D-06, D-25, DF-11, DF-13)
-  - [ ] 3.6 [panel] Implement `staleness()`: `commits?path=docs/field-guide&sha=head&per_page=1`, then `compare/{guide}...{head}`. Cache only `guideSha`, `committedAt`, `commitsBehind` per `(repoId, headSha)`. Compute `ageDays` and `warning = ageDays > 30 || commitsBehind > 100` per request (D-11, D-25, DF-12; TC-221-24)
-  - [ ] 3.7 [panel] One structured log line per fetch (repo, short SHA, path class, outcome, bytes, cache hit), with no token or upstream body
-  - [ ] 3.8 Verify Acceptance Criterion: HEAD via the stored default branch, cached 60 s
-  - [ ] 3.9 Verify Acceptance Criterion: status mapping and streaming cap (FR-6, FR-10)
-  - [ ] 3.10 Verify Acceptance Criterion: LRU contract (FR-9)
-  - [ ] 3.11 Verify Acceptance Criterion: staleness shape and rule (FR-15)
-  - [ ] 3.12 Verify Acceptance Criterion: timeout and API version header
-  - [ ] 3.13 Verify Acceptance Criterion: log line shape and redaction
-  - [ ] 3.14 AC-to-test mapping: AC1–AC6 → `reader.test.ts`, `lru.test.ts`, `staleness.test.ts`
-  - [ ] 3.15 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+  - [x] 3.3 [panel] Implement `lib/github/client.ts`: 10 s timeout, `X-GitHub-Api-Version: 2022-11-28`, raw Accept, uses `tokenFor()`
+  - [x] 3.4 [panel] Implement `lib/knowledge/lru.ts`: 64 MB, key `(repoId, sha, path)`, no TTL, over-cap bodies never inserted (D-25)
+  - [x] 3.5 [panel] Implement `resolveHead()` on `repositories.default_branch`, expiring at ≥ 60 s; HEAD 404/422 → `Upstream` `HEAD_UNRESOLVED`. Implement `readArtifact()` with `contents?ref=sha`; 404/422 → `NotPresent`; caps inclusive, in MiB (D-06, D-25, DF-11, DF-13)
+  - [x] 3.6 [panel] Implement `staleness()`: `commits?path=docs/field-guide&sha=head&per_page=1`, then `compare/{guide}...{head}`. Cache only `guideSha`, `committedAt`, `commitsBehind` per `(repoId, headSha)`. Compute `ageDays` and `warning = ageDays > 30 || commitsBehind > 100` per request (D-11, D-25, DF-12; TC-221-24)
+  - [x] 3.7 [panel] One structured log line per fetch (repo, short SHA, path class, outcome, bytes, cache hit), with no token or upstream body
+  - [x] 3.8 Verify Acceptance Criterion: HEAD via the stored default branch, cached 60 s
+  - [x] 3.9 Verify Acceptance Criterion: status mapping and streaming cap (FR-6, FR-10)
+  - [x] 3.10 Verify Acceptance Criterion: LRU contract (FR-9)
+  - [x] 3.11 Verify Acceptance Criterion: staleness shape and rule (FR-15)
+  - [x] 3.12 Verify Acceptance Criterion: timeout and API version header
+  - [x] 3.13 Verify Acceptance Criterion: log line shape and redaction
+  - [x] 3.14 AC-to-test mapping: AC1–AC6 → `reader.test.ts`, `lru.test.ts`, `staleness.test.ts`
+  - [x] 3.15 Run Tests: `pnpm run test:unit`, `pnpm run validate`
 
 - [ ] 4.0 Implement Story S-222 - https://github.com/llipe/dev-tasks-agent-fleet/issues/516: Gate every /api path; release gate
   - [ ] 4.1 [panel] Write a failing matcher table test (≥ 10 rows). It covers static images (skipped), `/api/**` images (gated), uppercase extensions, query strings, trailing slash, bare `/api`, and the public webhook route unchanged (D-22)

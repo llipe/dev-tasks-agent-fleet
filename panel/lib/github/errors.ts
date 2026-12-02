@@ -11,7 +11,9 @@
  *                      is discarded. This means the App's grants changed, so it
  *                      is logged at `error` level (§13).
  *   UpstreamError    — GitHub answered with a transient failure: 5xx, a
- *                      timeout, a network error, or a rate limit (RF-07).
+ *                      timeout, a network error, or a rate limit (RF-07);
+ *                      on a read (S-221) also 401/403, an unresolvable HEAD
+ *                      (`HEAD_UNRESOLVED`) or a malformed answer.
  *
  * `CredentialError` and `UpstreamError` render the same retryable error UI with
  * distinct codes (§8.4).
@@ -39,7 +41,18 @@ export type UpstreamErrorCode =
   | "TOKEN_MINT_RATE_LIMITED"
   | "TOKEN_MINT_NETWORK"
   | "TOKEN_MINT_TIMEOUT"
-  | "TOKEN_MINT_MALFORMED";
+  | "TOKEN_MINT_MALFORMED"
+  // Reads (S-221, spec §8.2, §9). 401/403 on a read are upstream failures, not
+  // credential failures: the token was minted, GitHub refused the read.
+  | "HEAD_UNRESOLVED"
+  | "UPSTREAM_UNAUTHORIZED"
+  | "UPSTREAM_FORBIDDEN"
+  | "UPSTREAM_RATE_LIMITED"
+  | "UPSTREAM_SERVER"
+  | "UPSTREAM_STATUS"
+  | "UPSTREAM_TIMEOUT"
+  | "UPSTREAM_NETWORK"
+  | "UPSTREAM_MALFORMED";
 
 export const TOKEN_SCOPE_REJECTED = "TOKEN_SCOPE_REJECTED" as const;
 
