@@ -442,3 +442,130 @@ describe("no secret reaches the HTML or the props (TC-225-19)", () => {
     }
   });
 });
+
+/**
+ * Security-negative category (qa-engineer completion gate, #519). The id is
+ * attacker-controlled path input, `?tab=` is attacker-controlled query input,
+ * and the repository name, default branch, run branch and PR URL are stored
+ * values that can carry markup. None of them may become markup, a script URL
+ * or a database read.
+ */
+describe("security-negative: id, ?tab=, and stored values (qa gate)", () => {
+  const PAYLOAD_NAME = 'acme/<img src=x onerror="alert(1)">';
+  const PAYLOAD_BRANCH = "<script>alert(1)</script>";
+  const PAYLOAD_RUN_BRANCH = '"><svg onload=alert(1)>';
+
+  it.each([
+    `${ID}\n`,
+    ` ${ID}`,
+    `${ID}%00`,
+    `${ID}%2f..%2f`,
+    "' OR '1'='1",
+    `${ID.slice(0, 35)}g`,
+    `{${ID}}`,
+  ])("rejects the injected id %j before any I/O", async (id) => {
+    await expect(page(id)).rejects.toThrow(NOT_FOUND);
+    expect(q.getRepositoryById).not.toHaveBeenCalled();
+    expect(r.resolveHead).not.toHaveBeenCalled();
+    expect(q.getFilteredRuns).not.toHaveBeenCalled();
+  });
+
+  it("renders a markup-bearing repository name and default branch as text, never as elements", async () => {
+    q.getRepositoryById.mockResolvedValue(
+      repository({ full_name: PAYLOAD_NAME, default_branch: PAYLOAD_BRANCH }),
+    );
+    q.getFilteredRuns.mockResolvedValue({ rows: [], totalCount: 0 });
+    const ui = await page(ID, { tab: "activity" });
+    const html = renderToStaticMarkup(ui);
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<script");
+    expect(html).toContain("&lt;img src=x onerror=");
+    render(ui);
+    expect(document.querySelector("script, img, [onerror], [onload]")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(PAYLOAD_NAME);
+    expect(
+      Array.from(document.querySelectorAll("p")).some((p) =>
+        (p.textContent ?? "").includes(`default branch ${PAYLOAD_BRANCH}`),
+      ),
+    ).toBe(true);
+    // The empty state names the repository too; still text.
+    expect(
+      within(panel("activity")).getByText(/once any agent is invoked against/).textContent,
+    ).toContain(PAYLOAD_NAME);
+  });
+
+  it("renders a markup-bearing run branch as text", async () => {
+    q.getFilteredRuns.mockResolvedValue({
+      rows: [run({ params: { branch: PAYLOAD_RUN_BRANCH } })],
+      totalCount: 1,
+    });
+    const ui = await page(ID, { tab: "activity" });
+    expect(renderToStaticMarkup(ui)).not.toContain("<svg onload");
+    render(ui);
+    expect(document.querySelector("[onload], [onerror], script")).toBeNull();
+    expect(
+      within(panel("activity")).getByText(PAYLOAD_RUN_BRANCH, { exact: false }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    "javascript:alert(1)",
+    "JaVaScRiPt:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "http://evil.example/pr/1",
+  ])("a stored PR URL %j never becomes a link on the activity tab", async (url) => {
+    q.getPullRequestArtifactsForRuns.mockResolvedValue({ [run().id]: { url } });
+    render(await page(ID, { tab: "activity" }));
+    const anchors = Array.from(panel("activity").querySelectorAll("a"));
+    for (const a of anchors) {
+      expect(a.getAttribute("href") ?? "").not.toBe(url);
+      expect((a.getAttribute("href") ?? "").toLowerCase()).not.toMatch(/^\s*(javascript|data):/);
+    }
+  });
+
+  it("a safe https PR URL is linked with target=_blank and rel noopener noreferrer", async () => {
+    const url = "https://github.com/acme/widgets/pull/7";
+    q.getPullRequestArtifactsForRuns.mockResolvedValue({ [run().id]: { url } });
+    render(await page(ID, { tab: "activity" }));
+    const link = within(panel("activity")).getByRole("link", { name: "PR" });
+    expect(link).toHaveAttribute("href", url);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link.getAttribute("rel")?.split(/\s+/)).toEqual(
+      expect.arrayContaining(["noopener", "noreferrer"]),
+    );
+  });
+
+  it.each(['"><script>alert(1)</script>', "javascript:alert(1)", "guide\u0000", "activity "])(
+    "an injected ?tab=%j selects guide and is never echoed into the HTML",
+    async (tab) => {
+      const ui = await page(ID, { tab });
+      const html = renderToStaticMarkup(ui);
+      expect(html).not.toContain("<script");
+      if (tab.length > 9) expect(html).not.toContain(tab);
+      render(ui);
+      expect(screen.getByRole("tab", { name: "Field guide" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    },
+  );
+
+  it("a queued run with no start or finish time renders without throwing", async () => {
+    q.getFilteredRuns.mockResolvedValue({
+      rows: [
+        run({
+          status: "queued",
+          effective_status: "queued",
+          started_at: null,
+          finished_at: null,
+          duration_ms: null,
+          outcome: null,
+          params: null,
+        }),
+      ],
+      totalCount: 1,
+    });
+    render(await page(ID, { tab: "activity" }));
+    expect(within(panel("activity")).getAllByRole("row")).toHaveLength(2);
+  });
+});

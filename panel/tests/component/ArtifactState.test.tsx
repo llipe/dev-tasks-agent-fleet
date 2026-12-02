@@ -38,6 +38,26 @@ describe("ArtifactState — variants (TC-225-12)", () => {
     expect(url.pathname).toContain("repo-knowledge");
   });
 
+  it("the skill link opens in a new tab without an opener or referrer (security-negative)", () => {
+    render(<ArtifactState variant="not-present" path="docs/field-guide/index.html" />);
+    const link = within(screen.getByRole("status")).getByRole("link", { name: /repo-knowledge/i });
+    expect(link).toHaveAttribute("target", "_blank");
+    // `noreferrer` implies `noopener` (HTML Living Standard, link types).
+    expect(link.getAttribute("rel")?.split(/\s+/)).toContain("noreferrer");
+    expect(new URL(link.getAttribute("href")!).protocol).toBe("https:");
+  });
+
+  it.each([
+    { variant: "not-present" as const, path: '<img src=x onerror="alert(1)">' },
+    { variant: "malformed" as const, path: "<script>alert(1)</script>" },
+    { variant: "error" as const, code: '"><svg onload=alert(1)>' },
+  ])("renders a markup-bearing $variant value as text (security-negative)", (props) => {
+    const { container } = render(<ArtifactState {...props} />);
+    expect(container.querySelector("script, img, [onerror], [onload]")).toBeNull();
+    const value = "path" in props ? props.path : props.code;
+    expect(container.textContent).toContain(value);
+  });
+
   it("pins the skill URL", () => {
     expect(REPO_KNOWLEDGE_SKILL_URL).toBe(
       "https://github.com/llipe/dev-tasks/blob/main/.claude/skills/repo-knowledge/SKILL.md",
