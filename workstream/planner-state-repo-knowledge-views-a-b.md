@@ -22,7 +22,7 @@
 | 3 | S-218 | dev-tasks #366 | ✅ Merged (fidelity High / Minor; coverage SKIPPED(docs-only, structural mapping)) | `4457aa8` | story/S-218-technical-writer-ownership |
 | 4 | S-220 | fleet #514 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `293b73b` | story/S-220-token-minting |
 | 5 | S-221 | fleet #515 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `7ae8557` | story/S-221-artifact-reader |
-| 6 | S-222 | fleet #516 | ⏳ Pending | — | — |
+| 6 | S-222 | fleet #516 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `c54625d` | story/S-222-api-gate |
 | 7 | S-223 | fleet #517 | ⏳ Pending | — | — |
 | 8 | S-224 | fleet #518 | ⏳ Pending | — | — |
 | 9 | S-225 | fleet #519 | ⏳ Pending | — | — |
@@ -30,7 +30,7 @@
 
 ## Current Position
 
-- Next story: S-222
+- Next story: S-223 (spike first; stops for D-33 if the spike fails)
 - Last merge: S-218 → `4457aa8` (dev-tasks) — Wave A complete on the session branch
 - dev-tasks session branch HEAD: 4457aa8
 - fleet session branch HEAD: 293b73b (after S-220 merge; planner commits follow)
@@ -50,3 +50,5 @@
 - S-220 open items: spec §16 (new SDK dependency) and §8.1/§9 (RF-07 codes) write-back (DR-01, DR-02); DR-03 ARN-shaped error-name hardening; DR-04 deprecated `@smithy/core` (follow-up task queued for the user, plus a 'no SDK logger' guard test); DR-05/QA defect: bundle-secret test `RUN_BUNDLE_SECRET_TEST` is never set in CI — wire it in (natural home: S-222's release-gate work or a follow-up); DR-06 tech.md §5/§16 wording; QA gap: 2xx non-JSON body → `TOKEN_MINT_MALFORMED` untested.
 - 2026-12-02 S-221: QA PASS (client 100%, reader 89.7%, lru/staleness/caps 100%); audit High / Minor (10 Minor: 9 Intended, 1 process — test-first not visible in history, code+tests in one commit); merged `7ae8557`; panel validate green (2,328 tests). RF-12 settled: LRU 64 MiB (67,108,864 B), ageDays clamped ≥ 0.
 - S-221 open items: spec write-back for DR-01 (`Accept: application/vnd.github.sha`), DR-02 (branch per-segment encoding), DR-03 (404/422 on commits?path/compare → UPSTREAM_STATUS), DR-04 (`invalidate(repoId)` on read 401), DR-07 (one log line per reader call), DR-08 (staleness cache 1,024 FIFO), DR-09 (64 MiB); DR-06 decision: cache 'guide not present' to meet spec §11's ~1 call/repo/min; DR-05 carried to S-223/S-224 handoffs (never mutate reader bytes); docs/tech.md has no reader paragraph (drift-pending → Wave B docs pass). QA gaps: reader outcome for credential/scope errors, readJson malformed/over-cap, staleness eviction, capBytes RangeError, exported wrappers untested.
+- 2026-12-02 S-222: test-first visible in history; dry run against `next start` showed 401 on both probe paths; planner activated check 7 now (D-37, refines D-30) instead of leaving it pending; QA PASS (panel-auth-check.mjs 93.7%), audit High / Minor with live bypass probes (none found); merged; panel validate green.
+- S-222 open items: AC3/TC-222-08 write-back to 'active' (D-37); parser comments say 'checks 7–8'; matcher helper doesn't model server path normalisation — add live E2E-B rows (`//api/…`, `/foo/../api/…`, `/%61pi/…`, `/API/…`) in S-223; docs/tech.md §6 lists gate checks 1–4 only (stale before this story); TC-222-09 wrapper exercised only manually; `next build` repeatedly prints a 'next upgrade --agent=security' prompt (not acted on; covered by the queued dependency task).
