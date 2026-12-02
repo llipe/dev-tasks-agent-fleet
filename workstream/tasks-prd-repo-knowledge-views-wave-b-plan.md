@@ -23,7 +23,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `docs/runbooks/README.md` - Runbook index
 - `panel/lib/github/app-token.ts` - Read-only, single-repository token minting
 - `panel/lib/github/errors.ts` - `CredentialError`, `TokenScopeError`, `Upstream`, codes
-- `panel/lib/aws/secrets.ts` - SigV4-signed `GetSecretValue` over `fetch` (S-220; no Secrets Manager SDK in the panel)
+- `panel/lib/aws/secrets.ts` - `GetSecretValue` via `@aws-sdk/client-secrets-manager` behind `SecretReader` (S-220)
 - `panel/tests/helpers/github-fake.ts`, `secrets-fake.ts`, `log-capture.ts` - Shared fakes for the GitHub read path (S-220)
 - `panel/tests/unit/github/app-token.test.ts`, `scope.property.test.ts`, `github-static.test.ts` - S-220 tests (TC-220-01…26, RT-04)
 - `panel/tests/unit/aws-secrets.test.ts`, `panel/tests/unit/installation-credentials-query.test.ts` - S-220 tests (key read, installation row)
