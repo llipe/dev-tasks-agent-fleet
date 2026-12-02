@@ -20,6 +20,10 @@
  *      surface. This is the single most important check.
  *   5. An unauthenticated POST to an /api/internal/** endpoint returns 401.
  *   6. An unsigned POST to /api/webhooks/<probe-token> returns 401 (S-175).
+ *   7–8. Unauthenticated GETs of a field-guide `index.html` and an image
+ *      (`a.webp`) under `/api/repositories/<id>/field-guide/<sha>/` return 401
+ *      (S-222, D-30). Active now: the proxy answers 401 before routing, so a
+ *      404 means the matcher skipped the request and fails the gate.
  *
  * The parsing/decision logic lives here (PURE, no I/O) so it is unit-testable
  * from fixtures; `scripts/verify-panel-auth.sh` supplies the live probe results
@@ -372,6 +376,63 @@ export function checkWebhookRejected(probe) {
 }
 
 /**
+ * CHECKS 7 and 8 — unauthenticated GETs of a field-guide file return 401
+ * (S-222, D-22/D-30). The two probe paths below are the release-gate evidence
+ * that the proxy matcher gates every `/api/**` path, including images
+ * (`a.webp`), which the matcher used to skip.
+ *
+ * The repository id and SHA are fixed placeholders: the proxy decides 401 from
+ * the missing session alone, before any routing, so no real repository is
+ * needed and nothing is read.
+ */
+export const FIELD_GUIDE_PROBE_PATHS = Object.freeze({
+  index:
+    "/api/repositories/00000000-0000-0000-0000-000000000000/field-guide/0000000000000000000000000000000000000000/index.html",
+  image:
+    "/api/repositories/00000000-0000-0000-0000-000000000000/field-guide/0000000000000000000000000000000000000000/a.webp",
+});
+
+/**
+ * Judge one field-guide probe. ONLY 401 passes (active from S-222; there is no
+ * pending allowance). The proxy decides 401 from the missing session BEFORE
+ * routing, so a correct deployment answers 401 whether or not the field-guide
+ * route (S-223) is deployed:
+ *   - 200 → a file was served to an anonymous request;
+ *   - 404 → the request reached routing with no auth decision: the proxy
+ *           matcher skipped it (the regression S-222 fixes);
+ *   - 302 / 5xx / anything else, a network error, or a missing probe → fail.
+ *
+ * @param {unknown} probe `{ status }` or `{ error }` from the wrapper.
+ * @param {{ which?: "index" | "image" }} [opts]
+ * @returns {{ ok: boolean, reason: string | null }}
+ */
+export function checkFieldGuideUnauthorized(probe, opts = {}) {
+  const which = opts.which === "image" ? "image" : "index";
+  const label = `Field-guide ${which} probe (${FIELD_GUIDE_PROBE_PATHS[which]})`;
+  const fail = (reason) => ({ ok: false, reason });
+
+  if (probe && typeof probe === "object" && "error" in probe && probe.error) {
+    return fail(`${label} failed to complete: ${String(probe.error)}`);
+  }
+  const status = statusOf(probe);
+  if (status === null) {
+    return fail(`${label} returned no usable status code.`);
+  }
+  if (status === 401) {
+    return { ok: true, reason: null };
+  }
+  if (status === 200) {
+    return fail(`${label} returned 200 to an unauthenticated request (file served anonymously).`);
+  }
+  if (status === 404) {
+    return fail(
+      `${label} returned 404; expected 401. The request reached routing before auth — the proxy matcher is skipping /api paths.`,
+    );
+  }
+  return fail(`${label} returned ${status}; expected 401.`);
+}
+
+/**
  * The gate verdict. Runs all checks over the collected inputs and returns
  * `{ pass: boolean, checks: {...}, reasons: string[] }`. `pass` is true only
  * when EVERY check is ok.
@@ -379,16 +440,19 @@ export function checkWebhookRejected(probe) {
  * `input` shape (each field is optional; every missing/garbage field fails its
  * check, which is exactly the fail-closed behavior):
  *   {
- *     envNames:       string[]          // names from `fly secrets list` (names only)
- *     protectedProbe: { status, location } | { error }
- *     sseProbe:       { status }         | { error }
- *     signupProbe:    { rejected, ... }
- *     internalProbe:  { status }         | { error }
- *     webhookProbe:   { status }         | { error } | { unset: true }
+ *     envNames:         string[]          // names from `fly secrets list` (names only)
+ *     protectedProbe:   { status, location } | { error }
+ *     sseProbe:         { status }         | { error }
+ *     signupProbe:      { rejected, ... }
+ *     internalProbe:    { status }         | { error }
+ *     webhookProbe:     { status }         | { error } | { unset: true }
+ *     fieldGuideProbes: { index: { status } | { error }, image: { status } | { error } }
  *   }
  */
 export function evaluateAuthGate(input) {
   const src = input && typeof input === "object" ? input : {};
+  const fieldGuide =
+    src.fieldGuideProbes && typeof src.fieldGuideProbes === "object" ? src.fieldGuideProbes : {};
   const checks = {
     envNames: checkEnvNames(src.envNames),
     protectedRedirect: checkProtectedRedirect(src.protectedProbe),
@@ -396,6 +460,8 @@ export function evaluateAuthGate(input) {
     signupRejected: checkSignupRejected(src.signupProbe),
     internalRejected: checkInternalRejected(src.internalProbe),
     webhookRejected: checkWebhookRejected(src.webhookProbe),
+    fieldGuideIndexUnauthorized: checkFieldGuideUnauthorized(fieldGuide.index, { which: "index" }),
+    fieldGuideImageUnauthorized: checkFieldGuideUnauthorized(fieldGuide.image, { which: "image" }),
   };
   const reasons = [];
   for (const [, result] of Object.entries(checks)) {
@@ -438,7 +504,7 @@ function mainCli() {
   const verdict = evaluateAuthGate(parsed);
   if (verdict.pass) {
     console.log(
-      "[panel-auth] OK — auth boundary holds: env names present, protected UI → /login, SSE → 401, signups rejected, internal endpoint → 401, unsigned webhook → 401.",
+      "[panel-auth] OK — auth boundary holds: env names present, protected UI → /login, SSE → 401, signups rejected, internal endpoint → 401, unsigned webhook → 401, field-guide files → 401.",
     );
     process.exit(0);
   }

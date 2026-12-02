@@ -192,12 +192,26 @@ export { proxy };
 export default proxy;
 
 /**
- * Matcher (spec §7.2): run on everything EXCEPT Next internals, the favicon, and
- * image assets, so the gate never fires on static files. Everything else — pages,
- * `/api/**`, and the SSE stream — is gated.
+ * Matcher (spec §7.2; S-222 / D-22): run on everything EXCEPT Next internals, the
+ * favicon, and static image assets, so the gate never fires on static files.
+ *
+ * The image-extension skip carries its own `(?!api/)` lookahead, so it NEVER
+ * applies under `/api/`: every `/api/**` path is gated, whatever its extension
+ * (before S-222, `/api/…/a.webp` skipped the proxy entirely). The skip stays
+ * lowercase-only — an uppercase static image such as `/Logo.PNG` is gated, which
+ * fails safe (spec §7, DF-19). The `_next/static`, `_next/image` and
+ * `favicon.ico` exclusions are unchanged and anchored at the root.
+ *
+ * Next reads this object by STATIC analysis at build time, so the matcher MUST
+ * stay a string literal here — an identifier or computed value is silently
+ * ignored. `PROXY_MATCHER` below re-exports it for tests; it does not feed it.
+ * `tests/unit/proxy-matcher.test.ts` evaluates it through Next's own compiler.
  */
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
+
+/** The matcher source Next applies (read-only alias of `config.matcher[0]`). */
+export const PROXY_MATCHER: string = config.matcher[0] as string;
