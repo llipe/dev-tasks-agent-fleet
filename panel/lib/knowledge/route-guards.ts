@@ -15,9 +15,14 @@
  * answers 404/422 for a foreign SHA on the read itself, which the route maps
  * to its "not present" outcome (spec §6.1, D-25).
  *
- * Written for the graph route (S-224) and meant to be reused unchanged by the
- * field-guide route (S-223). Session-only: the field-guide capability URL
- * (D-38) is S-223's addition, not this module's.
+ * Written for the graph route (S-224) and reused by the field-guide route
+ * (S-223). The field-guide route adds one option (spec §12.1, D-38): a
+ * capability check that, when a capability segment is present, REPLACES the
+ * session check in step 1. A valid capability authorises without `getClaims()`
+ * (`auth: "capability"`); an invalid one is a 401 `capability_invalid` even
+ * with a valid session. The capability is verified against the lower-cased id
+ * and the SHA, so a non-UUID id or a malformed SHA can never verify. Steps 2
+ * and 3 then run unchanged. The graph route passes no option: session only.
  */
 
 import type { RepositoryRow } from "@/lib/supabase/types";
@@ -45,16 +50,30 @@ export interface KnowledgeGuardDeps {
 }
 
 export type KnowledgeGuardFailure =
-  | { ok: false; status: 401; reason: "unauthorized" }
+  | { ok: false; status: 401; reason: "unauthorized" | "capability_invalid" }
   | {
       ok: false;
       status: 404;
       reason: "bad_id" | "bad_sha" | "unknown_repository" | "archived";
     };
 
+export type KnowledgeAuth = "session" | "capability";
+
 export type KnowledgeGuardResult =
-  | { ok: true; repository: KnowledgeRepository }
+  | { ok: true; auth: KnowledgeAuth; repository: KnowledgeRepository }
   | KnowledgeGuardFailure;
+
+/** A capability taken from the request, and how to verify it for `(id, sha)`. */
+export interface KnowledgeCapabilityCheck {
+  value: string;
+  /** Called only with a valid lower-cased UUID and a valid SHA; must not throw. */
+  verify: (capability: string, repoId: string, sha: string) => boolean;
+}
+
+export interface KnowledgeGuardOptions {
+  /** Present when the request URL carries a capability segment (field-guide route only). */
+  capability?: KnowledgeCapabilityCheck | null;
+}
 
 /**
  * Runs the checks in order. A repository lookup failure is not swallowed: it
@@ -63,14 +82,36 @@ export type KnowledgeGuardResult =
 export async function guardKnowledgeRequest(
   deps: KnowledgeGuardDeps,
   params: { id: unknown; sha: unknown },
+  options: KnowledgeGuardOptions = {},
 ): Promise<KnowledgeGuardResult> {
-  const authenticated = await isAuthenticatedWithin(
-    deps.getClaims,
-    deps.claimsTimeoutMs ?? DEFAULT_GETCLAIMS_TIMEOUT_MS,
-  );
-  if (!authenticated) return { ok: false, status: 401, reason: "unauthorized" };
-
   const { id, sha } = params;
+  const capability = options.capability ?? null;
+  let auth: KnowledgeAuth;
+  if (capability !== null) {
+    const verifiable =
+      typeof id === "string" &&
+      REPOSITORY_ID_RE.test(id) &&
+      typeof sha === "string" &&
+      COMMIT_SHA_RE.test(sha);
+    let valid = false;
+    if (verifiable) {
+      try {
+        valid = capability.verify(capability.value, id.toLowerCase(), sha);
+      } catch {
+        valid = false;
+      }
+    }
+    if (!valid) return { ok: false, status: 401, reason: "capability_invalid" };
+    auth = "capability";
+  } else {
+    const authenticated = await isAuthenticatedWithin(
+      deps.getClaims,
+      deps.claimsTimeoutMs ?? DEFAULT_GETCLAIMS_TIMEOUT_MS,
+    );
+    if (!authenticated) return { ok: false, status: 401, reason: "unauthorized" };
+    auth = "session";
+  }
+
   if (typeof id !== "string" || !REPOSITORY_ID_RE.test(id)) {
     return { ok: false, status: 404, reason: "bad_id" };
   }
@@ -84,6 +125,7 @@ export async function guardKnowledgeRequest(
 
   return {
     ok: true,
+    auth,
     repository: {
       id: row.id,
       installation_id: row.installation_id,

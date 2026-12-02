@@ -117,6 +117,9 @@ describe(`RT-07 field-guide route properties (seed ${SEED}, ${RUNS} runs)`, () =
         logger: logs.logger,
       });
       const path = capSegment ? [capSegment, ...segs] : segs;
+      // A generated first segment can itself start with `~cap.` (pool piece): it is then
+      // the (invalid) capability segment.
+      const capPresent = (path[0] as string).startsWith("~cap.");
       const res = await handler(new Request("http://panel.test/x"), {
         params: Promise.resolve({ id, sha, path }),
       });
@@ -128,7 +131,7 @@ describe(`RT-07 field-guide route properties (seed ${SEED}, ${RUNS} runs)`, () =
         h.get("content-security-policy") !== FIELD_GUIDE_CSP ||
         h.get("x-content-type-options") !== "nosniff" ||
         h.get("referrer-policy") !== "no-referrer" ||
-        h.get("cross-origin-resource-policy") !== (capSegment ? "cross-origin" : "same-origin") ||
+        h.get("cross-origin-resource-policy") !== (capPresent ? "cross-origin" : "same-origin") ||
         h.get("cache-control") !== (res.status === 200 ? "private, max-age=300" : "no-store")
       ) {
         failures.push(`${label} headers`);
@@ -139,7 +142,7 @@ describe(`RT-07 field-guide route properties (seed ${SEED}, ${RUNS} runs)`, () =
         failures.push(`${label} body`);
 
       // Oracle for "passed everything before the read".
-      const authOk = capSegment
+      const authOk = capPresent
         ? capKind === "valid" && /^[0-9a-f-]{36}$/i.test(id) && sha === HEAD_SHA
         : session;
       const idOk = /^[0-9a-f-]{36}$/i.test(id) && [RIEL.id, DISABLED].includes(id.toLowerCase());

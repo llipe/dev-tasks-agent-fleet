@@ -32,7 +32,15 @@ export type GuidePathResult =
 /** Code points in one string. */
 function codePoints(s: string): number {
   let n = 0;
-  for (const _ of s) n += 1;
+  for (let i = 0; i < s.length; i += 1) {
+    const c = s.charCodeAt(i);
+    // A high surrogate followed by a low one is one code point.
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      const next = s.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
+    }
+    n += 1;
+  }
   return n;
 }
 
