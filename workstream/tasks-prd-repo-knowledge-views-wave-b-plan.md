@@ -23,6 +23,11 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `docs/runbooks/README.md` - Runbook index
 - `panel/lib/github/app-token.ts` - Read-only, single-repository token minting
 - `panel/lib/github/errors.ts` - `CredentialError`, `TokenScopeError`, `Upstream`, codes
+- `panel/lib/aws/secrets.ts` - `GetSecretValue` via `@aws-sdk/client-secrets-manager` behind `SecretReader` (S-220)
+- `panel/tests/helpers/github-fake.ts`, `secrets-fake.ts`, `log-capture.ts` - Shared fakes for the GitHub read path (S-220)
+- `panel/tests/unit/github/app-token.test.ts`, `scope.property.test.ts`, `github-static.test.ts` - S-220 tests (TC-220-01…26, RT-04)
+- `panel/tests/unit/aws-secrets.test.ts`, `panel/tests/unit/installation-credentials-query.test.ts` - S-220 tests (key read, installation row)
+- `panel/tests/fixtures/github/access-token-response.json` - Recorded `access_tokens` response shape (CT-03)
 - `panel/lib/github/client.ts` - `fetch` wrapper (timeout, API version, raw Accept)
 - `panel/lib/knowledge/reader.ts` - `resolveHead`, `readArtifact`
 - `panel/lib/knowledge/lru.ts` - 64 MB byte-bounded LRU
@@ -68,9 +73,9 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [ ] 1.13 AC-to-test mapping: AC1, AC5 → simulation output; AC2–AC4 → review checklist
   - [ ] 1.14 Run Tests: simulation; `pnpm run validate` (docs and lint unaffected)
 
-- [ ] 2.0 Implement Story S-220 - https://github.com/llipe/dev-tasks-agent-fleet/issues/514: Read-only installation token minting
-  - [ ] 2.1 [panel] Write failing L1 tests: JWT claims (`iat = now−60`, `exp = now+540`, `iss = app_id`, RS256); scope checker (exact; broader permission; extra repository; missing field) (D-24)
-  - [ ] 2.2 [panel] Write failing L2 tests with a fake Secrets Manager client and an injected fetch (D-24, D-29):
+- [x] 2.0 Implement Story S-220 - https://github.com/llipe/dev-tasks-agent-fleet/issues/514: Read-only installation token minting
+  - [x] 2.1 [panel] Write failing L1 tests: JWT claims (`iat = now−60`, `exp = now+540`, `iss = app_id`, RS256); scope checker (exact; broader permission; extra repository; missing field) (D-24)
+  - [x] 2.2 [panel] Write failing L2 tests with a fake Secrets Manager client and an injected fetch (D-24, D-29):
     - mint;
     - cache hit makes no second POST;
     - refresh inside the 5-minute window;
@@ -78,19 +83,19 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
     - scope failure discards the token;
     - the token string is absent from errors and captured logs;
     - one in-flight mint per repository under concurrent first calls
-  - [ ] 2.3 [panel] Add an installation-row read to `lib/supabase/queries.ts` (installation id, `app_id`, `private_key_secret_arn`)
-  - [ ] 2.4 [panel] Implement `lib/github/app-token.ts` (`server-only`). PEM via the existing credential module with a 1 h cache. JWT via `node:crypto` (D-24)
-  - [ ] 2.5 [panel] POST `/app/installations/{iid}/access_tokens` with `{"repositories":["<name>"],"permissions":{"contents":"read","metadata":"read"}}`. Check the response scope exactly: permissions keys and values exact; one repository whose `full_name` matches, case-insensitive. Else throw `TokenScopeError` (D-14, D-24, DF-15)
-  - [ ] 2.5a [panel] Classify mint failures: 401/403/404 → `CredentialError` `TOKEN_MINT_DENIED`; 422 → `CredentialError` `TOKEN_MINT_INVALID`; 5xx/timeout → `Upstream`. Tests in `panel/tests/unit/github/` (DF-15, DF-06)
-  - [ ] 2.6 [panel] Token cache per repository; refresh when `now ≥ expires_at − 300 s`. Errors carry codes only (ADR-009, DF-13)
-  - [ ] 2.7 Verify Acceptance Criterion: installation row read; null ARN → `CredentialError`
-  - [ ] 2.8 Verify Acceptance Criterion: JWT claims and algorithm
-  - [ ] 2.9 Verify Acceptance Criterion: exact request body (FR-7)
-  - [ ] 2.10 Verify Acceptance Criterion: broader grant discarded with `TokenScopeError`
-  - [ ] 2.11 Verify Acceptance Criterion: cache lifetimes (token, PEM)
-  - [ ] 2.12 Verify Acceptance Criterion: `server-only`; no token or PEM in messages or logs (FR-8, AC-9)
-  - [ ] 2.13 AC-to-test mapping: AC1–AC6 → `app-token.test.ts` T-220-01…T-220-10
-  - [ ] 2.14 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+  - [x] 2.3 [panel] Add an installation-row read to `lib/supabase/queries.ts` (installation id, `app_id`, `private_key_secret_arn`)
+  - [x] 2.4 [panel] Implement `lib/github/app-token.ts` (`server-only`). PEM via the existing credential module with a 1 h cache. JWT via `node:crypto` (D-24)
+  - [x] 2.5 [panel] POST `/app/installations/{iid}/access_tokens` with `{"repositories":["<name>"],"permissions":{"contents":"read","metadata":"read"}}`. Check the response scope exactly: permissions keys and values exact; one repository whose `full_name` matches, case-insensitive. Else throw `TokenScopeError` (D-14, D-24, DF-15)
+  - [x] 2.5a [panel] Classify mint failures: 401/403/404 → `CredentialError` `TOKEN_MINT_DENIED`; 422 → `CredentialError` `TOKEN_MINT_INVALID`; 5xx/timeout → `Upstream`. Tests in `panel/tests/unit/github/` (DF-15, DF-06)
+  - [x] 2.6 [panel] Token cache per repository; refresh when `now ≥ expires_at − 300 s`. Errors carry codes only (ADR-009, DF-13)
+  - [x] 2.7 Verify Acceptance Criterion: installation row read; null ARN → `CredentialError`
+  - [x] 2.8 Verify Acceptance Criterion: JWT claims and algorithm
+  - [x] 2.9 Verify Acceptance Criterion: exact request body (FR-7)
+  - [x] 2.10 Verify Acceptance Criterion: broader grant discarded with `TokenScopeError`
+  - [x] 2.11 Verify Acceptance Criterion: cache lifetimes (token, PEM)
+  - [x] 2.12 Verify Acceptance Criterion: `server-only`; no token or PEM in messages or logs (FR-8, AC-9)
+  - [x] 2.13 AC-to-test mapping: AC1–AC6 → `app-token.test.ts` T-220-01…T-220-10
+  - [x] 2.14 Run Tests: `pnpm run test:unit`, `pnpm run validate`
 
 - [ ] 3.0 Implement Story S-221 - https://github.com/llipe/dev-tasks-agent-fleet/issues/515: Artifact reader, cache and staleness
   - [ ] 3.1 [panel] Write failing L1 tests: LRU byte accounting and eviction order; staleness boundaries at 29/30/31 days and 99/100/101 commits (AC-6, D-11)

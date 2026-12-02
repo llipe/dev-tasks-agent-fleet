@@ -118,6 +118,21 @@ Tests for `panel` live under `panel/tests/` in four directories:
 environment; the real guard still fires in `next build`). `tests/helpers/`
 holds shared test utilities.
 
+The panel's GitHub read path (repository knowledge views, from S-220 / #514)
+is tested without network access through three shared helpers, one fake per
+boundary: `tests/helpers/github-fake.ts` (the one injectable `fetch` fake for
+GitHub: a route table, a call recorder, and `hangUntilAborted` /
+`deferredResponder` faults), `tests/helpers/secrets-fake.ts` (an in-memory
+`SecretReader` with a call recorder and a failure switch), and
+`tests/helpers/log-capture.ts` (captures the injected logger and every
+`console` level, so secrecy tests can assert a sentinel never reaches a log
+line). Fakes answer only with the recorded GitHub shapes in
+`tests/fixtures/github/` (CT-03). These tests live under
+`tests/unit/github/` (Vitest collects only `tests/{unit,component,integration}`).
+The token-scope property tactic RT-04 (`tests/unit/github/scope.property.test.ts`)
+uses `tests/helpers/prng.ts` with seed 514001; replay it with
+`TEST_SEED=<seed> pnpm --filter panel exec vitest run tests/unit/github/scope.property.test.ts -t "RT-04"`.
+
 Tests for `dependency-update` live in `tests/unit/` and `tests/component/`
 (pytest markers), with shared fixtures centralized in `tests/conftest.py`;
 `tests/fixtures/` (`.gitkeep` only) is the intended, currently-empty home for

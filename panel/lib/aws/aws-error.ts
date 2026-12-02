@@ -56,6 +56,7 @@ const GENERIC_NAMES = new Set([
   "InvocationFailedError",
   "FlyOidcShapeError",
   "SesSendFailedError",
+  "SecretReadError",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
