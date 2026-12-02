@@ -753,7 +753,7 @@ under `/api/`. Before S-222 the matcher skipped every path ending in an image
 extension, so that request reached routing with no auth check.
 
 **Active since S-222.** Only 401 passes. A correct deployment returns 401 on
-both probes even before the field-guide route exists (S-223), because the proxy
+both probes, with or without the field-guide route (S-223), because the proxy
 rejects the request before routing. A local `next start` dry run on 2026-12-02
 returned 401 for both. Any other result fails the gate:
 
@@ -767,6 +767,40 @@ returned 401 for both. Any other result fails the gate:
 
 The probe paths live in `panel/scripts/panel-auth-check.mjs`
 (`FIELD_GUIDE_PROBE_PATHS`), so the wrapper and the verdict cannot drift.
+
+#### Capability URLs — the one proxy exemption (S-223, #517, D-38, ADR-011)
+
+The sandboxed field-guide frame cannot send the session cookie, so the panel
+gives it a short-lived **capability** in the URL:
+`/api/repositories/<id>/field-guide/<sha>/~cap.<exp>.<mac>/<path>`. The proxy
+matcher skips **only** paths that start with
+`/api/repositories/<36 of [0-9a-f-]>/field-guide/<40 lowercase hex>/~cap.`;
+for those, the route itself verifies the capability and answers 401
+`FG_CAPABILITY_INVALID` when it does not verify. Check 7 is **unchanged**: its
+probe paths carry no `~cap.` segment, so they stay gated and still expect 401.
+A 404 on check 7 still means the matcher is skipping more than it should.
+
+**The capability key comes from `SUPABASE_SERVICE_ROLE_KEY`.** Each panel
+process derives it once at start-up (HKDF-SHA256, `info` `field-guide-cap-v1`).
+There is no separate secret to set or rotate. Consequences for operators:
+
+- **Rotating `SUPABASE_SERVICE_ROLE_KEY` invalidates every open capability.**
+  After the new secret is deployed, any field guide already open in a browser
+  gets 401 `FG_CAPABILITY_INVALID` on its next file or link, and shows that
+  code. Reloading the repository page (or "Open full screen") mints a new
+  capability with the new key. Nothing else needs to be done, but expect
+  operator reports of a broken guide right after a rotation.
+- Capabilities expire after 60 minutes anyway, so an open guide also needs a
+  reload after an hour.
+- Machines on different secret versions during a rolling deploy reject each
+  other's capabilities until every machine runs the new secret.
+- **A missing `SUPABASE_SERVICE_ROLE_KEY` fails closed:** every capability URL
+  answers 401 and "Open full screen" answers 500 `FG_INTERNAL` (log cause
+  `CAPABILITY_KEY_MISSING`). The rest of the panel needs this secret anyway.
+- The capability is never logged. A `[field-guide]` log line records
+  `auth: "capability"` or `auth: "session"`, never the URL. Do not paste a full
+  capability URL into an issue: it reads that guide without a session until it
+  expires.
 
 **One-time setup for the GitHub Actions path** (operator, in repo settings —
 not code):

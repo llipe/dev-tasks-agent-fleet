@@ -184,6 +184,46 @@ relies on the `webServer`'s fake AWS credentials making the key read fail. Its
 1,024 px check (E2E-B-05, D-35) measures `document.documentElement`, so an
 absolutely positioned element outside a scroll container fails it.
 
+The field-guide route (S-223 / #517: `lib/knowledge/{field-guide,capability,path,csp,content-type}.ts`,
+the route under `app/api/repositories/[id]/field-guide/[sha]/[...path]/`, and the
+full-screen opener `app/(panel)/repositories/[id]/field-guide/open/route.ts`) is
+tested at Layer 1 in `tests/unit/knowledge/{capability,path,csp,content-type}.test.ts`
+(the PT path table, the D-23/D-34 CSP snapshot, the extension map, and the D-38
+capability with an injected key and clock; RF-02 counts code points, prefix not
+counted) and at Layer 2 in `tests/unit/api/field-guide-route.test.ts` and
+`field-guide-open.test.ts` (the handler factories with a fake session, a fake
+repository lookup and either a stub reader or the real reader over the GitHub
+`fetch` fake). The capability matcher exemption is in `tests/unit/proxy-matcher.test.ts`
+(TC-223-40 rows) and RT-05 P5/P6. Seeded tactics: RT-01
+(`tests/unit/knowledge/path.property.test.ts`, seed 517001) and RT-07
+(`tests/unit/api/field-guide-route.property.test.ts`, seed 517002), replayed the same
+way. Real-server rows (E2E-B-01, -02, -04, TC-223-24, TC-223-43 and the S-222
+path-normalisation carry-over, including escapes around the `~cap.` prefix) are in
+`tests/e2e/repository-wave-b.spec.ts`; they send raw paths with `node:http`, need no
+GitHub stub, and record Next's own answers where the request ends before the handler
+(RF-01: dot segments are normalised before routing, `\` and `//` get a 308, and a
+malformed escape such as `%zz` gets Next's 500 on every dynamic route).
+
+TC-223-42 (`tests/e2e/frame-assets.spec.ts`, formerly the TC-223-29 spike; `chromium`
+and `webkit` projects) drives the real route through the capability URL and is gated
+by `FIELD_GUIDE_E2E=1`, because the server under test must have its GitHub and
+Secrets Manager calls answered by `tests/e2e/fixtures/github-stub.preload.mjs`:
+
+```
+FIELD_GUIDE_GITHUB_STUB=1 FIELD_GUIDE_GITHUB_LOG=/tmp/gh.log \
+  NODE_OPTIONS="--import $PWD/tests/e2e/fixtures/github-stub.preload.mjs" \
+  node node_modules/next/dist/bin/next start --port 3100 > /tmp/server.log 2>&1 &
+FIELD_GUIDE_E2E=1 FIELD_GUIDE_SERVER_LOG=/tmp/server.log FIELD_GUIDE_GITHUB_LOG=/tmp/gh.log \
+  pnpm exec playwright test tests/e2e/frame-assets.spec.ts
+```
+
+Start the server with `node …/next` directly, not `pnpm exec`: the wrapper process
+inherits `NODE_OPTIONS` too. The spec seeds its own installation and repository rows
+unless `FIELD_GUIDE_REPO_ID` names one, serves the fixture in
+`tests/e2e/fixtures/field-guide-frame/`, and needs `SUPABASE_SERVICE_ROLE_KEY` in the
+runner to mint a capability that expires during the test. Its font case is an
+expected failure (`test.fail`) until the open CORS finding for guide fonts is decided.
+
 Tests for `dependency-update` live in `tests/unit/` and `tests/component/`
 (pytest markers), with shared fixtures centralized in `tests/conftest.py`;
 `tests/fixtures/` (`.gitkeep` only) is the intended, currently-empty home for

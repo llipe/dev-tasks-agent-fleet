@@ -38,10 +38,16 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `panel/lib/knowledge/errors.ts` - `NotPresentError`, `TooLargeError` (S-221)
 - `panel/tests/unit/knowledge/{lru,lru.property,staleness-rule,staleness-rule.property,caps,reader,staleness}.test.ts`, `panel/tests/unit/github/client.test.ts` - S-221 tests (TC-221-01…34, ST, LR, RT-02, RT-03)
 - `panel/tests/helpers/knowledge-harness.ts` - S-221 reader harness
-- `panel/playwright.config.ts` - WebKit project for the frame-asset spike only (S-223, DF-36)
-- `panel/tests/e2e/frame-assets.spike.spec.ts` - TC-223-29 frame-asset spike (S-223, runs only with `FIELD_GUIDE_SPIKE=1`)
-- `panel/tests/e2e/fixtures/field-guide-spike/**` - Spike fixture guide (`index.html`, `internals.html`, `style.css`, `screens/a.webp`, `fonts/a.woff2`)
-- `panel/app/api/repositories/[id]/field-guide/[sha]/[...path]/route.ts` - S-223 spike stub (404 unless `FIELD_GUIDE_SPIKE=1`); replaced by the real route after D-33
+- `panel/playwright.config.ts` - WebKit project for the frame-asset check only (`frame-assets.spec.ts`, S-223, DF-36)
+- `panel/tests/e2e/frame-assets.spec.ts` - TC-223-42 frame-asset outcome check with the capability URL (was the TC-223-29 spike; runs only with `FIELD_GUIDE_E2E=1` against a server with the GitHub stub preload) (S-223)
+- `panel/tests/e2e/fixtures/github-stub.preload.mjs` - Opt-in (`FIELD_GUIDE_GITHUB_STUB=1`) GitHub and Secrets Manager stub preloaded into the server under test for TC-223-42 (S-223)
+- `panel/tests/e2e/fixtures/field-guide-frame/**` - Frame fixture guide (`index.html` with a CDN probe, `internals.html`, `style.css`, `screens/a.webp`, `fonts/a.woff2`, `README.md`) (S-223)
+- `panel/app/api/repositories/[id]/field-guide/[sha]/[...path]/route.ts` - Field-guide route binding (S-223; spike stub removed)
+- `panel/app/(panel)/repositories/[id]/field-guide/open/route.ts` - Full-screen opener: session → mint → 303 (S-223, D-38)
+- `panel/lib/knowledge/field-guide.ts` - Field-guide route and opener handler factories (S-223)
+- `panel/lib/knowledge/capability.ts` - D-38 capability: HKDF key, mint/verify, `~cap.` segment split (S-223)
+- `panel/tests/unit/knowledge/{capability,path,path.property,csp,content-type}.test.ts`, `panel/tests/unit/api/{field-guide-route,field-guide-route.property,field-guide-open,field-guide-route-static}.test.ts` - S-223 L1/L2 tests (TC-223-01…41 except the E2E rows, RT-01, RT-07)
+- `docs/adr/ADR-011-field-guide-capability-url.md` - D-38 capability URL and the one proxy exemption (S-223)
 - `panel/tests/fixtures/github/{commit-sha-response.txt,commits-path-response.json,compare-response.json}` - Recorded shapes for HEAD, guide commits and compare (S-221)
 - `panel/lib/knowledge/path.ts` - Path normaliser
 - `panel/lib/knowledge/csp.ts` - D-23 header builder
@@ -56,7 +62,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `panel/tests/unit/knowledge/{graph-schema,graph-schema.property,route-guards,reader-commit-date}.test.ts`, `panel/tests/unit/api/{graph-route,graph-route-static}.test.ts` - S-224 tests (TC-224-01…29 except -19, RT-06)
 - `panel/tests/fixtures/graph/*`, `panel/tests/fixtures/github/commit-response.json`, `panel/tests/helpers/graph-fixtures.ts` - S-224 fixtures (CT-02, CT-G01…G06)
 - `panel/lib/supabase/queries.ts` - Installation-row read
-- `panel/proxy.ts` - Matcher fix: `(?!api/)` on the image-extension skip; exports `PROXY_MATCHER` (S-222)
+- `panel/proxy.ts` - Matcher fix: `(?!api/)` on the image-extension skip; exports `PROXY_MATCHER` (S-222); skips only the `~cap.` capability prefix (S-223, D-38)
 - `panel/tests/unit/proxy-matcher.test.ts` - Matcher path table MT-01…MT-27 and TC-222-05 (S-222)
 - `panel/tests/unit/proxy-matcher.property.test.ts` - RT-05, seed 516001, 5,000 paths (S-222)
 - `panel/tests/helpers/next-matcher.ts` - Evaluates `config.matcher` through Next's own extract → compile → match pipeline (S-222)
@@ -77,7 +83,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `DESIGN.md` - §3.11 Tabs, §3.12 ArtifactState, §5.6.1 repository page (S-225)
 - `panel/scripts/panel-auth-check.mjs` - `checkFieldGuideUnauthorized`, `FIELD_GUIDE_PROBE_PATHS`; check 7 active, no pending mechanism (planner refinement of D-30) (S-222)
 - `panel/tests/unit/panel-auth-check.test.ts`, `panel-auth-check-cli.test.ts` - TC-222-06…08 (S-222)
-- `docs/runbooks/panel-deployment.md` - Gate check 7 documented (S-222, FR-49a)
+- `docs/runbooks/panel-deployment.md` - Gate check 7 documented (S-222, FR-49a); capability exemption, key derivation and rotation (S-223)
 - `panel/app/api/repositories/[id]/field-guide/[sha]/[...path]/route.ts` - Field-guide route
 - `panel/app/api/repositories/[id]/graph/[sha]/route.ts` - Graph route
 - `panel/app/(panel)/repositories/[id]/page.tsx`, `page.module.css` - Repository page
@@ -171,38 +177,39 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [x] 4.8 AC-to-test mapping: AC1–AC2 → `proxy-matcher.test.ts` (+ `proxy-matcher.property.test.ts`, `proxy-api-gate.test.ts`); AC3 → `panel-auth-check.test.ts` / `panel-auth-check-cli.test.ts` and `scripts/verify-panel-auth.sh` check 7
   - [x] 4.9 Run Tests: `pnpm run test:unit`, `pnpm run validate`
 
-- [ ] 5.0 Implement Story S-223 - https://github.com/llipe/dev-tasks-agent-fleet/issues/517: Field-guide route with sandbox CSP
+- [x] 5.0 Implement Story S-223 - https://github.com/llipe/dev-tasks-agent-fleet/issues/517: Field-guide route with sandbox CSP
   - [x] 5.0a [panel] **Spike first (DF-07, D-33).** Add a WebKit project to `panel/playwright.config.ts` (DF-36). Serve a fixture guide with an image, a stylesheet and a font through a stub route. In Chromium and WebKit via Playwright, record whether the sandboxed frame's requests carry the session cookie and pass `CORP: same-origin` (TC-223-29). If not, **stop and ask Llipe** to confirm the spec §12.1 contingency before 5.1
     - _Result (2026-12-02): **outcome B, story stopped for D-33.** Chromium (Chrome for Testing 158): the sandboxed frame's `index.html` (navigated by the panel page) carries the session cookie, but `style.css` and `screens/a.webp` are sent without it, so `proxy.ts` answers 401 and ORB blocks them; the font is never requested; the in-frame link to `internals.html` is also sent without the cookie (401). With the session gate bypassed (uncommitted diagnostic), `CORP: same-origin` itself blocks the stylesheet and image (`ERR_BLOCKED_BY_RESPONSE.NotSameOrigin`). WebKit not run: its build cannot be downloaded in this environment (host blocked). Tasks 5.1–5.13 not started; TC-223-38…43 wait for D-33._
-  - [ ] 5.0b [panel] **D-38 capability URL (resolves D-33).** Failing tests first, then implement per spec §12.1:
+  - [x] 5.0b [panel] **D-38 capability URL (resolves D-33).** Failing tests first, then implement per spec §12.1:
     - `lib/knowledge/capability.ts`: HKDF key from `SUPABASE_SERVICE_ROLE_KEY` (info `field-guide-cap-v1`), `mint(repoId, sha, now)`, `verify(cap, repoId, sha, now)` with constant-time compare, 60-min expiry and +60 s skew bound (TC-223-38…41);
     - route: strip `~cap.` first, then §6.1.1; session OR valid capability; invalid/expired capability → 401 `FG_CAPABILITY_INVALID` even with a session; CORP `cross-origin` on this route;
     - proxy matcher: skip only `^/api/repositories/[0-9a-f-]{36}/field-guide/[0-9a-f]{40}/~cap\.`; extend the S-222 matcher table and RT-05 so every other `/api/**` path stays gated;
     - full-screen page `/repositories/[id]/field-guide/open?sha=` (session required → mint → 303);
     - no capability in logs (`auth: session|capability` only);
     - turn the spike spec TC-223-29 into the passing outcome check (TC-223-42) with the capability URL; remove the `FIELD_GUIDE_SPIKE` stub gating once the real route lands.
-  - [ ] 5.1 [panel] Write failing L1 tests (D-23):
+  - [x] 5.1 [panel] Write failing L1 tests (D-23):
     - path normaliser: `..`, `%2e%2e`, `..%2f`, double-encoded, `\`, NUL, absolute, empty segments;
     - CSP builder snapshot;
     - extension map, including uppercase
-  - [ ] 5.2 [panel] Write failing L2 route tests with a fake reader and session (D-22, D-23):
+  - [x] 5.2 [panel] Write failing L2 route tests with a fake reader and session (D-22, D-23):
     - every status in spec §6.1, in order;
     - the D-23 headers on the 200 and on every error;
     - traversal makes no reader call;
     - file exactly 5 MB;
     - nested pages
-  - [ ] 5.3 [panel] Implement `lib/knowledge/path.ts` per spec §6.1.1 (no second decode; 1–16 segments, ≤ 255 chars each, ≤ 1,024 total; reject empty/`.`/`..` and `/ \ % ? #` NUL and control characters; per-segment `encodeURIComponent` into the GitHub URL). Implement `csp.ts` (with `font-src 'self' https://fonts.gstatic.com`) and `content-type.ts` (case-insensitive) (DF-08, DF-10, DF-19, D-34)
-  - [ ] 5.4 [panel] Implement the route with inline `dynamic = "force-dynamic"`. Re-check `getClaims()` (5 s fail-closed, ADR-008), validate the UUID and non-archived repository, the SHA format, path, extension and size, then call `readArtifact()` with a 5 MB cap (D-22, D-25)
-  - [ ] 5.5 [panel] Apply the D-23 headers on every handler response; errors use `Cache-Control: no-store`; an unexpected exception → 500 `FG_INTERNAL`. Error bodies are `FG_*` codes only (D-23, DF-09, DF-20)
-  - [ ] 5.5a [panel] Wave B E2E (no GitHub stub): unauthenticated 401 on the HTML and image paths; raw-path traversal → 404 (send raw paths, DF-18). Add to `tests/e2e/repository-wave-b.spec.ts` (DF-23)
-  - [ ] 5.6 [repo root] Switch the S-222 release-gate assertions from pending to active. _Note (S-222 follow-up, planner refinement of D-30/TC-222-08): already active and the pending mechanism removed; nothing to flip. Re-run the gate against `next start` with the route present to confirm both probes still return 401._
-  - [ ] 5.7 Verify Acceptance Criterion: check order and statuses (FR-11)
-  - [ ] 5.8 Verify Acceptance Criterion: exact header set on all responses (FR-12)
-  - [ ] 5.9 Verify Acceptance Criterion: content type from the allowlist
-  - [ ] 5.10 Verify Acceptance Criterion: error bodies carry no upstream body, token, ARN or installation id
-  - [ ] 5.11 Verify Acceptance Criterion: inline route-segment config
-  - [ ] 5.12 AC-to-test mapping: AC1 → T-223-01…12; AC2 → T-223-13; AC3–AC5 → T-223-14…16
-  - [ ] 5.13 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+  - [x] 5.3 [panel] Implement `lib/knowledge/path.ts` per spec §6.1.1 (no second decode; 1–16 segments, ≤ 255 chars each, ≤ 1,024 total; reject empty/`.`/`..` and `/ \ % ? #` NUL and control characters; per-segment `encodeURIComponent` into the GitHub URL). Implement `csp.ts` (with `font-src 'self' https://fonts.gstatic.com`) and `content-type.ts` (case-insensitive) (DF-08, DF-10, DF-19, D-34)
+  - [x] 5.4 [panel] Implement the route with inline `dynamic = "force-dynamic"`. Re-check `getClaims()` (5 s fail-closed, ADR-008), validate the UUID and non-archived repository, the SHA format, path, extension and size, then call `readArtifact()` with a 5 MB cap (D-22, D-25)
+  - [x] 5.5 [panel] Apply the D-23 headers on every handler response; errors use `Cache-Control: no-store`; an unexpected exception → 500 `FG_INTERNAL`. Error bodies are `FG_*` codes only (D-23, DF-09, DF-20)
+  - [x] 5.5a [panel] Wave B E2E (no GitHub stub): unauthenticated 401 on the HTML and image paths; raw-path traversal → 404 (send raw paths, DF-18). Add to `tests/e2e/repository-wave-b.spec.ts` (DF-23)
+  - [x] 5.6 [repo root] Switch the S-222 release-gate assertions from pending to active. _Note (S-222 follow-up, planner refinement of D-30/TC-222-08): already active and the pending mechanism removed; nothing to flip. Re-run the gate against `next start` with the route present to confirm both probes still return 401._
+  - [x] 5.7 Verify Acceptance Criterion: check order and statuses (FR-11)
+  - [x] 5.8 Verify Acceptance Criterion: exact header set on all responses (FR-12)
+  - [x] 5.9 Verify Acceptance Criterion: content type from the allowlist
+  - [x] 5.10 Verify Acceptance Criterion: error bodies carry no upstream body, token, ARN or installation id
+  - [x] 5.11 Verify Acceptance Criterion: inline route-segment config
+  - [x] 5.12 AC-to-test mapping: AC1 → T-223-01…12; AC2 → T-223-13; AC3–AC5 → T-223-14…16
+  - [x] 5.13 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+  - Notes (S-223): RF-01 observed on Next 16.4.1 (`next start`, raw `node:http` paths): Next resolves `.`/`..` and `%2e%2e` segments before the proxy matcher and routing (so `screens/../index.html` and `./index.html` serve `index.html`, inside the guide, and `…/~cap.x/../…` is matched after normalisation and stays gated); `\` and `//` answer 308; a malformed percent-escape (`%`, `%zz`, truncated or overlong UTF-8) answers Next's own 500 before any handler, unlogged, and on a capability path without a session, but with no content; encoded-prefix forms (`/%61pi/…`, `/API/…`, `field-guid%65`, `%7Ecap`) never reach content (404/401/302). RF-02 characters are code points; the 1,024 total counts the delivered segments and separators, not `docs/field-guide/`. RF-06 401 codes: `FG_UNAUTHORIZED` (no capability, no session), `FG_CAPABILITY_INVALID` (bad or expired capability, also with a session); 404 `FG_NOT_FOUND` for id/SHA/archived/path/absent. RF-09 (test plan gaps, closed per D-38): (a) only a first segment starting with `~cap.` is the capability and is stripped before §6.1.1, so the reader path never contains it (a later `~cap.` segment is an ordinary file name); (b) the proxy skips only the `~cap.` prefix, never the whole field-guide route; (c) a session plus a forged, expired or other-repo/SHA capability → 401 `FG_CAPABILITY_INVALID`; (d) after expiry the frame's next request or relative navigation gets 401 and the frame shows the plain-text `FG_CAPABILITY_INVALID` body (observed in TC-223-42); recovery is a reload, and the Reload control is S-226; (e) "Open full screen" goes through the session-gated opener (exactly one `sha`, else 404), which mints a fresh capability and answers 303 `no-store`; no capability URL is rendered for copying, though the redirected tab's address bar shows it until it expires. Also pinned: `exp` is 1–12 decimal digits with no leading zero, accepted while `now < exp ≤ now + 3,660`; the MAC is compared as base64url text with `timingSafeEqual` after a length check, for the lowercased repository id; a missing or blank `SUPABASE_SERVICE_ROLE_KEY` → no signer: capability paths 401, the opener 500 `FG_INTERNAL` (cause `CAPABILITY_KEY_MISSING`); CORP `cross-origin` only when the URL carries the capability segment, `same-origin` otherwise (TC-223-41). Content types pinned per extension (`md` → `text/markdown`, `yaml`/`yml` → `text/yaml`, `ico` → `image/x-icon`, all text types `charset=utf-8`), never from GitHub. TC-223-38 says "10 min"; D-38's 60 min is implemented. Repository page tab not changed: S-223's ACs do not require it; S-226 owns the Field guide tab, its "Open full screen" link and the expiry Reload control. **Open finding (needs Llipe):** the guide's own font does not load: a font fetch from the opaque-origin frame is CORS with `Origin: null`, and the route sends no `Access-Control-Allow-Origin`; adding `ACAO: *` in an uncommitted experiment made it load, but D-23/TC-223-25 do not allow that header, so TC-223-42's font check is `test.fail`. Live run (Chromium, Chrome for Testing 158, `next start` with the GitHub stub preload and a local Supabase HTTP stand-in): TC-223-42 passed (index, style, image, CDN probe with a null Referer, internals link, full screen; an expiring capability shows `FG_CAPABILITY_INVALID`; no MAC in the server or stub logs), and the six S-223 rows of `repository-wave-b.spec.ts` passed; 5.6 re-run: release-gate check 7 still 401 on both probes with the route present. WebKit not run (its build cannot be downloaded here); no Supabase CLI or Docker, so the L2.5 suites stayed skipped.
 
 - [x] 6.0 Implement Story S-224 - https://github.com/llipe/dev-tasks-agent-fleet/issues/518: Graph route and graph.json validation
   - [x] 6.1 [panel] Add fixtures: the D-18 sample trimmed to 200 nodes (valid), `schema_version: 2`, a node without `community`, extra fields, empty `nodes`, and links to missing nodes (D-18)
