@@ -740,6 +740,32 @@ export async function getSingleInstallation(
   return row;
 }
 
+/** The three `github_installations` columns token minting needs (S-220). */
+export type InstallationCredentialsRow = Pick<
+  GithubInstallationRow,
+  "installation_id" | "app_id" | "private_key_secret_arn"
+>;
+
+/**
+ * 13b. The installation row behind a repository's token mint (S-220 / #514,
+ * spec §5, D-24), by the `github_installations.id` uuid that
+ * `repositories.installation_id` references. Reads only the GitHub
+ * installation id, the App id and the key's secret ARN, never the whole row.
+ * Returns null when no row exists; a null ARN is returned as-is, and the
+ * caller treats it as a `CredentialError`, never a fallback.
+ */
+export async function getInstallationCredentials(
+  client: SupabaseClient,
+  installationId: string,
+): Promise<InstallationCredentialsRow | null> {
+  const result = await client
+    .from("github_installations")
+    .select("installation_id, app_id, private_key_secret_arn")
+    .eq("id", installationId)
+    .maybeSingle();
+  return unwrap<InstallationCredentialsRow | null>("getInstallationCredentials", result);
+}
+
 /**
  * 14. Repositories list (FR15). Excludes archived rows by default
  * (`includeArchived` opts in); ordered by `full_name` for a stable list.
