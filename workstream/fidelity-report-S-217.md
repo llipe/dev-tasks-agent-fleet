@@ -93,3 +93,50 @@ Test plan `workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md` v1.1, TC-
 | D-6 | `product-engineer`: decide whether TC-217-17's "no new commit" is required. If yes, `developer` can skip the push when the open PR branch's `graph.json` equals the new one (ignoring `built_at_commit`); if no, amend TC-217-17 and skill step 7 wording. |
 | D-7 | `technical-writer` / `developer`: reword to "at most one run waits; a newer waiting run replaces an older waiting one; a running run is never cancelled", in both runbook copies. |
 | D-9 | `developer` (optional hardening): `persist-credentials: false` on checkout, pass `GH_TOKEN` and push credentials only to the `stale`, `commit` and `pr` steps. |
+
+---
+
+## Re-audit (1cc89c7)
+
+**Fidelity: High** | **Highest drift impact: Minor** | Scope: delta `git diff b5f6802..1cc89c7` (commits `8781267` tests, `57d8648` fix, `1cc89c7` runbooks); task-list items 2.24–2.27.
+
+| Changelog | Date       | Summary                                                 | Author   |
+| --------- | ---------- | ------------------------------------------------------- | -------- |
+| 1.1       | 2026-12-02 | Delta re-audit of D-2, D-6, D-7, D-9 at head `1cc89c7` | verifier |
+
+### What changed and why (plain language)
+
+The developer fixed the four follow-ups. The automation now stops with an error when graphify crashes, instead of possibly proposing a half-built map. While a map proposal waits for review, runs with no code change no longer add a new commit to it. The guide now describes correctly what happens when several runs are queued. The write permission the automation needs is now handed only to the steps that talk to GitHub, never to the graphify tool. Four small, non-blocking follow-ups remain, listed below.
+
+### Status of earlier findings
+
+| ID | Status | Evidence |
+| -- | ------ | -------- |
+| D-2 (Major) | **Resolved** | `defaults.run.shell: bash` at workflow level (gives `-eo pipefail`); no step sets `shell:` (grep, plus unit test "D-2"). The harness now resolves the shell the way GitHub does (step → job → workflow default; none → `bash -e`) and runs the block from a script file. Mutation check: removing the `defaults` block on an `git archive` copy of `1cc89c7` makes "fails the run when graphify exits non-zero after writing a graph" and the unit "D-2" test fail (2 failed); with the block they pass. Remaining pipes: `printf … \| base64` inside an assignment fails the step under pipefail; `gh … --jq` in `$(…)` assignments fail the step. Process substitutions in the `check`/`commit` comparisons still lose `jq`'s exit code (N-1). |
+| D-6 (Minor) | **Resolved** | The `commit` step fetches `chore/graph-refresh` and, when its `graph.json` equals the new one (ignoring `built_at_commit`), sets `pushed=false` and exits before `checkout -B`/push. Tests: TC-217-17 stub and real graphify (branch ref unchanged, no PR created with `openPr: "5"`); closed-but-unmerged branch with the same graph: no push, one PR created again. Runbook step 5 and the "empty commit for CI" note updated to match. |
+| D-7 (Minor) | **Resolved** | Both runbook copies now say: a running run is never cancelled, at most one run waits, a newer queued run cancels the waiting one. That matches GitHub's concurrency semantics with `cancel-in-progress: false`. The shared sections of the two copies are identical (`graph-runbook.test.ts` parity passes). |
+| D-9 (Minor) | **Resolved**, with two hardening notes (N-3, N-4) | `actions/checkout` has `persist-credentials: false`; `GH_TOKEN` is gone from job env and set only on `guard`, `stale`, `commit`, `pr` (unit test asserts exactly those four); no `GITHUB_TOKEN:`; install/ignore/extract/cluster/copy/check never reference a token; the stub graphify sees no token, every `gh` call does. The push authenticates through `GIT_CONFIG_COUNT/KEY_0/VALUE_0` exported inside the `commit` step only. `printf` is a bash builtin and `base64` reads stdin, so the token is not in any process argv. No `set -x`; `git fetch` stderr goes to `/dev/null`; `git push` errors do not print the extraheader. |
+
+### Leak assessment for `GIT_CONFIG_VALUE_0`
+
+The variable holds `AUTHORIZATION: basic <base64(x-access-token:TOKEN)>`. GitHub masks the raw `github.token` value in logs, but **not its base64 form**. Today nothing prints it: there is no `set -x`, no `env` dump, and git redacts `Authorization` in `GIT_TRACE_CURL` output by default. The exposure is latent. A maintainer who adds `set -x` to debug the step, or runs `env`, would print the encoded token unmasked. `actions/checkout` registers the encoded value with `core.setSecret` for exactly this reason. Classified as N-3 (Minor).
+
+### New findings introduced by the rework
+
+All are non-blocking and route to `product-engineer`'s `activity-drift-reconciliation`.
+
+| ID | Description | Impact | Intent | Next step |
+| -- | ----------- | ------ | ------ | --------- |
+| N-1 | Graph comparisons use process substitution (`cmp -s <(… \| jq …) <(jq …)`), whose exit codes `pipefail` does not see. If `jq` failed on both sides (e.g. missing), both streams are empty and compare equal: the `check` step says `changed=false`, and the new skip in `commit` says `pushed=false`. Both fail silent rather than loud. `jq` ships on `ubuntu-latest`, so the risk is low. The pattern existed in `check` and the rework copied it into `commit`. | Minor | Unintended | `developer`: normalise into temp files (`jq … > a && jq … > b && cmp -s a b`) so a `jq` failure fails the step. |
+| N-2 | When the remote `chore/graph-refresh` head already carries the new graph, no PR is open, and that head is already in the default branch's history, the PR step's `gh pr create` would fail with "No commits between …". This happens when a graph PR was merged with a merge commit or fast-forward, its branch was not deleted, and the default branch's `docs/graph/graph.json` was later removed or edited by hand. The run goes red; nothing is pushed to the default branch. Narrow path, not reachable in normal operation. | Minor | Undetermined | `developer` (optional): skip reuse when `git merge-base --is-ancestor FETCH_HEAD HEAD`, or treat that case as a change. |
+| N-3 | The base64-encoded token in `GIT_CONFIG_VALUE_0` is not registered as a secret, so GitHub would not mask it if a future `set -x`/`env` printed it. | Minor | Unintended | `developer`: `echo "::add-mask::$(printf 'x-access-token:%s' "$GH_TOKEN" \| base64 -w0)"` (or mask the computed value) before exporting. |
+| N-4 | The extraheader key is hard-coded to `http.https://github.com/.extraheader`. On GitHub Enterprise Server (`GITHUB_SERVER_URL` ≠ `https://github.com`) the header is not sent and the fetch and push fail. The pre-rework version, which used checkout's persisted credentials, worked there. Fine for github.com, which is the stated target. | Minor | Undetermined | `developer`: key on `"http.${GITHUB_SERVER_URL}/.extraheader"`; adjust the unit regex. `product-engineer`: confirm whether GHES is in scope. |
+
+### Evidence re-run at `1cc89c7`
+
+- Story tests (stub graphify): 5 files, 233 passed / 7 skipped.
+- `test/integration/graph-workflow.test.ts` with real graphify 0.9.120 (`/tmp/claude-0/-home-user/b8589905-ff70-5fbc-897c-45a8ca256c8e/scratchpad/gvenv`, Python 3.13) and `GRAPH_FIXTURE_REQUIRE_GRAPHIFY=1`: 21/21 passed. TC-217-29 printed identical sha256 for both runs.
+- `actionlint` 1.7.12 on `templates/workflows/graph.yml` and `.github/workflows/graph-template.yml`: 0 findings.
+- `core/checks/run.ts` exit 0. `lint`, `typecheck` and `format:check` exit 0.
+- Mutation check for D-2 as above (fails without the fix).
+- Unchanged from the first audit: D-1, D-3, D-4, D-5 and D-8 (Minor, Intended; spec §9 write-back still pending for D-1 and D-8; the RF-08 choice still to be recorded in the PR body). Docs-structure, vocabulary, runbook-coverage and roadmap results are unchanged (no new docs files; the runbook rows and names are unchanged).
