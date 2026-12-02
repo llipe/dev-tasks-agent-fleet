@@ -6,7 +6,6 @@ import { UpstreamError } from "@/lib/github/errors";
 import { hangUntilAborted, type Responder } from "../../helpers/github-fake";
 import {
   FLEET,
-  GUIDE_SHA,
   HEAD_SHA,
   OTHER_SHA,
   RECORDED_HEAD_SHA,
