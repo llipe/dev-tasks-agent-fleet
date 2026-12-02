@@ -23,8 +23,9 @@ import { withDb } from "./fixtures/seed";
  *      still sandboxed (CSP `sandbox`), assets loaded.
  *   5. A capability that expires while the frame is open: the next relative navigation
  *      gets 401 `FG_CAPABILITY_INVALID`; what the frame shows is recorded (RF-09 (d)).
- *   6. When the server's log files are given, no capability MAC appears in any server
- *      log line or GitHub request.
+ *   6. No capability MAC appears in any server log line or GitHub request. Both
+ *      `FIELD_GUIDE_SERVER_LOG` and `FIELD_GUIDE_GITHUB_LOG` are required when the spec
+ *      runs; a missing or empty log fails the test rather than skipping the check.
  *
  * Fonts (D-39): a font fetch is a CORS request; from the opaque-origin frame it carries
  * `Origin: null`. The route answers a capability-authorised font 200 with
@@ -312,13 +313,17 @@ test.describe("TC-223-42 frame assets through the capability URL", () => {
     expect(inFrame.fontFaces.some((f) => /^"?SpikeFont"?:loaded$/.test(f))).toBe(true);
     expect(consoleErrors.filter((e) => !/401/.test(e))).toEqual([]);
 
-    // 6. The capability is in no server log line and never reaches GitHub.
-    for (const [name, file] of [
-      ["server log", SERVER_LOG],
-      ["GitHub log", GITHUB_LOG],
+    // 6. The capability is in no server log line and never reaches GitHub. Under
+    //    FIELD_GUIDE_E2E=1 both logs are required: a missing log is a failure, never a
+    //    silent pass, and each must hold the lines it is meant to cover.
+    for (const [name, env, file, marker] of [
+      ["server log", "FIELD_GUIDE_SERVER_LOG", SERVER_LOG, "[field-guide]"],
+      ["GitHub log", "FIELD_GUIDE_GITHUB_LOG", GITHUB_LOG, "/contents/docs/field-guide/"],
     ] as const) {
-      if (!file || !existsSync(file)) continue;
-      const text = readFileSync(file, "utf8");
+      expect(file, `${env} must name the ${name} (TESTING.md)`).toBeTruthy();
+      expect(existsSync(file as string), `${name} ${file} does not exist`).toBe(true);
+      const text = readFileSync(file as string, "utf8");
+      expect(text, `${name} has no ${marker} line: wrong file?`).toContain(marker);
       for (const mac of macs) expect(text, `${name} carries a capability`).not.toContain(mac);
       if (name === "GitHub log") expect(text).not.toContain("~cap");
     }

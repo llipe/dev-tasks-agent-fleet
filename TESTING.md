@@ -226,8 +226,12 @@ Start the server with `node …/next` directly, not `pnpm exec`: the wrapper pro
 inherits `NODE_OPTIONS` too. The spec seeds its own installation and repository rows
 unless `FIELD_GUIDE_REPO_ID` names one, serves the fixture in
 `tests/e2e/fixtures/field-guide-frame/`, and needs `SUPABASE_SERVICE_ROLE_KEY` in the
-runner to mint a capability that expires during the test. Its font case is an
-expected failure (`test.fail`) until the open CORS finding for guide fonts is decided.
+runner to mint a capability that expires during the test. `FIELD_GUIDE_SERVER_LOG`
+and `FIELD_GUIDE_GITHUB_LOG` are required when the spec runs: a missing log, or one
+without a `[field-guide]` (server) or `/contents/docs/field-guide/` (GitHub) line,
+fails the test instead of skipping the no-capability-in-logs check. The guide's own
+font is asserted to load (D-39: a capability-authorised font 200 carries
+`Access-Control-Allow-Origin: *`).
 
 Tests for `dependency-update` live in `tests/unit/` and `tests/component/`
 (pytest markers), with shared fixtures centralized in `tests/conftest.py`;
