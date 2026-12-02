@@ -21,7 +21,7 @@
 | 2 | S-217 | dev-tasks #365 | ✅ Merged (fidelity High / Minor after rework; coverage PASS) | `6391fa9` | story/S-217-graph-workflow-template |
 | 3 | S-218 | dev-tasks #366 | ✅ Merged (fidelity High / Minor; coverage SKIPPED(docs-only, structural mapping)) | `4457aa8` | story/S-218-technical-writer-ownership |
 | 4 | S-220 | fleet #514 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `293b73b` | story/S-220-token-minting |
-| 5 | S-221 | fleet #515 | ⏳ Pending | — | — |
+| 5 | S-221 | fleet #515 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `7ae8557` | story/S-221-artifact-reader |
 | 6 | S-222 | fleet #516 | ⏳ Pending | — | — |
 | 7 | S-223 | fleet #517 | ⏳ Pending | — | — |
 | 8 | S-224 | fleet #518 | ⏳ Pending | — | — |
@@ -30,7 +30,7 @@
 
 ## Current Position
 
-- Next story: S-221
+- Next story: S-222
 - Last merge: S-218 → `4457aa8` (dev-tasks) — Wave A complete on the session branch
 - dev-tasks session branch HEAD: 4457aa8
 - fleet session branch HEAD: 293b73b (after S-220 merge; planner commits follow)
@@ -48,3 +48,5 @@
 - Wave A open items for reconciliation (all Minor): S-218 D-1/D-2 (CHANGELOG under-describes the S-217 rework, graph-template CI and the Kiro fix), D-3/R-3 (agent text says every change passes the field-guide pre-PR verification), R-1 (skill's 'parallel workers' only possible from the main-thread command); S-217 N-1–N-4; S-216 DR-02, DR-04; spec §9 write-back (D-1/D-36, D-8, no-op push skip). Manual check 2.18 is the user's.
 - 2026-12-02 S-220: first closeout used a hand-written SigV4 signer because the planner's handoff forbade new runtime dependencies; planner withdrew that and the rework (2af5e3b) uses `@aws-sdk/client-secrets-manager@3.1126.0` and fixes docs/tech.md. QA PASS (95.9/100/95.7% statements), audit High / Minor; merged `293b73b`; panel validate green (2,218 tests). RF-07 settled: 429 and rate-limit 403 → `TOKEN_MINT_RATE_LIMITED`, network → `TOKEN_MINT_NETWORK`.
 - S-220 open items: spec §16 (new SDK dependency) and §8.1/§9 (RF-07 codes) write-back (DR-01, DR-02); DR-03 ARN-shaped error-name hardening; DR-04 deprecated `@smithy/core` (follow-up task queued for the user, plus a 'no SDK logger' guard test); DR-05/QA defect: bundle-secret test `RUN_BUNDLE_SECRET_TEST` is never set in CI — wire it in (natural home: S-222's release-gate work or a follow-up); DR-06 tech.md §5/§16 wording; QA gap: 2xx non-JSON body → `TOKEN_MINT_MALFORMED` untested.
+- 2026-12-02 S-221: QA PASS (client 100%, reader 89.7%, lru/staleness/caps 100%); audit High / Minor (10 Minor: 9 Intended, 1 process — test-first not visible in history, code+tests in one commit); merged `7ae8557`; panel validate green (2,328 tests). RF-12 settled: LRU 64 MiB (67,108,864 B), ageDays clamped ≥ 0.
+- S-221 open items: spec write-back for DR-01 (`Accept: application/vnd.github.sha`), DR-02 (branch per-segment encoding), DR-03 (404/422 on commits?path/compare → UPSTREAM_STATUS), DR-04 (`invalidate(repoId)` on read 401), DR-07 (one log line per reader call), DR-08 (staleness cache 1,024 FIFO), DR-09 (64 MiB); DR-06 decision: cache 'guide not present' to meet spec §11's ~1 call/repo/min; DR-05 carried to S-223/S-224 handoffs (never mutate reader bytes); docs/tech.md has no reader paragraph (drift-pending → Wave B docs pass). QA gaps: reader outcome for credential/scope errors, readJson malformed/over-cap, staleness eviction, capBytes RangeError, exported wrappers untested.
