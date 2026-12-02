@@ -51,8 +51,21 @@
 }
 
 .tableScroll {
+  /* The positioning context for the table's visually hidden header cell, which
+     is absolutely positioned: without it, that cell sits against the document
+     and widens the page once the table scrolls. */
+  position: relative;
   min-width: 0;
   overflow-x: auto;
+}
+
+/* With the agent column, RunHistoryTable's fixed tracks (DESIGN §4.4 plus 140px)
+   take 818px before the flexible Repository column; at the 1,024px minimum the
+   content column is 778px, so that column collapsed to 0 and its text overlapped
+   Duration and Steps. A floor keeps every column legible; the table scrolls inside
+   this container instead of widening the page (D-35). */
+.tableScroll table {
+  min-width: 980px;
 }
 
 .empty {
