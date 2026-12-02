@@ -47,7 +47,7 @@ export const GITHUB_API_VERSION = "2022-11-28";
 export const TOKEN_REFRESH_MARGIN_MS = 300_000;
 /** The key cache expires at `now − fetchedAt ≥ 1 h` (RF-12 boundary for S-220). */
 export const KEY_CACHE_TTL_MS = 3_600_000;
-/** Per-call timeout for the mint (§9). */
+/** Per-call timeout for the mint (§9); the same 10 s as every other GitHub call. */
 export const MINT_TIMEOUT_MS = 10_000;
 
 export interface AppTokenDeps {
@@ -63,6 +63,12 @@ export interface AppTokenDeps {
 
 export interface AppTokenProvider {
   tokenFor(repository: TokenRepository): Promise<string>;
+  /**
+   * Drops the cached token for a repository, so the next `tokenFor` mints. The
+   * reader calls it when GitHub answers 401 to a read (S-221): the request
+   * itself still fails (no automatic retry, spec §9); the user's retry mints.
+   */
+  invalidate(repositoryId: string): void;
 }
 
 // ----------------------------------------------------------------- JWT
@@ -331,6 +337,10 @@ export function createAppTokenProvider(deps: AppTokenDeps): AppTokenProvider {
       }
       return pending;
     },
+
+    invalidate(repositoryId: string): void {
+      tokens.delete(repositoryId);
+    },
   };
 }
 
@@ -344,10 +354,19 @@ let productionProvider: AppTokenProvider | null = null;
  * `TokenScopeError` or `UpstreamError` (codes only), or a `DatabaseError` when
  * the installation row cannot be read.
  */
-export function tokenFor(repository: TokenRepository): Promise<string> {
+function production(): AppTokenProvider {
   productionProvider ??= createAppTokenProvider({
     readInstallation: (id) => getInstallationCredentials(createServerClient(), id),
     secrets: createSecretsManagerReader(),
   });
-  return productionProvider.tokenFor(repository);
+  return productionProvider;
+}
+
+export function tokenFor(repository: TokenRepository): Promise<string> {
+  return production().tokenFor(repository);
+}
+
+/** Drops the cached token for `repositoryId` (after a 401 on a read, S-221). */
+export function invalidateToken(repositoryId: string): void {
+  production().invalidate(repositoryId);
 }

@@ -120,6 +120,7 @@ function mintResponder(
 
 interface Harness {
   tokenFor: (r: TokenRepository) => Promise<string>;
+  invalidate: (repositoryId: string) => void;
   gh: GithubFake;
   secrets: SecretsFake;
   logs: LogCapture;
@@ -155,6 +156,7 @@ function setup(
   });
   return {
     tokenFor: (r) => provider.tokenFor(r),
+    invalidate: (id) => provider.invalidate(id),
     gh,
     secrets,
     logs,
@@ -389,6 +391,28 @@ describe("tokenFor (L2)", () => {
     await expect(t.tokenFor(RIEL)).resolves.toBe(TOKEN);
     expect(t.gh.calls).toHaveLength(1);
     expect(t.secrets.calls).toHaveLength(1);
+  });
+
+  it("invalidate drops only that repository's token; the next call mints (S-221, 401 on a read)", async () => {
+    const t = h();
+    const other = repo("33333333-3333-4333-8333-333333333333", "llipe/other");
+    const first = await t.tokenFor(RIEL);
+    const otherToken = await t.tokenFor(other);
+    expect(t.gh.calls).toHaveLength(2);
+
+    t.invalidate(RIEL.id);
+    const second = await t.tokenFor(RIEL);
+    expect(second).not.toBe(first);
+    await expect(t.tokenFor(other)).resolves.toBe(otherToken);
+    expect(t.gh.calls).toHaveLength(3);
+    // The key cache is untouched: one GetSecretValue for the whole test.
+    expect(t.secrets.calls).toHaveLength(1);
+  });
+
+  it("invalidate on a repository with no cached token is a no-op", () => {
+    const t = h();
+    expect(() => t.invalidate("unknown")).not.toThrow();
+    expect(t.gh.calls).toHaveLength(0);
   });
 
   it("TC-220-09 refreshes when now ≥ expires_at − 300 s (boundary pinned)", async () => {

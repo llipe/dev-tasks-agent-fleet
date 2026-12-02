@@ -1,0 +1,21 @@
+{
+  "url": "https://api.github.com/repos/llipe/riel/compare/6dcb09b5b57875f334f61aebed695e2e4193db5e...bbcd538c8e72b8c175046e27cc8f907076331401",
+  "html_url": "https://github.com/llipe/riel/compare/6dcb09b5b57875f334f61aebed695e2e4193db5e...bbcd538c8e72b8c175046e27cc8f907076331401",
+  "permalink_url": "https://github.com/llipe/riel/compare/llipe:6dcb09b...llipe:bbcd538",
+  "diff_url": "https://github.com/llipe/riel/compare/6dcb09b5b57875f334f61aebed695e2e4193db5e...bbcd538c8e72b8c175046e27cc8f907076331401.diff",
+  "patch_url": "https://github.com/llipe/riel/compare/6dcb09b5b57875f334f61aebed695e2e4193db5e...bbcd538c8e72b8c175046e27cc8f907076331401.patch",
+  "base_commit": {
+    "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+    "url": "https://api.github.com/repos/llipe/riel/commits/6dcb09b5b57875f334f61aebed695e2e4193db5e"
+  },
+  "merge_base_commit": {
+    "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+    "url": "https://api.github.com/repos/llipe/riel/commits/6dcb09b5b57875f334f61aebed695e2e4193db5e"
+  },
+  "status": "ahead",
+  "ahead_by": 12,
+  "behind_by": 0,
+  "total_commits": 12,
+  "commits": [],
+  "files": []
+}
