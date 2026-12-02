@@ -5,6 +5,7 @@
 | Version | Date       | Summary                                                                 | Author           |
 | ------- | ---------- | ----------------------------------------------------------------------- | ---------------- |
 | 1.0     | 2026-12-02 | Initial plan for Wave B: stories S-229–S-234, issues #497–#502, from stories v1.5 and spec v1.4. Wave A (S-219–S-227) is merged to `main` (#538); its deploy, S-228 (#496), is pending. Open Wave A carry-forwards are attached to the stories they affect. | product-engineer |
+| 1.1     | 2026-12-02 | Applied the Wave B Design Mode decisions D-80–D-88. 2.6 is removed (D-80). 4.6 is decided: a rejected push does not bump the marker (D-81). The `/DESIGN.md` duration and contrast rules are added to 1.1 (D-82, D-88). Hide rules go in 2.5 (D-85), polling and live edge cases in 4.4 (D-84, D-86), and frozen waiting and the null table in 3.3 (D-83, D-87). Verifier A-47 goes in 1.4, A-48 in 4.2, and A-49 moves render tests to `tests/component/`. | product-engineer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/decisions-control-tower.md` (D-01–D-79). Wave A plan: `workstream/tasks-control-tower-plan.md`.
 
@@ -12,7 +13,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - **Order:** 1.0 (S-229) → 2.0 (S-230), then 3.0 (S-231), 4.0 (S-232) and 5.0 (S-233), which depend only on S-230, then 6.0 (S-234).
 - **Wave A dependency:** the stories document places S-228 (the Wave A deploy) before S-229. Tasks 1.0–5.0 build and test against the contract fixtures and the local stack, so they do not need it. Task 6.0's deploy **does**: S-228 must be live first.
 - **Source of truth for the read contract:** `docs/reference/tower-read-contract.md` and `panel/lib/tower/read.ts` as merged in Wave A. Stories v1.5 and spec v1.4 predate the Wave A implementation, and their write-back is open in [#543](https://github.com/llipe/dev-tasks-agent-fleet/issues/543). Where they disagree with the merged contract, the merged contract wins and the difference goes to #543.
-- **Test plan:** none exists for Wave B yet. Run `/verifier-design` for Wave B before `/planner`, so each task writes its cases first (test-first default).
+- **Test plan:** `workstream/test-plan-control-tower-wave-b.md` and `workstream/traceability-matrix-control-tower-wave-b.md` (verifier Design Mode). Owner decisions D-80–D-88 resolved its questions Q-1–Q-9. Render tests go in `panel/tests/component/` (jsdom), not `tests/unit/` (A-49).
 - **Design:** task 1.0 changes `/DESIGN.md` in the same PR as the components. A `ux-engineer` sketch is recommended before task 1.0 (S-229 dependency note).
 - **Integration branch:** `integration/control-tower-wave-b`. One PR per story into it; the owner merges the consolidated PR to `main`.
 - **Package tags:** `docs/tech.md` carries no package map, so the bracket names the top-level directory a sub-task changes (`panel`, `supabase`) or `repo root` for `DESIGN.md`, documents and scripts.
@@ -23,12 +24,12 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
 - `DESIGN.md`
 - `panel/components/tower/ResultTrack.tsx`, `NotReported.tsx`, `HierarchyRow.tsx` and their CSS modules
-- `panel/tests/unit/tower-result-track.test.tsx`
+- `panel/tests/component/tower-result-track.test.tsx`
 - `panel/app/(panel)/tower/page.tsx`
 - `panel/components/tower/RepositoryBlock.tsx`, `PrdRow.tsx`, `WaveRow.tsx`, `IssueRow.tsx`
-- `panel/tests/unit/tower-rows.test.tsx`, `panel/tests/e2e/tower-hierarchy.spec.ts`
+- `panel/tests/component/tower-rows.test.tsx`, `panel/tests/e2e/tower-hierarchy.spec.ts`
 - `panel/lib/tower/format-duration.ts`, `panel/components/tower/useTowerClock.ts`, `IssueMetrics.tsx`, `WaveMetrics.tsx`
-- `panel/tests/unit/tower-format-duration.test.ts`, `panel/tests/unit/tower-metrics.test.tsx`
+- `panel/tests/unit/tower-format-duration.test.ts`, `panel/tests/component/tower-metrics.test.tsx`
 - `supabase/migrations/<ts>_tower_realtime.sql`
 - `panel/app/api/tower/stream/route.ts`, `panel/components/tower/useTowerLive.ts`
 - `panel/tests/unit/tower-live.test.ts`, `panel/tests/e2e/tower-live.spec.ts`
@@ -44,10 +45,10 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want each wave and issue drawn as a track of eight positions whose result I can read at a glance, so that a gap or a failure stands out.
 
-  - [ ] 1.1 [repo root, panel] Add the stage/step track section to `/DESIGN.md`: the eight-stage wave track, the eight-step issue track (seven with no wave), result colours and labels, "not reported", and the hierarchy row (D-08, D-09, D-20, D-31)
+  - [ ] 1.1 [repo root, panel] Add the stage/step track section to `/DESIGN.md`: the eight-stage wave track, the eight-step issue track (seven with no wave), result colours and labels, "not reported", and the hierarchy row. Add the duration text to §7.2 (`< 1m`, `1h 0m`, floor) and WCAG 2.1 AA 4.5:1 for dimmed text (D-08, D-09, D-20, D-31, D-82, D-88)
   - [ ] 1.2 [repo root, panel] Write the component tests for `ResultTrack`, `NotReported` and `HierarchyRow` before the components
   - [ ] 1.3 [repo root, panel] Build `ResultTrack`, `NotReported` and `HierarchyRow` with token-only CSS modules
-  - [ ] 1.4 [repo root, panel] Add the three components to the dev gallery (`panel/app/(panel)/dev/gallery/`), which stays 404 in production
+  - [ ] 1.4 [repo root, panel] Add the three components to the dev gallery (`panel/app/(panel)/dev/gallery/`), which stays 404 in production. It must not break or weaken S-226's import guard, which keeps tower actions off dynamic-segment pages (S-220 D-4; verifier A-47): import the presentational components only, never the tower actions
   - [ ] 1.5 [repo root, panel] Migration: none. UI only
   - [ ] 1.6 [repo root, panel] Verify Acceptance Criterion: `/DESIGN.md` documents the track (node, connector, the five results plus "not reported", gap label, overflow scroll), the collapsible hierarchy row, the stale treatment and the "not reported" value style, with a changelog row.
   - [ ] 1.7 [repo root, panel] Verify Acceptance Criterion: `ResultTrack` renders eight nodes from a names list and a cell map, or seven when told to merge the last two.
@@ -70,8 +71,8 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [ ] 2.2 [panel] Build the repository block and the PRD, wave and issue rows on the read contract
   - [ ] 2.3 [panel] Add the "No PRD" group after the PRDs and the "No wave" group inside each PRD (D-39)
   - [ ] 2.4 [panel] Keep the expanded rows in the URL
-  - [ ] 2.5 [panel] Add the "hide" action per PRD, wave and issue and the "show hidden" toggle per repository. They are Server Actions on the static `/tower` route only, under S-226's import guard (S-220 D-4), and they set or clear `hidden_at` and never delete data
-  - [ ] 2.6 [panel] Carry-forward from Wave A (S-225): render an issue's `models: []` as "not reported", and show each linked pull request's `observed_at`. The token-state indicator waits on [#544](https://github.com/llipe/dev-tasks-agent-fleet/issues/544) and is not in this story unless decided there
+  - [ ] 2.5 [panel] Add the "hide" action per PRD, wave and issue and the "show hidden" toggle per repository (D-85: each item keeps its own flag, hide and unhide bump the change marker, "show hidden" is kept in the URL, no confirmation). They are Server Actions on the static `/tower` route only, under S-226's import guard (S-220 D-4), and they set or clear `hidden_at` and never delete data
+  - [ ] 2.6 [panel] Removed by D-80: read contract v1 carries neither issue `models` nor `pull_requests[].observed_at`, and models belong with Wave C. The token-state indicator waits on [#544](https://github.com/llipe/dev-tasks-agent-fleet/issues/544) and is not in this story unless decided there. Nothing to build
   - [ ] 2.7 [panel] Migration: none. UI only
   - [ ] 2.8 [panel] Verify Acceptance Criterion: `/tower` renders each repository as a collapsible block with its PRD and issue counts and last-reported time; Wave A's settings remain reachable.
   - [ ] 2.9 [panel] Verify Acceptance Criterion: A PRD row shows name, status, waves shipped of total, issues shipped of total, a progress bar and last activity (AC-9).
@@ -94,9 +95,9 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want each issue to show how long each step took, how long it has waited on me and how often a gate was repeated, so that I can see where the process loses time.
 
-  - [ ] 3.1 [panel] Write the formatting and clock tests (`tower-format-duration.test.ts`, `tower-metrics.test.tsx`) before the code (D-13, D-34, D-43, D-46)
+  - [ ] 3.1 [panel] Write the formatting and clock tests (`tests/unit/tower-format-duration.test.ts`; `tests/component/tower-metrics.test.tsx`, which needs jsdom, verifier A-49) before the code (D-13, D-34, D-43, D-46)
   - [ ] 3.2 [panel] Implement `panel/lib/tower/format-duration.ts` and `useTowerClock`
-  - [ ] 3.3 [panel] Show the metrics on issue and wave rows: time per step, elapsed, waiting on you, rework, pull requests and events, and the wave rollups
+  - [ ] 3.3 [panel] Show the metrics on issue and wave rows: time per step, elapsed, waiting on you, rework, pull requests and events, and the wave rollups. Waiting stops at `shipped_at` (D-87). Empty values render per the null table (D-83)
   - [ ] 3.4 [panel] Migration: none. UI only
   - [ ] 3.5 [panel] Verify Acceptance Criterion: Each connector between two steps shows the gap from the contract, formatted (`< 1m`, `16m`, `9h 35m`, `3d 4h`).
   - [ ] 3.6 [panel] Verify Acceptance Criterion: An issue row shows elapsed, waiting on you, rework, pull requests as links, event count and workflow agents as tags.
@@ -117,11 +118,11 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   > Note: As the owner, I want the page to change when a push arrives without reloading it, so that I can leave it open while a crew works.
 
   - [ ] 4.1 [supabase, panel] Write the unit tests for change grouping and the polling fallback (`tower-live.test.ts`) first (D-12, D-14, D-24, D-27)
-  - [ ] 4.2 [supabase, panel] Write the migration that adds `tower_change_markers` (and no other tower table) to the `supabase_realtime` publication
+  - [ ] 4.2 [supabase, panel] Write the migration that adds `tower_change_markers` (and no other tower table) to the `supabase_realtime` publication. Give `tower-migrations.test.ts` a narrow exception for that one `alter publication` statement, without loosening the rest of the guard (verifier A-48)
   - [ ] 4.3 [supabase, panel] Implement the stream route `GET /api/tower/stream` behind the panel login, with route segment config inline
-  - [ ] 4.4 [supabase, panel] Implement `useTowerLive` and wire it to the page: a marker change triggers a read-contract refetch of that repository only; without Realtime it falls back to polling
+  - [ ] 4.4 [supabase, panel] Implement `useTowerLive` and wire it to the page: a marker change triggers a read-contract refetch of that repository only; without Realtime it falls back to polling, which refetches the expanded trees whose summary changed (D-84). Live edge cases as D-86
   - [ ] 4.5 [supabase, panel] Write `panel/tests/e2e/tower-live.spec.ts`
-  - [ ] 4.6 [supabase, panel] Carry-forward from Wave A (PE-9, [#543](https://github.com/llipe/dev-tasks-agent-fleet/issues/543)): a rejected push does not bump `tower_change_markers`, so the rejection counters do not refresh live. Decide with product-engineer whether they should, and test the chosen behaviour
+  - [ ] 4.6 [supabase, panel] A rejected push does not bump `tower_change_markers` (D-81, PE-9). Rejection counters and `rejected_since` update on the next refetch. Assert it in `tower-live.test.ts`
   - [ ] 4.7 [supabase, panel] Migration: record rollback and impact notes in the PR (remove the table from the publication; the page falls back to polling)
   - [ ] 4.8 [supabase, panel] Migration: apply locally with `supabase db reset` and verify that `pg_publication_tables` lists `tower_change_markers` only. The live apply is task 6.0, after explicit owner confirmation
   - [ ] 4.9 [supabase, panel] Verify Acceptance Criterion: `tower_change_markers` is added to the Realtime publication; no other tower table is.
@@ -211,3 +212,12 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 | D-58 | Snapshots never remove items (supersedes D-32) |
 | D-60 | Abandoned items hidden by hand (`hidden_at`), excluded unless `show_hidden` |
 | D-73 | `buildRepositoryTree` and the tree endpoint take `show_hidden` (`true` or `false`, default `false`; any other value is 400). |
+| D-80 | Dropped. |
+| D-81 | No. |
+| D-82 | `< 1m` for 0–59 seconds everywhere. |
+| D-83 | As the per-field table in `workstream/test-plan-control-tower-wave-b.md` §1. |
+| D-84 | It polls the list endpoint and refetches the tree of each expanded repository whose summary changed. |
+| D-85 | Each item keeps its own `hidden_at`, so unhiding a parent does not unhide a child that was hidden separately. |
+| D-86 | A push for a collapsed repository updates its header only. |
+| D-87 | No. |
+| D-88 | WCAG 2.1 AA, 4.5:1 for dimmed text, recorded in `/DESIGN.md` by S-229. |
