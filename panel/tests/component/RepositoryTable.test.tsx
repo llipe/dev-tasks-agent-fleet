@@ -174,3 +174,39 @@ describe("RepositoryTable — no restore affordance anywhere (AC6, absence check
     });
   });
 });
+
+describe("RepositoryTable — the name links to the repository page (S-225, TC-225-01)", () => {
+  const A = "3f9b1c2e-8a4d-4c6b-9e1f-2a3b4c5d6e7f";
+  const B = "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
+
+  it("renders each full_name as a link to /repositories/{id}", () => {
+    render(
+      <RepositoryTable
+        rows={[
+          row({ id: A, full_name: "acme/widgets" }),
+          row({ id: B, full_name: "acme/gadgets" }),
+        ]}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "acme/widgets" })).toHaveAttribute(
+      "href",
+      `/repositories/${A}`,
+    );
+    expect(screen.getByRole("link", { name: "acme/gadgets" })).toHaveAttribute(
+      "href",
+      `/repositories/${B}`,
+    );
+  });
+
+  it("keeps the Archive control outside the link, and Archive does not navigate", async () => {
+    render(<RepositoryTable rows={[row({ id: A, full_name: "acme/widgets" })]} />);
+    const link = screen.getByRole("link", { name: "acme/widgets" });
+    const archive = screen.getByRole("button", { name: /archive/i });
+    expect(link.contains(archive)).toBe(false);
+    expect(archive.closest("a")).toBeNull();
+    await act(async () => {
+      fireEvent.click(archive);
+    });
+    expect(screen.getByRole("dialog", { name: /archive repository/i })).toBeInTheDocument();
+  });
+});
