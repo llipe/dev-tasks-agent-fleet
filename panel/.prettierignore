@@ -5,3 +5,6 @@ pnpm-lock.yaml
 playwright-report
 test-results
 tests/e2e/.auth
+# graphify output, kept byte-identical to what graphify 0.9.120 writes (S-224, CT-02)
+tests/fixtures/graph/*.json
+tests/fixtures/graph/graphify-0.9.120-fixture-report.md
