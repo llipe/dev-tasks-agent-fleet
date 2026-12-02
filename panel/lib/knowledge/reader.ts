@@ -14,6 +14,10 @@
  *                                           then compare/{guide}...{head} → ahead_by. Only the
  *                                           commit facts are cached per (repoId, headSha);
  *                                           ageDays and warning are computed per request (DF-12).
+ *   commitDate(repo, sha)                   GET /commits/{sha}?per_page=1 → commit.committer.date,
+ *                                           cached per (repoId, sha) (S-224, spec §6.2). 404/422 →
+ *                                           Upstream COMMIT_UNRESOLVED; failures are not cached.
+ *                                           `per_page=1` bounds the `files` list GitHub pages.
  *
  * Every GitHub call goes through `lib/github/client.ts` (10 s timeout, API
  * version header, no retry). Every operation writes one structured log line,
@@ -63,6 +67,8 @@ export interface KnowledgeReaderDeps {
   cacheCapBytes?: number;
   /** Most `(repoId, headSha)` staleness entries kept; oldest dropped first. */
   stalenessEntries?: number;
+  /** Most `(repoId, sha)` commit dates kept; oldest dropped first. */
+  commitDateEntries?: number;
 }
 
 export interface KnowledgeReader {
@@ -74,6 +80,8 @@ export interface KnowledgeReader {
     capBytes: number,
   ): Promise<Uint8Array>;
   staleness(repository: KnowledgeRepository, headSha: string): Promise<Staleness>;
+  /** The committer date (ISO 8601, as GitHub sent it) of `sha`. */
+  commitDate(repository: KnowledgeRepository, sha: string): Promise<string>;
 }
 
 export const FIELD_GUIDE_DIR = "docs/field-guide";
@@ -148,6 +156,27 @@ function parseGuideCommit(
   return { sha, committedAt: date };
 }
 
+/** `commit.committer.date` from a `GET /commits/{sha}` answer. */
+function parseCommitDate(body: unknown, status: number): string {
+  const commit = isRecord(body) ? body.commit : undefined;
+  const committer = isRecord(commit) ? commit.committer : undefined;
+  const date = isRecord(committer) ? committer.date : undefined;
+  if (typeof date !== "string" || !Number.isFinite(Date.parse(date))) {
+    throw new UpstreamError("UPSTREAM_MALFORMED", status);
+  }
+  return date;
+}
+
+/** Inserts into a bounded map, dropping the oldest entries first. */
+function setBounded<V>(map: Map<string, V>, key: string, value: V, max: number): void {
+  map.set(key, value);
+  while (map.size > max) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
 function parseAheadBy(body: unknown, status: number): number {
   const ahead = isRecord(body) ? body.ahead_by : undefined;
   if (typeof ahead !== "number" || !Number.isSafeInteger(ahead) || ahead < 0) {
@@ -166,12 +195,15 @@ export function createKnowledgeReader(deps: KnowledgeReaderDeps): KnowledgeReade
   const logger = deps.logger ?? console;
   const lru = createArtifactLru(deps.cacheCapBytes ?? ARTIFACT_CACHE_CAP_BYTES);
   const maxStaleness = deps.stalenessEntries ?? DEFAULT_STALENESS_ENTRIES;
+  const maxCommitDates = deps.commitDateEntries ?? DEFAULT_STALENESS_ENTRIES;
 
   const heads = new Map<string, { sha: string; fetchedAtMs: number }>();
   const headInFlight = new Map<string, Promise<string>>();
   const facts = new Map<string, GuideCommitFacts>();
   const factsInFlight = new Map<string, Promise<GuideCommitFacts>>();
   const readInFlight = new Map<string, Promise<Uint8Array>>();
+  const commitDates = new Map<string, string>();
+  const commitDateInFlight = new Map<string, Promise<string>>();
 
   function log(fields: Record<string, unknown>, failed: boolean): void {
     const line = `[knowledge] ${JSON.stringify(fields)}`;
@@ -336,12 +368,7 @@ export function createKnowledgeReader(deps: KnowledgeReaderDeps): KnowledgeReade
       } else {
         known = await singleFlight(factsInFlight, key, async () => {
           const fresh = await fetchFacts(repository, headSha);
-          facts.set(key, fresh);
-          while (facts.size > maxStaleness) {
-            const oldest = facts.keys().next().value;
-            if (oldest === undefined) break;
-            facts.delete(oldest);
-          }
+          setBounded(facts, key, fresh, maxStaleness);
           return fresh;
         });
       }
@@ -355,7 +382,55 @@ export function createKnowledgeReader(deps: KnowledgeReaderDeps): KnowledgeReade
     }
   }
 
-  return { resolveHead, readArtifact, staleness };
+  // ------------------------------------------------------ commit date
+
+  async function fetchCommitDate(repository: KnowledgeRepository, sha: string): Promise<string> {
+    const base = repoApiPath(repository.full_name);
+    return client.get(
+      repository,
+      `${base}/commits/${sha}?per_page=1`,
+      "json",
+      async (res, signal) => {
+        if (res.status === 404 || res.status === 422) {
+          throw new UpstreamError("COMMIT_UNRESOLVED", res.status);
+        }
+        if (res.status !== 200) throw upstreamErrorFor(res);
+        return parseCommitDate(await readJson(res, signal), res.status);
+      },
+    );
+  }
+
+  async function commitDate(repository: KnowledgeRepository, sha: string): Promise<string> {
+    const valid = SHA_RE.test(sha);
+    const base = {
+      event: "commit_date",
+      repoId: repository.id,
+      sha: valid ? sha.slice(0, 7) : null,
+    };
+    const key = JSON.stringify([repository.id, sha]);
+    let cacheHit = false;
+    try {
+      // Refused before any I/O: a value that can never name a commit.
+      if (!valid) throw new UpstreamError("COMMIT_UNRESOLVED");
+      let date = commitDates.get(key);
+      if (date !== undefined) {
+        cacheHit = true;
+      } else {
+        date = await singleFlight(commitDateInFlight, key, async () => {
+          const fresh = await fetchCommitDate(repository, sha);
+          setBounded(commitDates, key, fresh, maxCommitDates);
+          return fresh;
+        });
+      }
+      log({ ...base, outcome: "ok", cacheHit }, false);
+      return date;
+    } catch (err) {
+      log({ ...base, outcome: outcomeOf(err), cacheHit }, true);
+      throw err;
+    }
+  }
+
+  return { resolveHead, readArtifact, staleness, commitDate };
 }
 
 // ------------------------------------------------------------- production
@@ -387,4 +462,9 @@ export function readArtifact(
 /** Field-guide staleness at `headSha`, with age and warning as of now. */
 export function staleness(repository: KnowledgeRepository, headSha: string): Promise<Staleness> {
   return production().staleness(repository, headSha);
+}
+
+/** The committer date of `sha`, cached per (repository, sha). */
+export function commitDate(repository: KnowledgeRepository, sha: string): Promise<string> {
+  return production().commitDate(repository, sha);
 }

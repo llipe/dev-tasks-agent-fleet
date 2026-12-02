@@ -4,6 +4,7 @@
 
 | Version | Date       | Summary                                                                                                  | Author           |
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1.4     | 2026-12-02 | §12.1 frame-asset capability URL adopted (D-38, confirmed by Llipe; resolves D-33, refines D-22/D-23): minting, URL shape, route auth, proxy exemption, CORP `cross-origin` on this route, full-screen page, expiry, logging. | product-engineer |
 | 1.3     | 2026-12-01 | §10 width rule follows PRD v1.4 (D-35): the page works at the panel's 1,024 px minimum; no 390 px requirement. §14: the S-223 spike adds a Playwright WebKit project (DF-36). | product-engineer |
 | 1.2     | 2026-11-30 | Corrections after the Design Mode refresh (no intent change): §7 and §12 allow the conditional KMS statement and add a live read check (RF-10); §2 references updated (RF-11); §14 real-server range E2E-B-01…09 (RF-13). | product-engineer |
 | 1.1     | 2026-11-30 | Design Mode reconciliation (D-31–D-33; confirmed by Llipe, D-32). §6.1 normalisation algorithm, exception and cache rules (DF-09, DF-10, DF-19, DF-20); §6.2 graph statuses (DF-14); §7 matcher case rule (DF-19); §8.1 scope comparison and mint failures (DF-15); §8.2 422/HEAD mapping and staleness caching (DF-11, DF-12); §8.7 size units (DF-13); §9 change check, concurrency, branch reset, prerequisites, runbook name (DF-01–DF-05); §10 placeholder and disabled repositories (DF-17, DF-24); §12 `font-src 'self'` (DF-08) and §12.1 frame-asset contingency (DF-07, pending D-33); §14 test placement and Wave B E2E (DF-06, DF-23). | product-engineer |
@@ -386,16 +387,15 @@ stateDiagram-v2
 ### 12.1 Field-guide fonts and frame assets
 
 - **Fonts (DF-08).** `font-src` is `'self' https://fonts.gstatic.com`, so a guide's own `woff`/`woff2` files load (supersedes the D-23 font line, D-34).
-- **Frame assets — open risk (DF-07, D-33 pending).** A document in a sandbox without `allow-same-origin` has an opaque origin. Its subresource requests to the panel may be treated as cross-site, so the `SameSite=Lax` session cookie may not be sent (route returns 401), and `Cross-Origin-Resource-Policy: same-origin` may block the response. Either breaks riel's screens (AC-3).
-  - **S-223 starts with a spike** (TC-223-29): serve a fixture guide with an image, a stylesheet and a font through a stub of the route, in Chromium and WebKit via Playwright, and record whether the cookie is sent and whether CORP blocks.
-  - **If the spike passes,** D-22/D-23 stand unchanged.
-  - **If it fails, the contingency design is:**
-    - The page mints a capability: an HMAC-SHA256 over `(repoId, sha, expiry)`, with a server-only key and a 10-minute expiry. It is placed in the frame URL as `/api/repositories/[id]/field-guide/[sha]/~cap.<token>/…`.
-    - The route accepts **either** a valid session **or** a valid capability matching `repoId` and `sha`.
-    - The proxy matcher exempts only that route prefix, so the in-route check is the gate.
-    - CORP becomes `cross-origin` on that route only.
-    - `Referrer-Policy: no-referrer` keeps the token out of outbound requests.
-  - Adopting the contingency changes D-22 and D-23 and **requires Llipe's explicit confirmation** before implementation (D-33).
+- **Frame assets — capability URL (D-38, resolves D-33).** Spike TC-223-29 showed that requests from the opaque-origin frame carry no `SameSite=Lax` session cookie and that `CORP: same-origin` blocks them. Adopted design:
+  - **Minting (server, page render):** `cap = exp + "." + base64url(HMAC-SHA256(K, repoId + "|" + sha + "|" + exp))`, `exp` = Unix seconds, now + 3,600. `K = HKDF-SHA256(ikm = SUPABASE_SERVICE_ROLE_KEY, salt = "", info = "field-guide-cap-v1", 32 bytes)`, computed once per process. No new secret; any Fly machine verifies any machine's capability.
+  - **URL:** `/api/repositories/{id}/field-guide/{sha}/~cap.{cap}/{path}`. Relative links and assets inside the guide inherit the capability segment.
+  - **Route:** strips the first segment when it starts with `~cap.`, then applies §6.1.1 to the remaining segments. Auth succeeds if (a) `getClaims()` returns a session, or (b) the capability parses, is unexpired (`exp > now`, `exp ≤ now + 3,600 + 60` to bound clock skew), and its MAC verifies with a constant-time compare for this exact `repoId` and `sha`. A capability segment that is present but invalid or expired → 401 `FG_CAPABILITY_INVALID`, even with a valid session. Neither → 401 `FG_UNAUTHORIZED`.
+  - **Proxy matcher (refines D-22):** additionally skips only `^/api/repositories/[0-9a-f-]{36}/field-guide/[0-9a-f]{40}/~cap\.`; the route is then the gate. Every other `/api/**` path stays gated, and gate check 7 (D-37) still expects 401 for capability-less probes.
+  - **Headers (refines D-23):** this route sends `Cross-Origin-Resource-Policy: cross-origin`; everything else in D-23 is unchanged (`Referrer-Policy: no-referrer` keeps the token out of outbound Referer headers).
+  - **Full screen:** "Open full screen" points to the panel page `/repositories/{id}/field-guide/open?sha={sha}`, which requires a session, mints a fresh capability and redirects (303) to the capability URL. No raw capability URL is rendered for copying.
+  - **Expiry while viewing:** once `exp` passes, further assets and navigations in the frame get 401. The tab shows a Reload control that re-renders the frame with a fresh capability.
+  - **Logging:** the capability is never logged; log lines record `auth: "session" | "capability"` only.
 
 ## 13. Error Handling & Logging
 
@@ -503,6 +503,7 @@ None.
 | D-32 | Design Mode findings DF-01–DF-24 resolved as listed in the reconciliation summary                                      |
 | D-33 | Frame-asset contingency (capability URL) — pending spike and confirmation                                              |
 | D-35 | Repository page works at the panel's 1,024 px minimum; no 390 px requirement (PRD v1.4)                                |
+| D-38 | Frame assets authorised by an HMAC capability URL; proxy exempts only that prefix; CORP cross-origin on this route   |
 | D-34 | `font-src` adds `'self'` (supersedes the D-23 font line)                                                              |
 
 WHAT-phase decisions D-01–D-17 are inherited from the PRD.

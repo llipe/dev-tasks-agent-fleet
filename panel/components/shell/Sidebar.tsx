@@ -48,8 +48,9 @@ export function Sidebar({ collapsed, onToggle, authenticated }: SidebarProps) {
   // All runs (S-146) owns "/runs" and every "/runs/[id]" run-detail route —
   // Run Detail is conceptually nested under the run feed.
   const allRunsActive = pathname === "/runs" || pathname.startsWith("/runs/");
-  // Repositories (S-147) owns "/repositories".
-  const repositoriesActive = pathname === "/repositories";
+  // Repositories (S-147) owns "/repositories" and, since S-225, every
+  // "/repositories/[id]" page (D-28). The trailing slash keeps "/repositoriesx" out.
+  const repositoriesActive = pathname === "/repositories" || pathname.startsWith("/repositories/");
   // Schedules (S-161) owns "/schedules".
   const schedulesActive = pathname === "/schedules" || pathname.startsWith("/schedules/");
   // Webhooks (S-176) owns "/webhooks" and its endpoint pages.

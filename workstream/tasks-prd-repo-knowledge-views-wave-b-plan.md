@@ -46,8 +46,15 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `panel/lib/knowledge/path.ts` - Path normaliser
 - `panel/lib/knowledge/csp.ts` - D-23 header builder
 - `panel/lib/knowledge/content-type.ts` - Extension allowlist
-- `panel/lib/knowledge/graph.ts` - Graph read and validation
-- `panel/lib/schema/graph-v1.schema.json` - `graph.json` v1 contract (spec §5.1)
+- `panel/lib/knowledge/graph.ts` - `graph.json` v1 check (version first, then Ajv) and the graph route handler factory (S-224)
+- `panel/lib/schema/graph-v1.schema.json` - `graph.json` v1 contract (spec §5.1) (S-224)
+- `panel/lib/knowledge/route-guards.ts` - Shared session/id/SHA/repository checks for the knowledge routes; reusable by S-223 (S-224)
+- `panel/lib/auth/claims-check.ts` - Fail-closed `getClaims()` helper, moved out of `proxy.ts` and shared with the routes (S-224)
+- `panel/lib/knowledge/reader.ts` - S-224 adds `commitDate(repo, sha)` (`GET /commits/{sha}`, cached by SHA)
+- `panel/lib/github/errors.ts` - S-224 adds `COMMIT_UNRESOLVED`
+- `panel/app/api/repositories/[id]/graph/[sha]/route.ts` - Graph route (S-224)
+- `panel/tests/unit/knowledge/{graph-schema,graph-schema.property,route-guards,reader-commit-date}.test.ts`, `panel/tests/unit/api/{graph-route,graph-route-static}.test.ts` - S-224 tests (TC-224-01…29 except -19, RT-06)
+- `panel/tests/fixtures/graph/*`, `panel/tests/fixtures/github/commit-response.json`, `panel/tests/helpers/graph-fixtures.ts` - S-224 fixtures (CT-02, CT-G01…G06)
 - `panel/lib/supabase/queries.ts` - Installation-row read
 - `panel/proxy.ts` - Matcher fix: `(?!api/)` on the image-extension skip; exports `PROXY_MATCHER` (S-222)
 - `panel/tests/unit/proxy-matcher.test.ts` - Matcher path table MT-01…MT-27 and TC-222-05 (S-222)
@@ -55,6 +62,19 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `panel/tests/helpers/next-matcher.ts` - Evaluates `config.matcher` through Next's own extract → compile → match pipeline (S-222)
 - `panel/tests/component/proxy-api-gate.test.ts` - TC-222-02…04, proxy decision on newly gated paths (S-222)
 - `scripts/verify-panel-auth.sh` - Release-gate wrapper: check 7 probes the two field-guide paths (S-222)
+- `panel/app/(panel)/repositories/[id]/page.tsx`, `page.module.css` - Repository page: tabs, HEAD/staleness/runs reads, Agent activity, telemetry card (S-225)
+- `panel/components/Tabs.tsx`, `Tabs.module.css` - Shared tablist with arrow keys, Home/End, roving tabindex (S-225)
+- `panel/components/ArtifactState.tsx`, `ArtifactState.module.css` - Five FR-10 variants plus Wave B `pending` (S-225)
+- `panel/components/repositories/RepositoryTabs.tsx` - The page's three tabs, `?tab=` via `history.replaceState` (S-225)
+- `panel/lib/domain/repository-tab.ts` - `?tab=` parser (S-225)
+- `panel/lib/knowledge/artifact-state.ts` - `ArtifactState` props, error codes, graph envelope mapping CT-04 (S-225)
+- `panel/components/repositories/RepositoryTable.tsx`, `.module.css` - Name links to `/repositories/{id}` (S-225)
+- `panel/components/shell/Sidebar.tsx` - Repositories active on `/repositories/*` (S-225)
+- `panel/tests/component/{Tabs,ArtifactState,RepositoryTabs,repository-page}.test.tsx`, `tab-param.property.test.ts`, `RepositoryTable.test.tsx`, `Sidebar.test.tsx` - S-225 component and page tests (TC-225-01…08, -10…19, -24…26, RT-08)
+- `panel/tests/unit/knowledge/artifact-state.test.ts`, `panel/tests/unit/pages/repository-page-static.test.ts` - CT-04 and TC-225-16
+- `panel/tests/integration/filtered-runs.test.ts` - TC-225-09 (L2.5)
+- `panel/tests/e2e/repository-wave-b.spec.ts` - Wave B E2E: E2E-B-03, -05…-09 and F-08
+- `DESIGN.md` - §3.11 Tabs, §3.12 ArtifactState, §5.6.1 repository page (S-225)
 - `panel/scripts/panel-auth-check.mjs` - `checkFieldGuideUnauthorized`, `FIELD_GUIDE_PROBE_PATHS`; check 7 active, no pending mechanism (planner refinement of D-30) (S-222)
 - `panel/tests/unit/panel-auth-check.test.ts`, `panel-auth-check-cli.test.ts` - TC-222-06…08 (S-222)
 - `docs/runbooks/panel-deployment.md` - Gate check 7 documented (S-222, FR-49a)
@@ -154,6 +174,13 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - [ ] 5.0 Implement Story S-223 - https://github.com/llipe/dev-tasks-agent-fleet/issues/517: Field-guide route with sandbox CSP
   - [x] 5.0a [panel] **Spike first (DF-07, D-33).** Add a WebKit project to `panel/playwright.config.ts` (DF-36). Serve a fixture guide with an image, a stylesheet and a font through a stub route. In Chromium and WebKit via Playwright, record whether the sandboxed frame's requests carry the session cookie and pass `CORP: same-origin` (TC-223-29). If not, **stop and ask Llipe** to confirm the spec §12.1 contingency before 5.1
     - _Result (2026-12-02): **outcome B, story stopped for D-33.** Chromium (Chrome for Testing 158): the sandboxed frame's `index.html` (navigated by the panel page) carries the session cookie, but `style.css` and `screens/a.webp` are sent without it, so `proxy.ts` answers 401 and ORB blocks them; the font is never requested; the in-frame link to `internals.html` is also sent without the cookie (401). With the session gate bypassed (uncommitted diagnostic), `CORP: same-origin` itself blocks the stylesheet and image (`ERR_BLOCKED_BY_RESPONSE.NotSameOrigin`). WebKit not run: its build cannot be downloaded in this environment (host blocked). Tasks 5.1–5.13 not started; TC-223-38…43 wait for D-33._
+  - [ ] 5.0b [panel] **D-38 capability URL (resolves D-33).** Failing tests first, then implement per spec §12.1:
+    - `lib/knowledge/capability.ts`: HKDF key from `SUPABASE_SERVICE_ROLE_KEY` (info `field-guide-cap-v1`), `mint(repoId, sha, now)`, `verify(cap, repoId, sha, now)` with constant-time compare, 60-min expiry and +60 s skew bound (TC-223-38…41);
+    - route: strip `~cap.` first, then §6.1.1; session OR valid capability; invalid/expired capability → 401 `FG_CAPABILITY_INVALID` even with a session; CORP `cross-origin` on this route;
+    - proxy matcher: skip only `^/api/repositories/[0-9a-f-]{36}/field-guide/[0-9a-f]{40}/~cap\.`; extend the S-222 matcher table and RT-05 so every other `/api/**` path stays gated;
+    - full-screen page `/repositories/[id]/field-guide/open?sha=` (session required → mint → 303);
+    - no capability in logs (`auth: session|capability` only);
+    - turn the spike spec TC-223-29 into the passing outcome check (TC-223-42) with the capability URL; remove the `FIELD_GUIDE_SPIKE` stub gating once the real route lands.
   - [ ] 5.1 [panel] Write failing L1 tests (D-23):
     - path normaliser: `..`, `%2e%2e`, `..%2f`, double-encoded, `\`, NUL, absolute, empty segments;
     - CSP builder snapshot;
@@ -177,12 +204,12 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [ ] 5.12 AC-to-test mapping: AC1 → T-223-01…12; AC2 → T-223-13; AC3–AC5 → T-223-14…16
   - [ ] 5.13 Run Tests: `pnpm run test:unit`, `pnpm run validate`
 
-- [ ] 6.0 Implement Story S-224 - https://github.com/llipe/dev-tasks-agent-fleet/issues/518: Graph route and graph.json validation
-  - [ ] 6.1 [panel] Add fixtures: the D-18 sample trimmed to 200 nodes (valid), `schema_version: 2`, a node without `community`, extra fields, empty `nodes`, and links to missing nodes (D-18)
-  - [ ] 6.2 [panel] Write failing schema tests and L2 route tests for each envelope (`GRAPH_NOT_PRESENT`, `GRAPH_TOO_LARGE` with bytes, `GRAPH_UNSUPPORTED {found, supported}`, `GRAPH_MALFORMED {path}`, `GRAPH_UPSTREAM`, success) (D-08, D-20)
-  - [ ] 6.3 [panel] Write `lib/schema/graph-v1.schema.json` per spec §5.1 (Ajv, unknown fields allowed) (D-18)
-  - [ ] 6.4 [panel] Implement `lib/knowledge/graph.ts` and the route: same session/id/SHA checks as S-223; `graph.json` ≤ 15 MiB; compression on (D-20, D-25)
-  - [ ] 6.4a [panel] Statuses per spec §6.2 (DF-14):
+- [x] 6.0 Implement Story S-224 - https://github.com/llipe/dev-tasks-agent-fleet/issues/518: Graph route and graph.json validation
+  - [x] 6.1 [panel] Add fixtures: the D-18 sample trimmed to 200 nodes (valid), `schema_version: 2`, a node without `community`, extra fields, empty `nodes`, and links to missing nodes (D-18)
+  - [x] 6.2 [panel] Write failing schema tests and L2 route tests for each envelope (`GRAPH_NOT_PRESENT`, `GRAPH_TOO_LARGE` with bytes, `GRAPH_UNSUPPORTED {found, supported}`, `GRAPH_MALFORMED {path}`, `GRAPH_UPSTREAM`, success) (D-08, D-20)
+  - [x] 6.3 [panel] Write `lib/schema/graph-v1.schema.json` per spec §5.1 (Ajv, unknown fields allowed) (D-18)
+  - [x] 6.4 [panel] Implement `lib/knowledge/graph.ts` and the route: same session/id/SHA checks as S-223; `graph.json` ≤ 15 MiB; compression on (D-20, D-25)
+  - [x] 6.4a [panel] Statuses per spec §6.2 (DF-14):
     - 200; 404 `GRAPH_NOT_PRESENT`; 413 `GRAPH_TOO_LARGE`;
     - 422 `GRAPH_UNSUPPORTED` (version checked first; missing, `null` or non-integer included) or `GRAPH_MALFORMED {path}` (Ajv `instancePath`);
     - 502 `GRAPH_UPSTREAM`; 500 `GRAPH_INTERNAL`;
@@ -190,44 +217,46 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
     - `committedAt` from `GET /commits/{sha}`;
     - unknown fields passed through;
     - success `private, max-age=300`, errors `no-store`
-  - [ ] 6.5 Verify Acceptance Criterion: shared checks
-  - [ ] 6.6 Verify Acceptance Criterion: caps and the too-large envelope
-  - [ ] 6.7 Verify Acceptance Criterion: version and shape validation (FR-17, AC-8)
-  - [ ] 6.8 Verify Acceptance Criterion: success envelope; extra fields accepted
-  - [ ] 6.9 Verify Acceptance Criterion: compression and cache header
-  - [ ] 6.10 AC-to-test mapping: AC1–AC5 → `graph-route.test.ts`, `graph-schema.test.ts`
-  - [ ] 6.11 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+  - [x] 6.5 Verify Acceptance Criterion: shared checks
+  - [x] 6.6 Verify Acceptance Criterion: caps and the too-large envelope
+  - [x] 6.7 Verify Acceptance Criterion: version and shape validation (FR-17, AC-8)
+  - [x] 6.8 Verify Acceptance Criterion: success envelope; extra fields accepted
+  - [x] 6.9 Verify Acceptance Criterion: compression and cache header
+  - [x] 6.10 AC-to-test mapping: AC1–AC5 → `graph-route.test.ts`, `graph-schema.test.ts`
+  - [x] 6.11 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+  - Notes (S-224): RF-03 `path` is Ajv's `instancePath` with `allErrors: false` (`/nodes/3` for a missing field). RF-04 unparseable bytes → 422 `GRAPH_MALFORMED` `path: ""`; non-object root → `GRAPH_UNSUPPORTED` `found: "missing"`; `GET /commits/{sha}` 404/422/5xx → 502 `GRAPH_UPSTREAM`. RF-05 `reportOmitted` always present (`null` served or absent, `"too_large"` over 1 MiB); streamed 413 `bytes` is the count read (> cap). RF-06 route 401 `GRAPH_UNAUTHORIZED`, bad id/SHA/unknown/archived 404 `GRAPH_NOT_FOUND`. `source_location` may be `null` (real graphify output). TC-224-19 (live gzip under `next start`) not run: pinned statically (compression not disabled).
 
-- [ ] 7.0 Implement Story S-225 - https://github.com/llipe/dev-tasks-agent-fleet/issues/519: Repository page, tabs, agent activity
-  - [ ] 7.1 [panel] Write failing jsdom tests (D-28):
+- [x] 7.0 Implement Story S-225 - https://github.com/llipe/dev-tasks-agent-fleet/issues/519: Repository page, tabs, agent activity
+  - [x] 7.1 [panel] Write failing jsdom tests (D-28):
     - `Tabs`: arrow keys, `aria-selected`, Home/End;
     - `ArtifactState`: all five variants, `not-present` naming the path;
     - `RepositoryTable`: the name is a link;
     - `Sidebar`: active on `/repositories/*`
-  - [ ] 7.2 [panel] Write failing page tests with fake queries: non-UUID, unknown and archived ids → 404; `?tab` fallback to `guide`; a repository with zero runs shows an empty state (D-28)
-  - [ ] 7.3 [panel] Extract `components/Tabs.tsx` from the `CadencePicker` tablist pattern. State lives in `?tab=guide|graph|activity` (D-28)
-  - [ ] 7.4 [panel] Build `components/ArtifactState.tsx` with variants `not-present`, `too-large`, `unsupported`, `malformed`, `error` (Retry) (FR-10)
-  - [ ] 7.5 [panel] Build `app/(panel)/repositories/[id]/page.tsx` (D-05, D-28):
+  - [x] 7.2 [panel] Write failing page tests with fake queries: non-UUID, unknown and archived ids → 404; `?tab` fallback to `guide`; a repository with zero runs shows an empty state (D-28)
+  - [x] 7.3 [panel] Extract `components/Tabs.tsx` from the `CadencePicker` tablist pattern. State lives in `?tab=guide|graph|activity` (D-28)
+  - [x] 7.4 [panel] Build `components/ArtifactState.tsx` with variants `not-present`, `too-large`, `unsupported`, `malformed`, `error` (Retry) (FR-10)
+  - [x] 7.5 [panel] Build `app/(panel)/repositories/[id]/page.tsx` (D-05, D-28):
     - inline `force-dynamic`;
     - breadcrumb;
     - server-side `resolveHead` and `staleness` in parallel;
     - Field guide and Graph tabs render a placeholder `ArtifactState` until Wave C
-  - [ ] 7.6 [panel] Agent activity: `getFilteredRuns({repositoryId})` with `RunHistoryRow` and `showAgentColumn`, plus the unlinked card "Workflow telemetry — not yet collected. Planned in a separate PRD." (D-05, D-28, DF-17)
-  - [ ] 7.6a [panel] `not-present` links the `repo-knowledge` skill in `llipe/dev-tasks`. A repository with `is_enabled = false` that is not archived renders normally (DF-17, DF-24)
-  - [ ] 7.7 [panel] Make the `RepositoryTable` name a link. The Sidebar Repositories item is active by prefix (D-28)
-  - [ ] 7.8 [repo root] DESIGN.md: add `Tabs`, `ArtifactState` (dark tokens only) and the repository page layout section (D-21)
-  - [ ] 7.8a [panel] Wave B E2E (no GitHub stub): page 404s (non-UUID, unknown, archived) and `?tab` URL state in `tests/e2e/repository-wave-b.spec.ts` (DF-23)
-  - [ ] 7.9 Manual check: navigate from Repositories to a repository, switch tabs, and reload to keep the tab. At the panel's 1,024 px minimum the tabs scroll inside their container and the page doesn't scroll sideways (D-35)
-  - [ ] 7.10 Verify Acceptance Criterion: row link and sidebar (FR-1)
-  - [ ] 7.11 Verify Acceptance Criterion: 404 cases
-  - [ ] 7.12 Verify Acceptance Criterion: tabs and URL state (FR-2)
-  - [ ] 7.13 Verify Acceptance Criterion: Agent activity lists only that repository's runs (FR-3, AC-1)
-  - [ ] 7.14 Verify Acceptance Criterion: telemetry placeholder (FR-4)
-  - [ ] 7.15 Verify Acceptance Criterion: `ArtifactState` variants (FR-10)
-  - [ ] 7.16 Verify Acceptance Criterion: placeholder states on Field guide and Graph
-  - [ ] 7.17 Verify Acceptance Criterion: breadcrumb; inline route config
-  - [ ] 7.18 AC-to-test mapping: AC1–AC8 → component and page tests; PRD AC-1 end-to-end in S-229 (Wave C)
-  - [ ] 7.19 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+  - [x] 7.6 [panel] Agent activity: `getFilteredRuns({repositoryId})` with `RunHistoryRow` and `showAgentColumn`, plus the unlinked card "Workflow telemetry — not yet collected. Planned in a separate PRD." (D-05, D-28, DF-17)
+  - [x] 7.6a [panel] `not-present` links the `repo-knowledge` skill in `llipe/dev-tasks`. A repository with `is_enabled = false` that is not archived renders normally (DF-17, DF-24)
+  - [x] 7.7 [panel] Make the `RepositoryTable` name a link. The Sidebar Repositories item is active by prefix (D-28)
+  - [x] 7.8 [repo root] DESIGN.md: add `Tabs`, `ArtifactState` (dark tokens only) and the repository page layout section (D-21)
+  - [x] 7.8a [panel] Wave B E2E (no GitHub stub): page 404s (non-UUID, unknown, archived) and `?tab` URL state in `tests/e2e/repository-wave-b.spec.ts` (DF-23)
+  - [x] 7.9 Manual check: navigate from Repositories to a repository, switch tabs, and reload to keep the tab. At the panel's 1,024 px minimum the tabs scroll inside their container and the page doesn't scroll sideways (D-35)
+  - [x] 7.10 Verify Acceptance Criterion: row link and sidebar (FR-1)
+  - [x] 7.11 Verify Acceptance Criterion: 404 cases
+  - [x] 7.12 Verify Acceptance Criterion: tabs and URL state (FR-2)
+  - [x] 7.13 Verify Acceptance Criterion: Agent activity lists only that repository's runs (FR-3, AC-1)
+  - [x] 7.14 Verify Acceptance Criterion: telemetry placeholder (FR-4)
+  - [x] 7.15 Verify Acceptance Criterion: `ArtifactState` variants (FR-10)
+  - [x] 7.16 Verify Acceptance Criterion: placeholder states on Field guide and Graph
+  - [x] 7.17 Verify Acceptance Criterion: breadcrumb; inline route config
+  - [x] 7.18 AC-to-test mapping: AC1–AC8 → component and page tests; PRD AC-1 end-to-end in S-229 (Wave C)
+  - [x] 7.19 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+  - Notes (S-225): TC-225-18 adapted: `staleness(repo, headSha)` needs the HEAD SHA, so the page starts `resolveHead` and the runs read in parallel and staleness follows HEAD (the test pins that both of the first two start before either resolves and that staleness starts only after HEAD). Wave B placeholder: `ArtifactState` adds a sixth variant, `pending` ("{Artifact} viewer not available yet" + short HEAD SHA), shown once HEAD resolves; a guide folder with no commit (staleness `NotPresentError`) already shows `not-present`; a HEAD or staleness failure shows `error` with the stable code (`KNOWLEDGE_INTERNAL` for unknown errors). Skill link pinned: `https://github.com/llipe/dev-tasks/blob/main/.claude/skills/repo-knowledge/SKILL.md` (not on `llipe/dev-tasks` main until its Wave A merges). Repeated `?tab=` key pinned: not one exact value, so `guide` (TC-225-07, RT-08 seed 519001). `CadencePicker` keeps its own segmented look; `Tabs` takes its tablist pattern rather than replacing it. Agent activity lists the newest 25 runs and links the rest to `/runs?repo=<id>`. CT-04 mapping lives in `lib/knowledge/artifact-state.ts` for S-227. 7.8a: `tests/e2e/repository-wave-b.spec.ts` (E2E-B-03, -05 at 1,024 px per D-35, -06…-09, F-08) authored, **not run** here (no Supabase CLI or Docker daemon in the build environment). TC-225-09 (L2.5) authored, skipped here for the same reason. 7.9 done against a production build (`next build && next start`) with a throwaway Supabase HTTP stub: row link, sidebar active, tab switching writes `?tab=`, reload keeps the tab, ArrowRight wraps, `?tab=foo` → guide, `abc` and unknown UUID → 404; at 1,024 px `document.documentElement` and the content region never scroll sideways on any tab, and forced tab overflow scrolls inside the tablist. The check found two layout defects, fixed in `page.module.css`: with the agent column the run table's fixed tracks (818px) exceeded the 778px content column, collapsing the Repository column; and the table's absolutely positioned hidden header cell widened the document to 1,164px once the table scrolled. Open: a long branch name in `RunHistoryRow`'s repository cell has no ellipsis and overlaps Duration (shared component, also on `/runs` and `/agents/[slug]`; not changed here). F-08 also checked by hand against the same build: signed-in unknown repository → 404 `{code:"GRAPH_NOT_FOUND"}` with `Cache-Control: no-store`; anonymous → 401.
 
 ## Decisions Consumed
 

@@ -5,6 +5,7 @@
 | Version | Date       | Summary                                                                                          | Author           |
 | ------- | ---------- | ------------------------------------------------------------------------------------------------ | ---------------- |
 | 1.0     | 2026-11-28 | Initial stories from spec v1.0 / PRD v1.2. S-216–S-232 across Waves A–D.                          | product-engineer |
+| 1.5     | 2026-12-02 | D-38 (capability URL, resolves D-33): S-223 gains the capability AC and TC-223-38…43; S-226's frame and full-screen link use the capability page. | product-engineer |
 | 1.4     | 2026-12-01 | DF-25 amendment (D-35, PRD v1.4): S-225, S-226, S-228, S-229, S-232 check the panel page at the 1,024 px minimum, not 390 px. S-230 consumer runbook renamed (DF-37). S-223 spike adds WebKit (DF-36). | product-engineer |
 | 1.3     | 2026-11-30 | Corrections after the Design Mode refresh: S-219 AC1 allows the conditional KMS statement and adds a live read check (RF-10); source references updated (RF-11). | product-engineer |
 | 1.2     | 2026-11-30 | Design Mode reconciliation (D-32; spec v1.1, PRD v1.3): S-217 runbook name, `graph.json`-only change check, concurrency, branch reset, prerequisites; S-219 KMS check; S-220 scope comparison and mint failures; S-221 422/HEAD mapping, per-request staleness age, MiB caps; S-222 case rule; S-223 starts with the frame-asset spike, §6.1.1 normalisation, `no-store` errors, `FG_INTERNAL`, `font-src 'self'`; S-224 statuses; S-225 placeholder wording and disabled repositories; S-223/S-225 carry Wave B E2E; tests live under `panel/tests/{unit,component}`. | product-engineer |
@@ -417,6 +418,7 @@ So that I can read the guide while its scripts can't touch the panel.
 - [ ] Error bodies are stable codes only (`FG_*`). No upstream body, token, ARN or installation id.
 - [ ] Route-segment config is declared inline (`dynamic = "force-dynamic"`).
 - [ ] Wave B E2E (DF-23): E2E-B scenarios for unauthenticated 401s (HTML and image paths) and raw-path traversal run under `pnpm run test:e2e` against a real server, no GitHub stub.
+- [ ] **Capability URL (D-38, spec §12.1):** HKDF-derived key, HMAC capability over `(repoId, sha, exp)` with a 60-minute expiry; the route strips `~cap.` before the path rules; session OR valid capability authorises; present-but-invalid or expired capability → 401 `FG_CAPABILITY_INVALID` even with a session; the proxy skips only the exact capability prefix shape; CORP `cross-origin` on this route only; the full-screen page `/repositories/{id}/field-guide/open?sha=…` mints and redirects; no capability in any log. The spike spec TC-223-29 passes in Chromium with the capability URL (TC-223-38…43 now in scope).
 
 #### Business Rules
 
@@ -547,7 +549,7 @@ So that I know whether to trust it.
 
 #### Acceptance Criteria
 
-- [ ] The frame uses `src=/api/repositories/{id}/field-guide/{sha}/index.html`, `sandbox="allow-scripts allow-popups"`, `referrerpolicy="no-referrer"` and a descriptive `title`. Never `allow-same-origin` (FR-13).
+- [ ] The frame uses the capability URL minted by the page (`src=/api/repositories/{id}/field-guide/{sha}/~cap.{cap}/index.html`, D-38), `sandbox="allow-scripts allow-popups"`, `referrerpolicy="no-referrer"` and a descriptive `title`. Never `allow-same-origin` (FR-13).
 - [ ] The header strip shows the short SHA (linked), the commit date, the staleness label `Updated {n} days ago · {m} commits behind` (warning token above the threshold), and "Open full screen" (`target=_blank rel=noopener noreferrer`) (FR-14, FR-15).
 - [ ] Missing `index.html` → `ArtifactState not-present` naming `docs/field-guide/index.html`. Upstream or credential failure → `error` with Retry (FR-10, AC-2).
 - [ ] The frame fills the content region and scrolls internally. No sideways page scroll at the panel's 1,024 px minimum (AC-13, D-35).
