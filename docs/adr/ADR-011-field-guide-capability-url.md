@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (implements decision D-38, confirmed by Llipe on 2026-12-02)
+Accepted (implements decision D-38, confirmed by Llipe on 2026-12-02). Amended by D-39 (guide fonts, confirmed by Llipe on 2026-12-02): decision 5 and the font consequence.
 
 ## Context
 
@@ -18,7 +18,7 @@ The S-223 spike (TC-223-29, Chromium 158) showed that this cannot serve a guide'
 2. **URL.** `/api/repositories/{id}/field-guide/{sha}/~cap.{cap}/{path}`. Relative links and assets inside the guide inherit the segment.
 3. **One proxy exemption.** The matcher in `proxy.ts` skips only paths that start with `/api/repositories/<36 of [0-9a-f-]>/field-guide/<40 lowercase hex>/~cap.`. For those paths the route is the gate. Every other `/api/**` path stays gated, including the capability-less field-guide paths that release-gate check 7 probes ([ADR-007](ADR-007-auth-release-gate-replaces-privacy-gate.md)).
 4. **Route auth.** The route strips a first `~cap.` segment before the path rules (spec §6.1.1). If the segment is present, the capability must verify (`exp > now`, `exp ≤ now + 3,660`, constant-time MAC compare for exactly that `repoId` and `sha`), or the answer is 401 `FG_CAPABILITY_INVALID`, even when a valid session is also present. Without the segment, the session must verify (401 `FG_UNAUTHORIZED`). The id, SHA, archived, path, extension and size checks run unchanged either way.
-5. **Headers.** Capability URLs send `Cross-Origin-Resource-Policy: cross-origin`. Session URLs keep `same-origin`. `Referrer-Policy: no-referrer` stays on every response, so the capability never leaves in a `Referer` header.
+5. **Headers.** Capability URLs send `Cross-Origin-Resource-Policy: cross-origin`. Session URLs keep `same-origin`, and so does every response of the graph route. `Referrer-Policy: no-referrer` stays on every response, so the capability never leaves in a `Referer` header. **Fonts (D-39):** a 200 that a valid capability (not a session) authorised and that serves a `.woff`, `.woff2`, `.ttf` or `.otf` file also sends `Access-Control-Allow-Origin: *`. No other response sends any `Access-Control-Allow-*` header: not errors, not session-authorised responses, not other file types, not the graph route. None ever sends `Access-Control-Allow-Credentials`. `.ttf` and `.otf` are outside the extension allowlist today (415), so only `.woff` and `.woff2` reach that 200.
 6. **Full screen.** "Open full screen" links to `/repositories/{id}/field-guide/open?sha=…`. That page requires a session, mints a fresh capability, and answers 303 to the capability URL. The panel never renders a raw capability URL for copying.
 7. **Logging.** The capability is never logged. Log lines record `auth: "session" | "capability"` only.
 
@@ -35,10 +35,10 @@ The S-223 spike (TC-223-29, Chromium 158) showed that this cannot serve a guide'
 - Rotating `SUPABASE_SERVICE_ROLE_KEY` invalidates every open capability: open frames get 401 on their next request until the page is reloaded (runbook: `docs/runbooks/panel-deployment.md`).
 - When the hour passes, the frame's next asset or navigation gets 401. The Field guide tab (S-226) offers Reload, which mints a fresh capability.
 - Paths that match the exemption but do not route to the field-guide handler (for example an encoded `/%61pi/…` form) reach no handler and answer 404. Dot segments are normalised before matching, so `…/~cap.x/../…` paths are matched after normalisation and stay gated. The release gate and the E2E rows in `panel/tests/e2e/repository-wave-b.spec.ts` check these cases.
-- Open finding: a guide's own web fonts still fail. A font fetch is a CORS request, which from the opaque origin carries `Origin: null`, and the route sends no `Access-Control-Allow-Origin`. D-23 and TC-223-25 do not allow that header today, so the decision is pending (S-223 closeout).
+- A guide's own web fonts load (D-39). A font fetch is a CORS request, which from the opaque origin carries `Origin: null`, so the font response needs `Access-Control-Allow-Origin`. The wildcard is not a credentialed grant, so a session cookie never unlocks a read; another page can read a font only if it already holds the capability URL, which already lets it read the whole guide.
 
 ## Related
 
-- Decisions D-22, D-23, D-33 (resolved), D-34, D-37, D-38: [`workstream/decisions-repo-knowledge-views.md`](../../workstream/decisions-repo-knowledge-views.md)
+- Decisions D-22, D-23, D-33 (resolved), D-34, D-37, D-38, D-39: [`workstream/decisions-repo-knowledge-views.md`](../../workstream/decisions-repo-knowledge-views.md)
 - Spec §6.1, §6.1.1, §12, §12.1: [`workstream/specification-prd-repo-knowledge-views.md`](../../workstream/specification-prd-repo-knowledge-views.md)
 - [ADR-007](ADR-007-auth-release-gate-replaces-privacy-gate.md), [ADR-008](ADR-008-proxy-node-runtime-auth-chokepoint.md)
