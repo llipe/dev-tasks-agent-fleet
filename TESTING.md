@@ -133,6 +133,19 @@ The token-scope property tactic RT-04 (`tests/unit/github/scope.property.test.ts
 uses `tests/helpers/prng.ts` with seed 514001; replay it with
 `TEST_SEED=<seed> pnpm --filter panel exec vitest run tests/unit/github/scope.property.test.ts -t "RT-04"`.
 
+The artifact reader (S-221 / #515: `lib/github/client.ts`,
+`lib/knowledge/{reader,lru,staleness,caps}.ts`) is tested under
+`tests/unit/knowledge/` and `tests/unit/github/client.test.ts` with the same
+`fetch` fake, through `tests/helpers/knowledge-harness.ts` (an injected clock, a
+recording token source, `[knowledge]` log-line parsing, and responders built
+from the recorded `commit-sha-response.txt`, `commits-path-response.json` and
+`compare-response.json` shapes). Timeouts are tested with Vitest fake timers:
+the client arms a plain `setTimeout`, not `AbortSignal.timeout`, so
+`vi.advanceTimersByTimeAsync(10_000)` fires it. Two seeded tactics:
+RT-02 (`lru.property.test.ts`, seed 515001) and RT-03
+(`staleness-rule.property.test.ts`, seed 515002); replay with
+`TEST_SEED=<seed> pnpm --filter panel exec vitest run tests/unit/knowledge/<file> -t "<RT-id>"`.
+
 Tests for `dependency-update` live in `tests/unit/` and `tests/component/`
 (pytest markers), with shared fixtures centralized in `tests/conftest.py`;
 `tests/fixtures/` (`.gitkeep` only) is the intended, currently-empty home for
