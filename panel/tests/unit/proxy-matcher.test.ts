@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { classifyRoute } from "@/lib/auth/route-policy";
-import { config } from "@/proxy";
+import { config, PROXY_MATCHER } from "@/proxy";
 
 import { compileProxyMatcher, extractProxyMatcher } from "../helpers/next-matcher";
 
@@ -128,6 +128,7 @@ describe("proxy matcher — Next can read and compile it", () => {
     // see it and the matcher would silently stop applying. Equality with the
     // runtime import proves the literal Next reads is the one the code exports.
     expect(staticMatcher).toEqual(config.matcher);
+    expect(PROXY_MATCHER).toBe(config.matcher[0]);
   });
 
   it("compiles with Next's own compiler (SourceSchema + path-to-regexp)", () => {
