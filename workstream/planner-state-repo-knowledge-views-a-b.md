@@ -23,14 +23,14 @@
 | 4 | S-220 | fleet #514 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `293b73b` | story/S-220-token-minting |
 | 5 | S-221 | fleet #515 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `7ae8557` | story/S-221-artifact-reader |
 | 6 | S-222 | fleet #516 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `c54625d` | story/S-222-api-gate |
-| 7 | S-223 | fleet #517 | ⏸ Paused — D-33 resolved by D-38 (capability URL); resumes at task 5.0b after S-224/S-225 | — | story/S-223-field-guide-route (local, 49826c8) |
+| 7 | S-223 | fleet #517 | ✅ Merged (fidelity High / Major-env: WebKit not run; coverage PASS L1–2) | `9e090b4` | story/S-223-field-guide-route |
 | 8 | S-224 | fleet #518 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `35c9799` | story/S-224-graph-route |
 | 9 | S-225 | fleet #519 | ✅ Merged (fidelity High / Minor; coverage PASS L1–2; E2E + TC-225-09 not run) | `934cd00` | story/S-225-repository-page |
 | — | S-219 | fleet #513 | ⛔ Excluded (needs AWS; user runs `/infra-engineer` elsewhere) | — | — |
 
 ## Current Position
 
-- Next story: S-223 resumes at task 5.0b (D-38 capability URL)
+- Next: Wave B rollup (S-219 excluded) — PRD-level verifier audit, technical-writer pass, drift reconciliation, roadmap row
 - Last merge: S-218 → `4457aa8` (dev-tasks) — Wave A complete on the session branch
 - dev-tasks session branch HEAD: 4457aa8
 - fleet session branch HEAD: 293b73b (after S-220 merge; planner commits follow)
@@ -59,3 +59,5 @@
 - 2026-12-02 S-225: test-first visible; manual check 7.9 on next build + scratch Supabase stub found and fixed two run-table layout defects (32abbfd); QA PASS L1–2 (+security-negative b7ce4a8); audit High / Minor (441a17d); merged `934cd00`; panel validate green (2,720 tests). Cross-repo filter verified by reading only (`.eq("repository_id")`, pre-existing from S-143).
 - S-225 open items: DR-01 spec §11/TC-225-18 (staleness after HEAD); DR-02 remove `pending` ArtifactState variant in S-226/S-227; DR-03 CadencePicker not on Tabs (confirm or refactor issue); DR-04 25-run cap → spec §10; DR-05 hidden panels do every read — revisit in S-226/S-227; DR-07 TC-225-21 390 px → 1,024 px; skill link `rel` add noopener; RunHistoryRow long branch overflow; TESTING.md E2E row says next dev; not-present skill link 404s until dev-tasks Wave A reaches main.
 - **CI gap (DR-08):** ci.yml runs only on push/PR to `main` or `integration/**`. Nothing on `claude/happy-mccarthy-xqdrco` has run Layer 2.5 or E2E (S-224 F-08, S-225 E2E-B, TC-225-09). First real run = the consolidated PR to `main` (Llipe's call). Must be green before that PR is marked ready.
+- 2026-12-02 S-223: resumed after D-38; developer 6d39b1b…63cfaba (test-first); QA PASS (100% stmts on story modules; +28 security-negative 0fcdef9; mutation checks caught 2 previously-uncaught faults; live 25-path proxy probe no bypass). Llipe chose D-39 (ACAO * on capability font 200s only). Rework db26cd9…f623520: D-39, graph CORP same-origin, TC-223-42 log check fails closed, opener static test; TC-223-42 passed live in Chromium incl. font. Audit High / Major (8637505) — Major is environmental (WebKit never run). Merged `9e090b4`; validate green (3,131 tests).
+- S-223 open items: DR-01 WebKit run before Wave B release (Major, env); DR-03 D-39 names ttf/otf but D-23 allowlist 415s them — recommend narrowing D-39 to woff/woff2 (Llipe asked); DR-04 spec §12.1 CORP wording 'capability URLs'; DR-05 spec §6/§6.1/§8.6 still pre-D-38 — fix before S-226; DR-08 Field guide tab/full-screen link/Reload → S-226; DR-09 TC-223-42 opt-in, never in CI, ran on scratch harness; DR-10 note Next's unlogged 500 on malformed escapes and next dev URL logging; DR-11 ADR-008 → ADR-011 link; DR-12 TC-223-25 scope to handler responses; DR-13 roadmap Wave B row. DR-02 fixed in the test plan before merge (my earlier commit bcd7dc7 claimed it but the replacement missed). next build raised a SecurityFatalError recommending `next upgrade --agent=security` — not acted on; covered by queued dependency task, consider prioritising before deploy.
