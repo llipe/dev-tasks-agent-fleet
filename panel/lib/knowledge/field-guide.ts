@@ -24,7 +24,9 @@
  * Every response this handler produces carries the D-23 header set (`csp.ts`);
  * success is `private, max-age=300`, errors `no-store` with a plain-text
  * `FG_*` code as the whole body. CORP is `cross-origin` only when the URL
- * carries a capability segment (TC-223-41).
+ * carries a capability segment (TC-223-41). `Access-Control-Allow-Origin: *`
+ * only on a 200 authorised by a capability (not a session) serving a font
+ * (D-39); never on errors, never `Access-Control-Allow-Credentials`.
  *
  * Logging (spec §13, §12.1): one `[field-guide] {json}` line per request with
  * the repository id, the short SHA, `auth: "session" | "capability"`, the
@@ -42,7 +44,7 @@ import {
   type CapabilitySigner,
 } from "./capability";
 import { contentTypeFor } from "./content-type";
-import { FIELD_GUIDE_ERROR_CACHE_CONTROL, fieldGuideHeaders } from "./csp";
+import { FIELD_GUIDE_ERROR_CACHE_CONTROL, fieldGuideHeaders, isFieldGuideFontFile } from "./csp";
 import { NotPresentError, TooLargeError } from "./errors";
 import { normaliseGuidePath } from "./path";
 import type { KnowledgeReader } from "./reader";
@@ -208,7 +210,13 @@ export function createFieldGuideRouteHandler(
       return finish(
         new Response(body, {
           status: 200,
-          headers: fieldGuideHeaders({ ok: true, contentType, capability: capabilityUrl }),
+          headers: fieldGuideHeaders({
+            ok: true,
+            contentType,
+            capability: capabilityUrl,
+            // D-39: only a capability-authorised font, never a session one.
+            fontCors: guard.auth === "capability" && isFieldGuideFontFile(fileName),
+          }),
         }),
         "ok",
       );
