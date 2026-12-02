@@ -1,0 +1,65 @@
+/* ArtifactState — /DESIGN.md §3.12. A dashed panel (the §5.9 empty-state shape)
+   with a 500 13.5px heading, muted body copy and mono paths. The error variant
+   swaps the dashed --rule border for a solid --st-fail tint and adds Retry plus
+   the code in --faint mono small print. Dark tokens only (D-21). */
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 28px 20px;
+  border: 1px dashed var(--rule);
+  border-radius: 10px;
+}
+
+.error {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--st-fail) 45%, transparent);
+  background: color-mix(in srgb, var(--st-fail) 6%, transparent);
+}
+
+.heading {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  font-size: 13.5px;
+  color: var(--color-text);
+}
+
+.body {
+  margin: 0;
+  max-width: 64ch;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--color-text);
+}
+
+.link {
+  color: var(--color-accent-300);
+  text-decoration: none;
+}
+
+.link:hover {
+  color: var(--color-accent-400);
+  text-decoration: underline;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.errorCode {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--faint);
+}
