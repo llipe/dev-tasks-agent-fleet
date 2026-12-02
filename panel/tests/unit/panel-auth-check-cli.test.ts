@@ -108,7 +108,7 @@ describe("panel-auth-check CLI — exit-code contract (release gate)", () => {
     expect(r.stderr).toMatch(/WEBHOOK_PROBE_TOKEN/);
   });
 
-  it("exits 0 and reports pending (S-223) when the field-guide route answers 404 (S-222)", () => {
+  it("exits 1 when the field-guide probes answer 404 — check 7 is active (S-222)", () => {
     const p = join(dir, "field-guide-404.json");
     writeFileSync(
       p,
@@ -118,8 +118,9 @@ describe("panel-auth-check CLI — exit-code contract (release gate)", () => {
       }),
     );
     const r = run(p);
-    expect(r.status).toBe(0);
-    expect(r.stdout + r.stderr).toMatch(/pending \(S-223\)/);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/field-guide/i);
+    expect(r.stdout + r.stderr).not.toMatch(/PENDING/);
   });
 
   it("exits 1 when a field-guide file is served to an unauthenticated request (S-222)", () => {

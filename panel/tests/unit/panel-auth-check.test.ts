@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import * as gateModule from "@/scripts/panel-auth-check.mjs";
 import {
   checkEnvNames,
   checkFieldGuideUnauthorized,
@@ -11,7 +12,6 @@ import {
   evaluateAuthGate,
   extractSecretNames,
   FIELD_GUIDE_PROBE_PATHS,
-  FIELD_GUIDE_PROBES_PENDING,
   REQUIRED_AUTH_ENV_NAMES,
 } from "@/scripts/panel-auth-check.mjs";
 
@@ -449,12 +449,12 @@ describe("evaluateAuthGate — the release-gate verdict (both directions)", () =
  * S-222 (#516, D-30) — the two field-guide assertions: an unauthenticated GET of
  * `/api/repositories/<id>/field-guide/<sha>/index.html` and `…/a.webp` must be 401.
  *
- * Only 401 passes. A 404 means the request reached routing before any auth
- * decision; a 200 means the file was served anonymously. While the route does
- * not exist yet (S-223), the assertions are PENDING: a 404 is reported as
- * "pending (S-223)" and does not fail the gate. Every other outcome — 200, 302,
- * 500, a network error, a missing probe — fails even while pending. S-223 task
- * 5.6 sets `FIELD_GUIDE_PROBES_PENDING = false`, which makes the same 404 fail.
+ * ACTIVE from S-222 (planner refinement of D-30 / TC-222-08). The proxy decides
+ * 401 from the missing session BEFORE routing, so a correct deployment answers
+ * 401 on both paths even before the field-guide route exists (S-223). Only 401
+ * passes. A 404 means the request reached routing with no auth decision — the
+ * exact matcher regression S-222 fixes — so it fails. A 200 means a file was
+ * served anonymously. There is no pending allowance.
  */
 describe("S-222 field-guide release-gate assertions (TC-222-06…08)", () => {
   const PATHS = ["index", "image"] as const;
@@ -468,29 +468,28 @@ describe("S-222 field-guide release-gate assertions (TC-222-06…08)", () => {
     );
   });
 
-  it("is pending until S-223 lands (S-223 task 5.6 flips this to false)", () => {
-    expect(FIELD_GUIDE_PROBES_PENDING).toBe(true);
+  it("has no pending mechanism (check 7 is active)", () => {
+    expect("FIELD_GUIDE_PROBES_PENDING" in gateModule).toBe(false);
+    expect("pending" in evaluateAuthGate(GATE_INPUT_OK)).toBe(false);
   });
 
-  describe("TC-222-06 a 401 passes, pending or not", () => {
-    for (const pending of [true, false]) {
-      for (const which of PATHS) {
-        it(`${which}: 401 → ok (pending=${pending})`, () => {
-          const r = checkFieldGuideUnauthorized({ status: 401 }, { which, pending });
-          expect(r.ok).toBe(true);
-          expect(r.pending).toBe(false);
-        });
-      }
+  describe("TC-222-06 a 401 passes", () => {
+    for (const which of PATHS) {
+      it(`${which}: 401 → ok`, () => {
+        const r = checkFieldGuideUnauthorized({ status: 401 }, { which });
+        expect(r.ok).toBe(true);
+        expect(r.reason).toBeNull();
+      });
     }
 
-    it("the gate verdict passes with both probes at 401 (active)", () => {
-      const v = evaluateAuthGate(GATE_INPUT_OK, { fieldGuidePending: false });
+    it("the gate verdict passes with both probes at 401", () => {
+      const v = evaluateAuthGate(GATE_INPUT_OK);
       expect(v.pass).toBe(true);
-      expect(v.pending).toEqual([]);
+      expect(v.reasons).toEqual([]);
     });
   });
 
-  describe("TC-222-07 anything but 401 fails once active", () => {
+  describe("TC-222-07 anything but 401 fails", () => {
     const BAD: Array<[string, unknown]> = [
       ["200", { status: 200 }],
       ["404", { status: 404 }],
@@ -503,7 +502,7 @@ describe("S-222 field-guide release-gate assertions (TC-222-06…08)", () => {
     for (const which of PATHS) {
       for (const [label, probe] of BAD) {
         it(`${which}: ${label} → fail`, () => {
-          const r = checkFieldGuideUnauthorized(probe, { which, pending: false });
+          const r = checkFieldGuideUnauthorized(probe, { which });
           expect(r.ok).toBe(false);
           expect(r.reason).toMatch(/field-guide/i);
         });
@@ -511,54 +510,42 @@ describe("S-222 field-guide release-gate assertions (TC-222-06…08)", () => {
     }
 
     it("a 200 is reported as served anonymously", () => {
-      const r = checkFieldGuideUnauthorized({ status: 200 }, { which: "image", pending: false });
+      const r = checkFieldGuideUnauthorized({ status: 200 }, { which: "image" });
       expect(r.reason).toMatch(/anonymous|unauthenticated/i);
     });
 
     it("the gate verdict fails when either probe is not 401", () => {
       for (const which of PATHS) {
-        const v = evaluateAuthGate(
-          { ...GATE_INPUT_OK, fieldGuideProbes: { ...FIELD_GUIDE_OK, [which]: { status: 404 } } },
-          { fieldGuidePending: false },
-        );
+        const v = evaluateAuthGate({
+          ...GATE_INPUT_OK,
+          fieldGuideProbes: { ...FIELD_GUIDE_OK, [which]: { status: 404 } },
+        });
         expect(v.pass, which).toBe(false);
-      }
-    });
-
-    it("while pending, every outcome except 404 still fails (pending excuses only the missing route)", () => {
-      for (const which of PATHS) {
-        for (const [label, probe] of BAD.filter(([l]) => l !== "404")) {
-          const r = checkFieldGuideUnauthorized(probe, { which, pending: true });
-          expect(r.ok, `${which} ${label}`).toBe(false);
-        }
       }
     });
   });
 
-  describe("TC-222-08 pending: a 404 is reported, not failed", () => {
+  describe("TC-222-08 a 404 fails the gate (no pending allowance)", () => {
     const INPUT_404 = {
       ...GATE_INPUT_OK,
       fieldGuideProbes: { index: { status: 404 }, image: { status: 404 } },
     };
 
-    it("reports both as pending (S-223) and leaves the verdict passing", () => {
-      const v = evaluateAuthGate(INPUT_404, { fieldGuidePending: true });
-      expect(v.pass).toBe(true);
-      expect(v.reasons).toEqual([]);
-      expect(v.pending).toHaveLength(2);
-      for (const note of v.pending) expect(note).toMatch(/pending \(S-223\)/);
-    });
-
-    it("the default (no override) uses FIELD_GUIDE_PROBES_PENDING", () => {
+    it("fails the verdict with one reason per probe, naming the matcher regression", () => {
       const v = evaluateAuthGate(INPUT_404);
-      expect(v.pass).toBe(FIELD_GUIDE_PROBES_PENDING);
-    });
-
-    it("the same input FAILS once the pending flag is removed", () => {
-      const v = evaluateAuthGate(INPUT_404, { fieldGuidePending: false });
       expect(v.pass).toBe(false);
       expect(v.reasons).toHaveLength(2);
-      expect(v.pending).toEqual([]);
+      for (const reason of v.reasons) {
+        expect(reason).toMatch(/404/);
+        expect(reason).toMatch(/before auth|matcher/i);
+        expect(reason).not.toMatch(/pending/i);
+      }
+    });
+
+    it("cannot be excused by a caller-supplied pending override", () => {
+      // The old `fieldGuidePending` option is gone; passing it changes nothing.
+      const evaluate = evaluateAuthGate as (input: unknown, opts?: unknown) => { pass: boolean };
+      expect(evaluate(INPUT_404, { fieldGuidePending: true }).pass).toBe(false);
     });
   });
 });
