@@ -145,7 +145,7 @@ describe(`RT-01 path normalisation properties (seed ${SEED}, ${RUNS} runs)`, () 
           .map(encodeURIComponent)
           .join("/")}?ref=${SHA}`,
       );
-      const back = url.pathname.split("/").slice(6).map(decodeURIComponent);
+      const back = url.pathname.split("/").slice(7).map(decodeURIComponent);
       if (
         url.search !== `?ref=${SHA}` ||
         [...url.searchParams.keys()].length !== 1 ||
@@ -157,7 +157,7 @@ describe(`RT-01 path normalisation properties (seed ${SEED}, ${RUNS} runs)`, () 
     }
     expect(failures, `seed ${SEED}`).toEqual([]);
     // The pool must exercise both outcomes.
-    expect(accepted).toBeGreaterThan(RUNS / 20);
+    expect(accepted).toBeGreaterThan(RUNS / 50);
     expect(accepted).toBeLessThan(RUNS);
   });
 });

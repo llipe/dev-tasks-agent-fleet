@@ -160,6 +160,7 @@ describe("proxy matcher — path table MT-01…MT-27 (TC-222-01, AC1, AC2)", () 
  */
 const CAP = "1796126400.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE";
 const FG = `/api/repositories/${UUID}/field-guide/${SHA}`;
+const LETTER_UUID = "3f9b1c2e-8a4d-4c6b-9e1f-2a3b4c5d6e7f";
 
 const CAPABILITY_TABLE: Row[] = [
   {
@@ -212,7 +213,7 @@ const CAPABILITY_TABLE: Row[] = [
   {
     id: "CAP-09",
     paths: [
-      `/api/repositories/${UUID.toUpperCase()}/field-guide/${SHA}/~cap.${CAP}/index.html`,
+      `/api/repositories/${LETTER_UUID.toUpperCase()}/field-guide/${SHA}/~cap.${CAP}/index.html`,
       `/api/repositories/${UUID}/field-guide/${SHA.toUpperCase()}/~cap.${CAP}/index.html`,
       `/api/repositories/${UUID.slice(1)}/field-guide/${SHA}/~cap.${CAP}/index.html`,
       `/api/repositories/${UUID}/field-guide/${SHA.slice(1)}/~cap.${CAP}/index.html`,

@@ -22,7 +22,7 @@ import {
 // later) sets 60 min, which is what is pinned here.
 
 const IKM = "service-role-key-for-tests-0000000000000000";
-const REPO = "11111111-1111-4111-8111-111111111111";
+const REPO = "3f9b1c2e-8a4d-4c6b-9e1f-2a3b4c5d6e7f";
 const OTHER_REPO = "33333333-3333-4333-8333-333333333333";
 const SHA = "bbcd538c8e72b8c175046e27cc8f907076331401";
 const OTHER_SHA = "0123456789abcdef0123456789abcdef01234567";
