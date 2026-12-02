@@ -160,6 +160,30 @@ byte-identical, and `tests/helpers/graph-fixtures.ts` loads them. Regenerate
 The randomized tactic RT-06 (`graph-schema.property.test.ts`, seed 518001)
 replays the same way.
 
+The repository page (S-225 / #519: `app/(panel)/repositories/[id]/page.tsx`,
+`components/{Tabs,ArtifactState}.tsx`, `components/repositories/RepositoryTabs.tsx`,
+`lib/domain/repository-tab.ts`, `lib/knowledge/artifact-state.ts`) is tested at
+Layer 2 in `tests/component/repository-page.test.tsx`, which awaits the async
+server component with `next/navigation`'s `notFound` mocked to throw, fake
+`@/lib/supabase/queries` reads and a fake `@/lib/knowledge/reader`, then renders
+the result. Deferred promises prove the HEAD and runs reads start before either
+resolves (TC-225-18), and a sentinel scan of the static HTML and of every prop in
+the returned element tree keeps tokens, key ARNs and installation ids out
+(TC-225-19). Panels other than the selected one carry `hidden`, so queries into
+them pass `{ hidden: true }`. `Tabs`, `ArtifactState`, `RepositoryTabs` (with a
+`history.replaceState` spy) and the `RepositoryTable`/`Sidebar` additions have
+their own component tests; the graph envelope mapping (CT-04) is Layer 1 in
+`tests/unit/knowledge/artifact-state.test.ts`, and the inline route config is a
+static read in `tests/unit/pages/repository-page-static.test.ts`. The randomized
+tactic RT-08 (`tests/component/tab-param.property.test.ts`, seed 519001)
+replays the same way. Layer 2.5 TC-225-09 extends
+`tests/integration/filtered-runs.test.ts`. The Wave B real-server scenarios
+(E2E-B-03, -05…-09, and the graph route's 404 for an unknown repository) are in
+`tests/e2e/repository-wave-b.spec.ts`; they need no GitHub stub, and E2E-B-06
+relies on the `webServer`'s fake AWS credentials making the key read fail. Its
+1,024 px check (E2E-B-05, D-35) measures `document.documentElement`, so an
+absolutely positioned element outside a scroll container fails it.
+
 Tests for `dependency-update` live in `tests/unit/` and `tests/component/`
 (pytest markers), with shared fixtures centralized in `tests/conftest.py`;
 `tests/fixtures/` (`.gitkeep` only) is the intended, currently-empty home for

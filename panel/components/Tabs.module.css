@@ -1,0 +1,52 @@
+/* Tabs — /DESIGN.md §3.11. Underline tabs on the --rule baseline; the active tab
+   takes --color-text and a 2px --color-accent underline. The scroller owns
+   horizontal overflow so a narrow content column scrolls the tabs, never the
+   page (D-35). Dark tokens only (D-21). */
+.tabs {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.scroller {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  /* The baseline is an inset shadow, painted under the tabs, so the active
+     underline sits on it without being clipped by the overflow box. */
+  box-shadow: inset 0 -1px 0 var(--rule);
+}
+
+.list {
+  display: flex;
+  gap: var(--space-2);
+  width: max-content;
+}
+
+.tab {
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  white-space: nowrap;
+  padding: 8px 10px 9px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--color-text);
+}
+
+.active {
+  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+}
+
+.panel {
+  min-width: 0;
+  padding-top: var(--space-6);
+}
