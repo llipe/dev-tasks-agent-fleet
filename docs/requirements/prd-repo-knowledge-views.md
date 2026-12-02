@@ -6,6 +6,7 @@
 | ------- | ---------- | --------------------------------------------------------------------------------------------------------- | ---------------- |
 | 1.0     | 2026-11-26 | Initial version from the WHAT-phase grilling (D-01–D-17, `workstream/decisions-repo-knowledge-views.md`). | product-engineer |
 | 1.1     | 2026-11-26 | Approved by Llipe. Vocabulary terms appended to `docs/domain/ubiquitous-language.md` (context `panel`); rows now `existing`. Foundation-doc note updated after the FR-45 migration. | product-engineer |
+| 1.5     | 2026-12-02 | FR-14 and FR-20 aligned with what shipped and with decisions confirmed by Llipe (drift reconciliation after the Waves A–B rollup audit): "Open full screen" opens the route through a panel page that mints a short-lived capability, and the frame chrome may show a Reload control once that capability expires (D-38); a report that exists but cannot be read leaves the graph shown and says so (D-41). No change of intent. | product-engineer |
 | 1.4     | 2026-12-01 | AC-13 and §11 amended (D-35, confirmed by Llipe): the repository page works at the panel's 1,024 px minimum width (`/DESIGN.md` §9); no 390 px requirement for the panel page. Field guides keep their own 390 px page rule (FR-23). | product-engineer |
 | 1.3     | 2026-11-30 | Design Mode reconciliation (D-32, confirmed by Llipe): FR-11 route pinned to a commit (`[sha]`, D-25); FR-4 placeholder wording; FR-10 link target; AC-4 sends raw paths (DF-17, DF-18). | product-engineer |
 | 1.2     | 2026-11-26 | FR-21, AC-13 and §11 amended: the panel is dark-only, so the viewer follows the panel theme and new colours are tokens; a panel light theme is out of scope (D-21). | product-engineer |
@@ -100,7 +101,7 @@ sequenceDiagram
 - **FR-11.** Field-guide files **MUST** be served by an authenticated route `/api/repositories/[id]/field-guide/[sha]/[...path]`, pinned to a commit (D-25), that fetches the file per FR-6, sets the content type from the extension, and refuses any path that resolves outside `docs/field-guide/` (D-07).
 - **FR-12.** Every field-guide response **MUST** carry a restrictive Content-Security-Policy: no `connect-src` to the panel origin, external scripts and fonts only from the artifact-allowed CDNs (cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com, Google Fonts) (D-07).
 - **FR-13.** The tab **MUST** render the guide in an `<iframe sandbox="allow-scripts allow-popups">` — never `allow-same-origin` — pointed at the route's `index.html`. Relative links, extra pages and assets **MUST** resolve through the same route. The panel **MUST NOT** rewrite guide HTML (D-07).
-- **FR-14.** Panel chrome around the frame **MUST** be limited to the commit/date banner, the staleness indicator, and an "Open full screen" link to the route (D-07).
+- **FR-14.** Panel chrome around the frame **MUST** be limited to the commit/date banner, the staleness indicator, an "Open full screen" link that opens the route in a new tab (through a panel page that mints a fresh, short-lived capability, D-38), and, once the frame's capability has expired, a Reload control (D-07, D-38).
 - **FR-15.** The tab **MUST** show staleness: the date of the last commit under `docs/field-guide/` and the number of commits the default branch has moved since. Above 30 days **or** 100 commits it **MUST** switch to the warning treatment. It is advisory: no block, no notification (D-11).
 
 ### 7.4 Dependency graph tab (Wave C)
@@ -109,7 +110,7 @@ sequenceDiagram
 - **FR-17.** The viewer **MUST** declare the graphify `schema_version` range it supports and show an explicit "unsupported graph format" error, naming the found and supported versions, for anything else (D-08).
 - **FR-18.** The viewer **MUST** provide: node search by label; filters by `file_type` and `relation`; `INFERRED` and `AMBIGUOUS` edges hidden by default with a toggle; click-to-focus on a node's neighbourhood; a link from a focused node to `source_file` on GitHub at the rendered commit (D-08).
 - **FR-19.** Above a node threshold (set in the spec), the viewer **MUST** open in a community-aggregated view and let the user expand a community (D-08).
-- **FR-20.** When `GRAPH_REPORT.md` exists, the viewer **MUST** render it as sanitised Markdown in a side panel (no raw HTML) (D-08).
+- **FR-20.** When `GRAPH_REPORT.md` exists, the viewer **MUST** render it as sanitised Markdown in a side panel (no raw HTML) (D-08). If it exists but cannot be read (GitHub failure) or is too large, the graph **MUST** still render and the side panel says why (D-41).
 - **FR-21.** The viewer **MUST** use `/DESIGN.md` tokens and follow the panel's theme, which is dark-only today. New colours (node colour by `file_type`, edge style by `confidence`) **MUST** be defined as tokens so a future light theme only adds values (D-08, D-21).
 
 ### 7.5 `repo-knowledge` skill (Wave A, `llipe/dev-tasks`)
@@ -295,6 +296,8 @@ None at WHAT level. HOW-phase items are listed in §12.
 | D-21 | Viewer follows the dark-only panel theme; colours as tokens; no panel light theme                              |
 | D-35 | Repository page works at the panel's 1,024 px minimum; no 390 px requirement                                    |
 | D-32 | Design Mode reconciliation: route pinned to a commit; FR-4/FR-10 wording; raw-path AC-4                         |
+| D-38 | Frame assets authorised by a short-lived capability URL; "Open full screen" through a minting page; Reload on expiry |
+| D-41 | A report read failure never hides the graph                                                                    |
 
 ## Vocabulary
 

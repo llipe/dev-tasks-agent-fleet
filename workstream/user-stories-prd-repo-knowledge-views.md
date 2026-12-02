@@ -5,13 +5,14 @@
 | Version | Date       | Summary                                                                                          | Author           |
 | ------- | ---------- | ------------------------------------------------------------------------------------------------ | ---------------- |
 | 1.0     | 2026-11-28 | Initial stories from spec v1.0 / PRD v1.2. S-216–S-232 across Waves A–D.                          | product-engineer |
+| 1.6     | 2026-12-02 | Drift reconciliation after the Waves A–B rollup audit (spec v1.6; D-40–D-43 confirmed by Llipe). S-222 AC3: release-gate check 7 is active from S-222 (D-37). S-224 AC4: the success envelope includes `reportOmitted`. S-226: frame via capability URL minted on the server, mounted only when shown (D-40), "Open full screen" through the opener, Reload re-mints after expiry, reader bytes never mutated, no `pending` (D-42). S-227: Graph tab fetches on demand (D-40); report upstream failure returns 200 with `reportOmitted: "upstream_error"` (D-41, route change + tests); route 401/404 codes map to `error`; `pending` removed (D-42). S-228: source link rule for external and unlocated nodes (OI-03); report side panel message for `upstream_error`. Adds the `## Vocabulary` section (three existing terms), so the glossary section check passes. | product-engineer |
 | 1.5     | 2026-12-02 | D-38 (capability URL, resolves D-33): S-223 gains the capability AC and TC-223-38…43; S-226's frame and full-screen link use the capability page. | product-engineer |
 | 1.4     | 2026-12-01 | DF-25 amendment (D-35, PRD v1.4): S-225, S-226, S-228, S-229, S-232 check the panel page at the 1,024 px minimum, not 390 px. S-230 consumer runbook renamed (DF-37). S-223 spike adds WebKit (DF-36). | product-engineer |
 | 1.3     | 2026-11-30 | Corrections after the Design Mode refresh: S-219 AC1 allows the conditional KMS statement and adds a live read check (RF-10); source references updated (RF-11). | product-engineer |
 | 1.2     | 2026-11-30 | Design Mode reconciliation (D-32; spec v1.1, PRD v1.3): S-217 runbook name, `graph.json`-only change check, concurrency, branch reset, prerequisites; S-219 KMS check; S-220 scope comparison and mint failures; S-221 422/HEAD mapping, per-request staleness age, MiB caps; S-222 case rule; S-223 starts with the frame-asset spike, §6.1.1 normalisation, `no-store` errors, `FG_INTERNAL`, `font-src 'self'`; S-224 statuses; S-225 placeholder wording and disabled repositories; S-223/S-225 carry Wave B E2E; tests live under `panel/tests/{unit,component}`. | product-engineer |
 | 1.1     | 2026-11-28 | Published as `llipe/dev-tasks` #364–#366 and this repository #513–#526 (see `github-publication-prd-repo-knowledge-views.md`). S-232 gains "riel is registered in the panel" as AC1. | product-engineer |
 
-Source: `docs/requirements/prd-repo-knowledge-views.md` (v1.3), `workstream/specification-prd-repo-knowledge-views.md` (v1.2), `workstream/decisions-repo-knowledge-views.md` (D-01–D-34), test plan `workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md` (v1.1).
+Source: `docs/requirements/prd-repo-knowledge-views.md` (v1.5), `workstream/specification-prd-repo-knowledge-views.md` (v1.6), `workstream/decisions-repo-knowledge-views.md` (D-01–D-43), test plan `workstream/test-plan-prd-repo-knowledge-views.md` (consolidated, v1.1; the Waves A–B plan v1.1 is history).
 
 ---
 
@@ -22,7 +23,7 @@ Source: `docs/requirements/prd-repo-knowledge-views.md` (v1.3), `workstream/spec
 - **Repository per story:** Wave A stories ship in `llipe/dev-tasks`; Waves B–D ship in `llipe/dev-tasks-agent-fleet`.
 - **Discipline:** test-first; one PR per story into the wave's integration branch (`integration/repo-knowledge-wave-<x>`); one consolidated PR per repository to `main`, human-merged. DoD includes the repository's `pnpm run validate`.
 - **Test placement (DF-06):** panel tests live under `panel/tests/unit/**` (node, incl. route handlers with fakes) and `panel/tests/component/**` (jsdom). `tests/integration/**` is reserved for Layer 2.5. A test file named next to its module would never run.
-- **Test plan:** `workstream/test-plan-prd-repo-knowledge-views-waves-a-b.md` (TC IDs per story).
+- **Test plan:** `workstream/test-plan-prd-repo-knowledge-views.md` (TC IDs per story; consolidated, all waves).
 - **Abbreviations:** `pkg/` = `panel/`; `spec §N` = specification section; `FR-N`/`AC-N` = PRD v1.3.
 - **Waves (D-17):** A ∥ B; C after B; D after A and C.
 
@@ -377,7 +378,7 @@ So that field-guide images and every future API asset stay behind login.
 
 - [ ] The `proxy.ts` matcher keeps skipping lowercase image extensions outside `/api/` and never skips any path under `/api/`, whatever the case; uppercase static images stay gated (fails safe) (D-22, DF-19).
 - [ ] A Layer 1 test evaluates the exported matcher on a path table: `/logo.svg` skipped; `/api/repositories/x/field-guide/<sha>/a.webp` gated; existing public webhook route behaviour unchanged.
-- [ ] The release gate asserts 401 for unauthenticated `GET /api/repositories/<id>/field-guide/<sha>/index.html` and `…/a.webp` (D-30). The assertions are added now and pass once S-223 lands. Until then they are marked pending with a pointer to S-223.
+- [ ] The release gate asserts 401 for unauthenticated `GET /api/repositories/<id>/field-guide/<sha>/index.html` and `…/a.webp` (D-30) as check 7, **active from this story** (D-37, refines D-30): the proxy answers 401 before routing, so the check passes before S-223 lands. Only 401 passes; 200, 302, 404, 5xx and network errors fail. There is no pending mode or override.
 
 #### Testing Requirements
 
@@ -460,7 +461,7 @@ So that the client never parses an unsupported or malformed graph.
 - [ ] `GET /api/repositories/[id]/graph/[sha]` runs the same session, id and SHA checks as S-223 (spec §6.2).
 - [ ] It reads `docs/graph/graph.json` (≤ 15 MiB, else `GRAPH_TOO_LARGE` with the byte count) and the optional `GRAPH_REPORT.md` (≤ 1 MiB) (D-20).
 - [ ] It validates against `panel/lib/schema/graph-v1.schema.json` (spec §5.1). `schema_version ≠ 1` → `GRAPH_UNSUPPORTED {found, supported}`; a missing required field → `GRAPH_MALFORMED {path}` (FR-17, AC-8).
-- [ ] Success returns `{graph, report, sha, committedAt}`. Unknown extra fields are accepted.
+- [ ] Success returns `{graph, report, reportOmitted, sha, committedAt}`. `reportOmitted` is always present: `null` when the report is served or absent, `"too_large"` above 1 MiB (spec §6.2, RF-05; `"upstream_error"` is added by S-227, D-41). Unknown extra fields are accepted and passed through unchanged.
 - [ ] Compression is enabled. `Cache-Control: private, max-age=300`.
 - [ ] Statuses and bodies follow spec §6.2: 200; 404 `GRAPH_NOT_PRESENT`; 413 `GRAPH_TOO_LARGE`; 422 `GRAPH_UNSUPPORTED` (missing, `null`, non-integer or ≠ 1, checked before shape) or `GRAPH_MALFORMED {path}` (first Ajv `instancePath`); 502 `GRAPH_UPSTREAM`; 500 `GRAPH_INTERNAL`. Report > 1 MiB → `report: null, reportOmitted: "too_large"`. `committedAt` from `GET /commits/{sha}`. Unknown fields passed through. Errors `no-store` (DF-14).
 
@@ -549,18 +550,22 @@ So that I know whether to trust it.
 
 #### Acceptance Criteria
 
-- [ ] The frame uses the capability URL minted by the page (`src=/api/repositories/{id}/field-guide/{sha}/~cap.{cap}/index.html`, D-38), `sandbox="allow-scripts allow-popups"`, `referrerpolicy="no-referrer"` and a descriptive `title`. Never `allow-same-origin` (FR-13).
-- [ ] The header strip shows the short SHA (linked), the commit date, the staleness label `Updated {n} days ago · {m} commits behind` (warning token above the threshold), and "Open full screen" (`target=_blank rel=noopener noreferrer`) (FR-14, FR-15).
+- [ ] The frame uses a capability URL minted on the server for the HEAD SHA (`src=/api/repositories/{id}/field-guide/{sha}/~cap.{exp}.{mac}/index.html`, D-38, spec §8.6, §12.1), `sandbox="allow-scripts allow-popups"`, `referrerpolicy="no-referrer"` and a descriptive `title`. Never `allow-same-origin` (FR-13). Whether the capability is minted at page render or by a server action when the tab is first shown is pinned in the task list.
+- [ ] The header strip shows the short SHA (linked), the commit date, the staleness label `Updated {n} days ago · {m} commits behind` (warning token above the threshold), and "Open full screen" (FR-14, FR-15). "Open full screen" links to the opener `/repositories/{id}/field-guide/open?sha={sha}` (`target=_blank rel="noopener noreferrer"`), which mints a fresh capability and redirects; no raw capability URL is rendered for copying (D-38).
 - [ ] Missing `index.html` → `ArtifactState not-present` naming `docs/field-guide/index.html`. Upstream or credential failure → `error` with Retry (FR-10, AC-2).
 - [ ] The frame fills the content region and scrolls internally. No sideways page scroll at the panel's 1,024 px minimum (AC-13, D-35).
 - [ ] DESIGN.md: staleness label (normal and warning) documented.
+- [ ] **Mount on show (D-40).** The frame mounts only when the Field guide tab is shown. With another tab selected there is no `<iframe>` in the DOM and no request to the field-guide route. The page server-renders HEAD, staleness and runs only.
+- [ ] **Reload (D-38).** Once the capability's `exp` has passed, the tab shows a Reload control that re-renders the frame with a freshly minted capability (S-223 DR-08).
+- [ ] **Bytes are never mutated (S-221 DR-05).** Guide bytes reach the browser exactly as the reader returned them: no rewriting (FR-13), and nothing in the route or the tab writes into the shared cache entry.
+- [ ] **No `pending` (D-42).** The Field guide tab never renders the Wave B `pending` placeholder. Whichever of S-226 and S-227 lands second removes the variant from `ArtifactStateProps`, `ArtifactState.tsx`, their tests and DESIGN.md §3.12.
 
 #### Testing Requirements
 
-- **Unit Tests (jsdom):** label text and warning class at 30/31 days and 100/101 commits; iframe attributes (no `allow-same-origin`).
+- **Unit Tests (jsdom):** label text and warning class at 30/31 days and 100/101 commits; iframe attributes (no `allow-same-origin`); capability `src`; no iframe while another tab is selected; opener link; Reload after expiry with an injected clock; no `pending` state.
 - **Manual/UI Testing:** riel-shaped fixture renders; full screen opens in a new tab.
-- **Edge-Case Matrix:** guide committed at HEAD (0 behind); guide absent; retry after upstream error.
-- **Acceptance-Criteria Mapping:** AC1–AC5 → `FieldGuideTab.test.tsx`; E2E in S-229.
+- **Edge-Case Matrix:** guide committed at HEAD (0 behind); guide absent; retry after upstream error; tab first shown after the capability expired.
+- **Acceptance-Criteria Mapping:** AC1–AC9 → `FieldGuideTab.test.tsx`, `repository-page.test.tsx` and the field-guide route tests; E2E in S-229. New test cases TC-226-21…25 (test plan v1.1).
 - **Execution Commands:** `pnpm run test:unit`.
 
 #### Files to Create/Modify
@@ -593,21 +598,27 @@ So that I can see the shape of the code at a glance.
 - [ ] Above 1,500 nodes, opens in the community view: super-nodes sized by member count and labelled by their highest-degree member, with aggregated weighted edges. Enter or click expands a community. At or below 1,500 nodes, shows the full graph (FR-19, D-20).
 - [ ] ForceAtlas2 runs in a web worker, stopping on settle or at 3 s. Positions are cached per `(repoId, sha)` for the session.
 - [ ] Node colour by `file_type` and edge style by `confidence` come from new tokens `--graph-node-{code,rationale,concept,other}`, `--graph-edge-{extracted,inferred,ambiguous}`, `--graph-focus`, `--graph-dim` (dark values) added to `tokens.css` and DESIGN.md (FR-21, D-21).
-- [ ] Error states from S-224 render via `ArtifactState` (`too-large` with size, `unsupported` with versions, `malformed` with path) (FR-17, AC-8).
+- [ ] Error states from S-224 render via `ArtifactState` (`too-large` with size, `unsupported` with versions, `malformed` with path) (FR-17, AC-8). 404 `GRAPH_NOT_FOUND` and 401 `GRAPH_UNAUTHORIZED` render `error` with their code, never `not-present` (spec §8.4).
 - [ ] The header strip shows the short SHA, the commit date and `graphify_version`.
+- [ ] **On-demand load (D-40).** The page never reads `graph.json` on the server. The Graph tab fetches `/api/repositories/{id}/graph/{sha}` from the browser (server-resolved HEAD SHA) when the tab is first opened, or on mount when the page opens on `?tab=graph`, and keeps the answer for the page view: switching away and back makes no second request.
+- [ ] **Report upstream failure (D-41).** The graph route changes: a GitHub or credential failure reading `GRAPH_REPORT.md` returns 200 with `report: null, reportOmitted: "upstream_error"`, and the graph is served. The failure is not remembered (the next request reads the report again). A failure on `graph.json` or on the commit date still returns 502 `GRAPH_UPSTREAM`. Route tests cover each failure class (spec §6.2).
+- [ ] **No `pending` (D-42).** The Graph tab never renders the Wave B `pending` placeholder; whichever of S-226 and S-227 lands second removes the variant from `ArtifactStateProps`, `ArtifactState.tsx`, their tests and DESIGN.md §3.12.
 
 #### Testing Requirements
 
 - **Unit Tests:** community collapse (member counts, labels, aggregated edges); missing-endpoint drop count; threshold 1,500 vs 1,501.
-- **Integration Tests (jsdom, sigma mocked at the module boundary):** state rendering per envelope.
+- **Integration Tests (jsdom, sigma mocked at the module boundary):** state rendering per envelope, incl. `GRAPH_NOT_FOUND` and `GRAPH_UNAUTHORIZED`; fetch on first open only.
+- **Route Tests (L2):** report read failing upstream (503, `CredentialError`, `TokenScopeError`) → 200 with `reportOmitted: "upstream_error"`; not remembered; `graph.json` and commit-date failures still 502.
+- **Page Tests (L2):** server render makes no graph read, for every `?tab=`.
 - **Manual/UI Testing:** this repository's D-18 graph (5,482 nodes) interactive within 2 s on a laptop.
 - **Edge-Case Matrix:** zero nodes; single community; one huge community.
-- **Acceptance-Criteria Mapping:** AC1–AC8 → `graph-model.test.ts`, `GraphViewer.test.tsx`; visual check in S-229.
+- **Acceptance-Criteria Mapping:** AC1–AC8 → `graph-model.test.ts`, `GraphViewer.test.tsx`; AC9 → `GraphViewer.test.tsx`, `repository-page.test.tsx`; AC10 → `graph-route.test.ts`; AC11 → static scan; visual check in S-229. New test cases TC-227-28…32 (test plan v1.1).
 - **Execution Commands:** `pnpm run test:unit`, `pnpm run audit`.
 
 #### Files to Create/Modify
 
 - `panel/components/graph/{GraphViewer,GraphCanvas}.tsx`, `panel/lib/graph/{model,community,layout.worker}.ts`, `panel/styles/tokens.css`, `DESIGN.md`, `panel/package.json`
+- `panel/lib/knowledge/graph.ts` (D-41), `panel/lib/knowledge/artifact-state.ts`, `panel/components/ArtifactState.tsx` (D-42), `panel/app/(panel)/repositories/[id]/page.tsx` (D-40)
 
 #### Definition of Done Checklist
 
@@ -632,15 +643,15 @@ So that I can judge the blast radius of a change.
 - [ ] Search: case-insensitive prefix and substring on `label`, top 20, `/` shortcut. Selecting a result focuses the node (FR-18).
 - [ ] Filters: `file_type` and `relation` multi-selects. INFERRED/AMBIGUOUS hidden by default, with a toggle (FR-18).
 - [ ] Focus highlights the node and its 1-hop neighbourhood and dims the rest. Esc clears it.
-- [ ] The side panel lists incoming and outgoing relations as text (accessibility alternative), with a link to `https://github.com/{full_name}/blob/{sha}/{source_file}#L{n}` (FR-18, AC-7).
-- [ ] With nothing focused, the side panel renders `GRAPH_REPORT.md` as Markdown with raw HTML disabled and links set to `target=_blank rel=noopener noreferrer` (FR-20).
+- [ ] The side panel lists incoming and outgoing relations as text (accessibility alternative), with a link to `https://github.com/{full_name}/blob/{sha}/{source_file}#L{n}` (FR-18, AC-7), built by the spec §8.5 rule (OI-03): **no link** when `source_file` is `""` (external nodes; 389 on this repository's graph); **no `#L` anchor** unless `source_location` matches `^L\d+$` (`null`, `""`, absent or any other shape → the link without an anchor).
+- [ ] With nothing focused, the side panel renders `GRAPH_REPORT.md` as Markdown with raw HTML disabled and links set to `target=_blank rel=noopener noreferrer` (FR-20). With `report: null` it says why, from `reportOmitted`: no report, report too large, or report could not be read (`"upstream_error"`, D-41).
 - [ ] Toolbar and side panel are keyboard-operable. At the panel's 1,024 px minimum the side panel stays beside the canvas without sideways page scroll (D-35).
 
 #### Testing Requirements
 
-- **Unit Tests:** search ranking; filter predicate; link builder (with and without `source_location`).
+- **Unit Tests:** search ranking; filter predicate; link builder (with and without `source_location`; `source_file: ""`; `source_location` `null`, `""`, absent, `L42`, `L12-L20`).
 - **Integration Tests (jsdom):** keyboard flow; Markdown sanitisation (a `<script>` in the report renders as text, no element).
-- **Edge-Case Matrix:** search with no hits; label with regex characters; node with no neighbours; report absent.
+- **Edge-Case Matrix:** search with no hits; label with regex characters; node with no neighbours; report absent, too large or unreadable; external node; node with an empty or missing location.
 - **Acceptance-Criteria Mapping:** AC1–AC6 → `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`.
 - **Execution Commands:** `pnpm run test:unit`, `pnpm run audit`.
 
@@ -933,3 +944,11 @@ None.
 - [x] No separate read-only GitHub App (S-220 uses the fleet App).
 - [x] No changes to `llipe/riel` (S-232 only reads it).
 - [x] No panel light theme (S-227 tokens are dark only).
+
+## Vocabulary
+
+| Term               | Status in glossary | Bounded context | Definition (proposals only) | Forbidden synonyms (proposals only) |
+| ------------------ | ------------------ | --------------- | --------------------------- | ----------------------------------- |
+| Knowledge artifact | existing           | panel           |                             |                                     |
+| Field guide        | existing           | panel           |                             |                                     |
+| Dependency graph   | existing           | panel           |                             |                                     |
