@@ -1,0 +1,213 @@
+# Implementation Plan - Control Tower, Wave B (Tower)
+
+## Changelog
+
+| Version | Date       | Summary                                                                 | Author           |
+| ------- | ---------- | ----------------------------------------------------------------------- | ---------------- |
+| 1.0     | 2026-12-02 | Initial plan for Wave B: stories S-229–S-234, issues #497–#502, from stories v1.5 and spec v1.4. Wave A (S-219–S-227) is merged to `main` (#538); its deploy, S-228 (#496), is pending. Open Wave A carry-forwards are attached to the stories they affect. | product-engineer |
+
+Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/decisions-control-tower.md` (D-01–D-79). Wave A plan: `workstream/tasks-control-tower-plan.md`.
+
+- **Scope:** Wave B only, selected by the owner. Existing codebase, so there is no Task 0.
+- **Order:** 1.0 (S-229) → 2.0 (S-230), then 3.0 (S-231), 4.0 (S-232) and 5.0 (S-233), which depend only on S-230, then 6.0 (S-234).
+- **Wave A dependency:** the stories document places S-228 (the Wave A deploy) before S-229. Tasks 1.0–5.0 build and test against the contract fixtures and the local stack, so they do not need it. Task 6.0's deploy **does**: S-228 must be live first.
+- **Source of truth for the read contract:** `docs/reference/tower-read-contract.md` and `panel/lib/tower/read.ts` as merged in Wave A. Stories v1.5 and spec v1.4 predate the Wave A implementation, and their write-back is open in [#543](https://github.com/llipe/dev-tasks-agent-fleet/issues/543). Where they disagree with the merged contract, the merged contract wins and the difference goes to #543.
+- **Test plan:** none exists for Wave B yet. Run `/verifier-design` for Wave B before `/planner`, so each task writes its cases first (test-first default).
+- **Design:** task 1.0 changes `/DESIGN.md` in the same PR as the components. A `ux-engineer` sketch is recommended before task 1.0 (S-229 dependency note).
+- **Integration branch:** `integration/control-tower-wave-b`. One PR per story into it; the owner merges the consolidated PR to `main`.
+- **Package tags:** `docs/tech.md` carries no package map, so the bracket names the top-level directory a sub-task changes (`panel`, `supabase`) or `repo root` for `DESIGN.md`, documents and scripts.
+- **Seed data:** none. The ingestion contract fixtures (`panel/tests/fixtures/tower/`, Wave A) seed the E2E tests by pushing through the ingest endpoint.
+- **Infrastructure:** task 6.0's deploy and live migration are an `infra-engineer` pass, approved per step. `developer` does not run them.
+
+## Relevant Files
+
+- `DESIGN.md`
+- `panel/components/tower/ResultTrack.tsx`, `NotReported.tsx`, `HierarchyRow.tsx` and their CSS modules
+- `panel/tests/unit/tower-result-track.test.tsx`
+- `panel/app/(panel)/tower/page.tsx`
+- `panel/components/tower/RepositoryBlock.tsx`, `PrdRow.tsx`, `WaveRow.tsx`, `IssueRow.tsx`
+- `panel/tests/unit/tower-rows.test.tsx`, `panel/tests/e2e/tower-hierarchy.spec.ts`
+- `panel/lib/tower/format-duration.ts`, `panel/components/tower/useTowerClock.ts`, `IssueMetrics.tsx`, `WaveMetrics.tsx`
+- `panel/tests/unit/tower-format-duration.test.ts`, `panel/tests/unit/tower-metrics.test.tsx`
+- `supabase/migrations/<ts>_tower_realtime.sql`
+- `panel/app/api/tower/stream/route.ts`, `panel/components/tower/useTowerLive.ts`
+- `panel/tests/unit/tower-live.test.ts`, `panel/tests/e2e/tower-live.spec.ts`
+- `panel/components/tower/RepositoryBlock.tsx`, `ScopeToggle.tsx`
+- `panel/tests/e2e/tower-stale-scope.spec.ts`
+- `panel/tests/e2e/tower-*.spec.ts`, `panel/tests/integration/tower-timing.test.ts`
+- `docs/tech.md`, `docs/product.md`, `docs/runbooks/control-tower.md`, `docs/roadmap.md`
+- `infra/changes/<date>-control-tower-wave-b/`
+
+## Tasks
+
+- [ ] 1.0 Implement Story S-229: DESIGN.md contract and components for the stage/step track — [#497](https://github.com/llipe/dev-tasks-agent-fleet/issues/497)
+
+  > Note: As the owner, I want each wave and issue drawn as a track of eight positions whose result I can read at a glance, so that a gap or a failure stands out.
+
+  - [ ] 1.1 [repo root, panel] Add the stage/step track section to `/DESIGN.md`: the eight-stage wave track, the eight-step issue track (seven with no wave), result colours and labels, "not reported", and the hierarchy row (D-08, D-09, D-20, D-31)
+  - [ ] 1.2 [repo root, panel] Write the component tests for `ResultTrack`, `NotReported` and `HierarchyRow` before the components
+  - [ ] 1.3 [repo root, panel] Build `ResultTrack`, `NotReported` and `HierarchyRow` with token-only CSS modules
+  - [ ] 1.4 [repo root, panel] Add the three components to the dev gallery (`panel/app/(panel)/dev/gallery/`), which stays 404 in production
+  - [ ] 1.5 [repo root, panel] Migration: none. UI only
+  - [ ] 1.6 [repo root, panel] Verify Acceptance Criterion: `/DESIGN.md` documents the track (node, connector, the five results plus "not reported", gap label, overflow scroll), the collapsible hierarchy row, the stale treatment and the "not reported" value style, with a changelog row.
+  - [ ] 1.7 [repo root, panel] Verify Acceptance Criterion: `ResultTrack` renders eight nodes from a names list and a cell map, or seven when told to merge the last two.
+  - [ ] 1.8 [repo root, panel] Verify Acceptance Criterion: Each of `passed`, `failed`, `skipped`, `in_progress`, `pending` and a missing cell renders a distinct icon and text label; no state is distinguishable by color alone.
+  - [ ] 1.9 [repo root, panel] Verify Acceptance Criterion: A `skipped` node shows its reason; a connector shows its gap label, or nothing when the gap is `null`.
+  - [ ] 1.10 [repo root, panel] Verify Acceptance Criterion: Every node is keyboard-focusable and exposes name, result and observed time to assistive technology.
+  - [ ] 1.11 [repo root, panel] Verify Acceptance Criterion: No new color token is added unless `/DESIGN.md` §2.4 cannot express a state, and then it is added there first.
+  - [ ] 1.12 [repo root, panel] Unit Tests: render each state; seven-node mode; reason and gap label; accessible names
+  - [ ] 1.13 [repo root, panel] Manual/UI Testing: a dev route under `/dev` showing every state, at narrow and wide widths, keyboard only
+  - [ ] 1.14 [repo root, panel] Edge-Case Matrix: all eight missing; very long reason; gap of seconds, days, and `null`
+  - [ ] 1.15 [repo root, panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-11, AC-12 (rendering half) → component tests)
+  - [ ] 1.16 [repo root, panel] Run Tests: `pnpm --filter panel run test:unit`
+  - [ ] 1.17 [repo root, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+
+- [ ] 2.0 Implement Story S-230: The hierarchy: repository → PRD → wave → issue with rollups — [#498](https://github.com/llipe/dev-tasks-agent-fleet/issues/498)
+
+  > Note: As the owner, I want to open a repository and see its PRDs, their waves and their issues with where each stands, so that I know the state of the work without opening GitHub.
+
+  - [ ] 2.1 [panel] Write `panel/tests/e2e/tower-hierarchy.spec.ts`, seeded by pushing the contract fixtures through `POST /api/tower/ingest` (D-09, D-27, D-39, D-44, D-58, D-60, D-73)
+  - [ ] 2.2 [panel] Build the repository block and the PRD, wave and issue rows on the read contract
+  - [ ] 2.3 [panel] Add the "No PRD" group after the PRDs and the "No wave" group inside each PRD (D-39)
+  - [ ] 2.4 [panel] Keep the expanded rows in the URL
+  - [ ] 2.5 [panel] Add the "hide" action per PRD, wave and issue and the "show hidden" toggle per repository. They are Server Actions on the static `/tower` route only, under S-226's import guard (S-220 D-4), and they set or clear `hidden_at` and never delete data
+  - [ ] 2.6 [panel] Carry-forward from Wave A (S-225): render an issue's `models: []` as "not reported", and show each linked pull request's `observed_at`. The token-state indicator waits on [#544](https://github.com/llipe/dev-tasks-agent-fleet/issues/544) and is not in this story unless decided there
+  - [ ] 2.7 [panel] Migration: none. UI only
+  - [ ] 2.8 [panel] Verify Acceptance Criterion: `/tower` renders each repository as a collapsible block with its PRD and issue counts and last-reported time; Wave A's settings remain reachable.
+  - [ ] 2.9 [panel] Verify Acceptance Criterion: A PRD row shows name, status, waves shipped of total, issues shipped of total, a progress bar and last activity (AC-9).
+  - [ ] 2.10 [panel] Verify Acceptance Criterion: A wave row shows the eight-stage track, "n of m issues shipped" on Build, and expands to its issues (AC-9, AC-10).
+  - [ ] 2.11 [panel] Verify Acceptance Criterion: An issue row shows number, title and the eight-step track, or seven when it has no wave (AC-12); Build shows sub-tasks done of total, Fidelity audit shows the drift count, Coverage gate shows its value and reason (AC-11).
+  - [ ] 2.12 [panel] Verify Acceptance Criterion: Issues with no PRD appear in a "No PRD" group after the PRDs.
+  - [ ] 2.13 [panel] Verify Acceptance Criterion: Any `null` in the contract renders as "not reported", never as 0, empty or passed (AC-14).
+  - [ ] 2.14 [panel] Verify Acceptance Criterion: Which rows are expanded is kept in the URL, so a reload keeps the tree open.
+  - [ ] 2.15 [panel] Verify Acceptance Criterion: Titles and other pushed text render as text; a pull-request link is rendered only for an `https://github.com/` URL.
+  - [ ] 2.16 [panel] Verify Acceptance Criterion: The first render calls the read module directly and matches the endpoint's shape.
+  - [ ] 2.17 [panel] Verify Acceptance Criterion: Each PRD, wave and issue row has a "hide" action, and the repository block a "show hidden" toggle; a hidden item stays hidden across pushes until shown again, and hiding never deletes data (FR-28, D-58, D-60).
+  - [ ] 2.18 [panel] Unit Tests: row components from contract fixtures; URL expansion state
+  - [ ] 2.19 [panel] Manual/UI Testing: push the fixtures locally and walk the tree at `/tower`
+  - [ ] 2.20 [panel] Edge-Case Matrix: repository with no PRD; PRD with no wave; wave with no issue; 200 issues in one wave; markup in a title
+  - [ ] 2.21 [panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-9, AC-10, AC-11, AC-12, AC-14 → `tower-hierarchy.spec.ts` and component tests)
+  - [ ] 2.22 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
+  - [ ] 2.23 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+
+- [ ] 3.0 Implement Story S-231: Times and counts on issue and wave rows — [#499](https://github.com/llipe/dev-tasks-agent-fleet/issues/499)
+
+  > Note: As the owner, I want each issue to show how long each step took, how long it has waited on me and how often a gate was repeated, so that I can see where the process loses time.
+
+  - [ ] 3.1 [panel] Write the formatting and clock tests (`tower-format-duration.test.ts`, `tower-metrics.test.tsx`) before the code (D-13, D-34, D-43, D-46)
+  - [ ] 3.2 [panel] Implement `panel/lib/tower/format-duration.ts` and `useTowerClock`
+  - [ ] 3.3 [panel] Show the metrics on issue and wave rows: time per step, elapsed, waiting on you, rework, pull requests and events, and the wave rollups
+  - [ ] 3.4 [panel] Migration: none. UI only
+  - [ ] 3.5 [panel] Verify Acceptance Criterion: Each connector between two steps shows the gap from the contract, formatted (`< 1m`, `16m`, `9h 35m`, `3d 4h`).
+  - [ ] 3.6 [panel] Verify Acceptance Criterion: An issue row shows elapsed, waiting on you, rework, pull requests as links, event count and workflow agents as tags.
+  - [ ] 3.7 [panel] Verify Acceptance Criterion: A wave row shows elapsed, blocked count, the age of its oldest open issue, and its rework and pull-request totals.
+  - [ ] 3.8 [panel] Verify Acceptance Criterion: Elapsed on an open issue, and waiting on an issue currently blocked, advance in the browser without a refetch, at least every 30 seconds.
+  - [ ] 3.9 [panel] Verify Acceptance Criterion: Rework 2 is shown for an issue with one failed gate and one audit with drift (AC-13).
+  - [ ] 3.10 [panel] Verify Acceptance Criterion: Waiting on you reads "not reported" when no block was ever reported, and a duration (which may be `0m`) when one was (AC-14).
+  - [ ] 3.11 [panel] Verify Acceptance Criterion: A shipped issue shows its final elapsed time and does not tick.
+  - [ ] 3.12 [panel] Unit Tests: duration formatting; ticking from an anchor with a fake clock; "not reported" versus zero
+  - [ ] 3.13 [panel] Manual/UI Testing: watch an open issue for a minute
+  - [ ] 3.14 [panel] Edge-Case Matrix: gap of 0 seconds; negative gap arrives as `null`; issue blocked now; 30-day elapsed; tab hidden then shown
+  - [ ] 3.15 [panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-13, AC-14 → component tests and `tower-hierarchy.spec.ts`)
+  - [ ] 3.16 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
+  - [ ] 3.17 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+
+- [ ] 4.0 Implement Story S-232: Live updates: change-marker stream, refetch, polling fallback — [#500](https://github.com/llipe/dev-tasks-agent-fleet/issues/500)
+
+  > Note: As the owner, I want the page to change when a push arrives without reloading it, so that I can leave it open while a crew works.
+
+  - [ ] 4.1 [supabase, panel] Write the unit tests for change grouping and the polling fallback (`tower-live.test.ts`) first (D-12, D-14, D-24, D-27)
+  - [ ] 4.2 [supabase, panel] Write the migration that adds `tower_change_markers` (and no other tower table) to the `supabase_realtime` publication
+  - [ ] 4.3 [supabase, panel] Implement the stream route `GET /api/tower/stream` behind the panel login, with route segment config inline
+  - [ ] 4.4 [supabase, panel] Implement `useTowerLive` and wire it to the page: a marker change triggers a read-contract refetch of that repository only; without Realtime it falls back to polling
+  - [ ] 4.5 [supabase, panel] Write `panel/tests/e2e/tower-live.spec.ts`
+  - [ ] 4.6 [supabase, panel] Carry-forward from Wave A (PE-9, [#543](https://github.com/llipe/dev-tasks-agent-fleet/issues/543)): a rejected push does not bump `tower_change_markers`, so the rejection counters do not refresh live. Decide with product-engineer whether they should, and test the chosen behaviour
+  - [ ] 4.7 [supabase, panel] Migration: record rollback and impact notes in the PR (remove the table from the publication; the page falls back to polling)
+  - [ ] 4.8 [supabase, panel] Migration: apply locally with `supabase db reset` and verify that `pg_publication_tables` lists `tower_change_markers` only. The live apply is task 6.0, after explicit owner confirmation
+  - [ ] 4.9 [supabase, panel] Verify Acceptance Criterion: `tower_change_markers` is added to the Realtime publication; no other tower table is.
+  - [ ] 4.10 [supabase, panel] Verify Acceptance Criterion: `GET /api/tower/stream` is a `text/event-stream` that emits `changed` with `{ repository, seq }` after an accepted push and a heartbeat every 25 seconds; unauthenticated it returns 401.
+  - [ ] 4.11 [supabase, panel] Verify Acceptance Criterion: With `/tower` open, an accepted push for a visible repository changes its block without a reload (AC-15).
+  - [ ] 4.12 [supabase, panel] Verify Acceptance Criterion: Several signals inside one second cause one refetch per repository.
+  - [ ] 4.13 [supabase, panel] Verify Acceptance Criterion: A refetch failure keeps the last good data and marks the block with an error and its time.
+  - [ ] 4.14 [supabase, panel] Verify Acceptance Criterion: When the stream errors, the page shows "live updates paused", polls every 30 seconds, and resumes the stream when it can.
+  - [ ] 4.15 [supabase, panel] Verify Acceptance Criterion: The stream carries no tower content, only the repository name and a counter.
+  - [ ] 4.16 [supabase, panel] Unit Tests: signal grouping; fallback state machine with a fake `EventSource`
+  - [ ] 4.17 [supabase, panel] Integration Tests: an accepted push bumps the marker (already in S-222); stream 401
+  - [ ] 4.18 [supabase, panel] Manual/UI Testing: two browser tabs and `curl` pushes
+  - [ ] 4.19 [supabase, panel] Edge-Case Matrix: stream drops mid-refetch; push for a collapsed repository; push for a repository registered after page load; 50 pushes in one second
+  - [ ] 4.20 [supabase, panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-15 → `tower-live.spec.ts`)
+  - [ ] 4.21 [supabase, panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
+  - [ ] 4.22 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+
+- [ ] 5.0 Implement Story S-233: Stale repositories and the Recent / Everything scope — [#501](https://github.com/llipe/dev-tasks-agent-fleet/issues/501)
+
+  > Note: As the owner, I want a repository that has gone quiet to be marked stale, and finished work to stay out of my way unless I ask for it, so that I trust what is on screen and it stays readable.
+
+  - [ ] 5.1 [panel] Write `panel/tests/e2e/tower-stale-scope.spec.ts` first (D-14, D-15, D-29, D-35, D-44)
+  - [ ] 5.2 [panel] Show the stale treatment on a repository whose last accepted push is older than its threshold (panel default, or the repository's override), driven by `last_accepted_at` only (D-35)
+  - [ ] 5.3 [panel] Add the Recent / Everything scope control and keep it in the URL
+  - [ ] 5.4 [panel] Carry-forward from Wave A (S-225 D-5, [#541](https://github.com/llipe/dev-tasks-agent-fleet/issues/541)): render the `rejected_since` fallback for a repository that never had a push accepted, as the read contract documents it
+  - [ ] 5.5 [panel] Migration: none. UI only
+  - [ ] 5.6 [panel] Verify Acceptance Criterion: A repository the contract marks `stale` shows a "stale" pill and its last-reported time, and its body is dimmed but readable and expandable (AC-16).
+  - [ ] 5.7 [panel] Verify Acceptance Criterion: A repository with no open work is never shown stale (AC-17).
+  - [ ] 5.8 [panel] Verify Acceptance Criterion: The scope control defaults to Recent and offers Everything; the choice is in the URL and survives a reload.
+  - [ ] 5.9 [panel] Verify Acceptance Criterion: With Recent, an issue shipped more than 14 days ago is hidden; with Everything it is shown with its times and counts (AC-18).
+  - [ ] 5.10 [panel] Verify Acceptance Criterion: A live refetch keeps the selected scope.
+  - [ ] 5.11 [panel] Unit Tests: stale rendering; scope in URL
+  - [ ] 5.12 [panel] Integration Tests: covered by S-225
+  - [ ] 5.13 [panel] Manual/UI Testing: date a fixture's last push 25 hours back
+  - [ ] 5.14 [panel] Edge-Case Matrix: stale and never pushed (empty state wins); stale with Everything; override threshold of 1 hour
+  - [ ] 5.15 [panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-16, AC-17, AC-18 → `tower-stale-scope.spec.ts`)
+  - [ ] 5.16 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
+  - [ ] 5.17 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+
+- [ ] 6.0 Implement Story S-234: Wave B close: full E2E pass, documentation, live deploy — [#502](https://github.com/llipe/dev-tasks-agent-fleet/issues/502)
+
+  > Note: As the owner, I want Wave B verified end to end and live, with the documents current, so that the Control Tower is usable on real work as soon as the CLI can sync.
+
+  - [ ] 6.1 [panel, repo root] Write the consolidated E2E scenario across `tower-*.spec.ts` (D-30, D-53)
+  - [ ] 6.2 [panel, repo root] Run the timing report on a generated 500-issue fixture (`panel/tests/integration/tower-timing.test.ts`)
+  - [ ] 6.3 [panel, repo root] Update `docs/tech.md`, `docs/product.md` and `docs/runbooks/control-tower.md` for Wave B
+  - [ ] 6.4 [panel, repo root] Infra pass with `infra-engineer`, approved per step: apply S-232's publication migration and deploy the panel through a `panel-v*` release that the owner publishes. `developer` does not run it
+  - [ ] 6.5 [panel, repo root] Update the Wave B row in `docs/roadmap.md`
+  - [ ] 6.6 [panel, repo root] Migration: request explicit owner confirmation before the live `db push` of S-232's publication migration; record the revert plan first (D-53)
+  - [ ] 6.7 [panel, repo root] Migration: verify the applied state on the live project (`pg_publication_tables`)
+  - [ ] 6.8 [panel, repo root] Verify Acceptance Criterion: The E2E suite covers, in one seeded scenario, AC-9 to AC-12, AC-14 to AC-18 and AC-23, and is green in CI.
+  - [ ] 6.9 [panel, repo root] Verify Acceptance Criterion: The integration suite reports the measured ingest and tree-read timings against the targets of spec §11.
+  - [ ] 6.10 [panel, repo root] Verify Acceptance Criterion: `docs/tech.md`, `docs/product.md` and `docs/runbooks/control-tower.md` describe the hierarchy page, the stream and the fallback.
+  - [ ] 6.11 [panel, repo root] Verify Acceptance Criterion: The publication migration is applied live after owner confirmation, the panel is deployed and the release gate passes.
+  - [ ] 6.12 [panel, repo root] Verify Acceptance Criterion: On the live panel, a hand-made snapshot renders as a hierarchy and a following event changes it without a reload.
+  - [ ] 6.13 [panel, repo root] Verify Acceptance Criterion: `docs/roadmap.md` Wave B row is updated in the consolidated PR.
+  - [ ] 6.14 [panel, repo root] Integration Tests: the timing report on a generated 500-issue fixture
+  - [ ] 6.15 [panel, repo root] Manual/UI Testing: the live proof above
+  - [ ] 6.16 [panel, repo root] Edge-Case Matrix: deploy before the publication migration (page polls; acceptable); migration before deploy (no effect)
+  - [ ] 6.17 [panel, repo root] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (the AC list above → `tower-*.spec.ts`)
+  - [ ] 6.18 [panel, repo root] Run Tests: `pnpm --filter panel run validate`, `pnpm --filter panel run test:e2e`, `scripts/verify-panel-auth.sh`
+  - [ ] 6.19 [panel, repo root] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+
+## Decisions Consumed
+
+| ID   | Decision (short form) |
+| ---- | --------------------- |
+| D-08 | Issue pipeline of eight steps with five possible results |
+| D-09 | Wave ladder of eight stages recorded per stage; the PRD is a rollup; issues without a PRD group under "No PRD" |
+| D-12 | Embedding is out of scope; one documented read contract is kept |
+| D-13 | Metrics: time per step, elapsed, waiting on the owner, rework, PRs, events, cost; unreported is never zero |
+| D-14 | Live updates, last-reported time, stale flag after 24 hours with open work |
+| D-15 | Summaries kept permanently; raw events pruned 90 days after ship; default view is open work plus 14 days |
+| D-20 | The CLI sends results with evidence; the panel computes times, rework and rollups |
+| D-24 | Change-marker signal, then a refetch through the read contract; polling fallback |
+| D-27 | Read contract as HTTP endpoints computed by one server module the page also calls |
+| D-29 | Panel-wide stale threshold with an optional per-repository override |
+| D-30 | Wave A ships visible with registration and tokens; additive migrations; infra pass and runbook |
+| D-31 | Seven specification terms; "result", not "status"; `tower` prefix |
+| D-34 | Rework and waiting recomputed from a time-ordered observation log |
+| D-35 | Only accepted pushes keep a repository fresh; rejected-since shown |
+| D-39 | `Prd.no_wave_issues` group, counted in PRD rollups |
+| D-43 | Only a `block_cleared` event, or a default-branch snapshot newer by `content_observed_at` that no longer reports the block; the interval closes at that snapshot's `content_observed_at`. |
+| D-44 | Rollups always count every non-removed child, whatever the scope. |
+| D-46 | `pull_request_linked` carries `observed_at`. |
+| D-53 | Extensions (`pg_cron`, Realtime) before the migration push; function execute privileges after it. |
+| D-58 | Snapshots never remove items (supersedes D-32) |
+| D-60 | Abandoned items hidden by hand (`hidden_at`), excluded unless `show_hidden` |
+| D-73 | `buildRepositoryTree` and the tree endpoint take `show_hidden` (`true` or `false`, default `false`; any other value is 400). |
