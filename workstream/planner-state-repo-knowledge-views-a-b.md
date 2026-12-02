@@ -25,12 +25,12 @@
 | 6 | S-222 | fleet #516 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `c54625d` | story/S-222-api-gate |
 | 7 | S-223 | fleet #517 | ⏸ Paused — D-33 resolved by D-38 (capability URL); resumes at task 5.0b after S-224/S-225 | — | story/S-223-field-guide-route (local, 49826c8) |
 | 8 | S-224 | fleet #518 | ✅ Merged (fidelity High / Minor; coverage PASS measured) | `35c9799` | story/S-224-graph-route |
-| 9 | S-225 | fleet #519 | ⏳ Pending | — | — |
+| 9 | S-225 | fleet #519 | ✅ Merged (fidelity High / Minor; coverage PASS L1–2; E2E + TC-225-09 not run) | `934cd00` | story/S-225-repository-page |
 | — | S-219 | fleet #513 | ⛔ Excluded (needs AWS; user runs `/infra-engineer` elsewhere) | — | — |
 
 ## Current Position
 
-- Next story: S-225 (repository page); S-223 resumes at 5.0b (D-38)
+- Next story: S-223 resumes at task 5.0b (D-38 capability URL)
 - Last merge: S-218 → `4457aa8` (dev-tasks) — Wave A complete on the session branch
 - dev-tasks session branch HEAD: 4457aa8
 - fleet session branch HEAD: 293b73b (after S-220 merge; planner commits follow)
@@ -56,3 +56,6 @@
 - 2026-12-02: Llipe chose the capability URL for D-33 and to continue with S-224/S-225. Recorded D-38; spec v1.4 §12.1, stories v1.5, task 5.0b (commit c2ebe59).
 - 2026-12-02 S-224: test-first visible (441ef1c before c876a5c); QA PASS (graph.ts/route-guards.ts 100% statements; +23 security-negative tests 0449369); audit High / Minor (ec49294, workstream/fidelity-report-S-224.md); merged `35c9799`; panel validate green (2,577 tests). getClaims helper moved to lib/auth/claims-check.ts (spec §7; gate tests unchanged). RF-03–RF-06 settled in the task list.
 - S-224 open items: spec write-back F-02 (§8.2 commitDate, COMMIT_UNRESOLVED), F-03 (§5.1 source_location nullable), F-05 (§6/§6.2/§8.4 GRAPH_UNAUTHORIZED, GRAPH_NOT_FOUND, reportOmitted, RF-04 rows; S-224 AC4 text) — before S-227/S-228; F-04 (external nodes have source_file "" → S-228 link rule); F-06 (report upstream failure fails whole request — clarify); F-08 commit a route.ts wiring test (fold into S-229 E2E: anon 401 / signed-in served); F-09 TC-224-19 live gzip in S-229 or rollup; F-10 optional issue: `{}` claims treated as signed in on proxy and route. Roadmap Wave B row still 'Not started' → update at rollup. Issue #518 audit comment not posted: permission denied to the verifier; text at scratchpad/comment.md, awaiting Llipe.
+- 2026-12-02 S-225: test-first visible; manual check 7.9 on next build + scratch Supabase stub found and fixed two run-table layout defects (32abbfd); QA PASS L1–2 (+security-negative b7ce4a8); audit High / Minor (441a17d); merged `934cd00`; panel validate green (2,720 tests). Cross-repo filter verified by reading only (`.eq("repository_id")`, pre-existing from S-143).
+- S-225 open items: DR-01 spec §11/TC-225-18 (staleness after HEAD); DR-02 remove `pending` ArtifactState variant in S-226/S-227; DR-03 CadencePicker not on Tabs (confirm or refactor issue); DR-04 25-run cap → spec §10; DR-05 hidden panels do every read — revisit in S-226/S-227; DR-07 TC-225-21 390 px → 1,024 px; skill link `rel` add noopener; RunHistoryRow long branch overflow; TESTING.md E2E row says next dev; not-present skill link 404s until dev-tasks Wave A reaches main.
+- **CI gap (DR-08):** ci.yml runs only on push/PR to `main` or `integration/**`. Nothing on `claude/happy-mccarthy-xqdrco` has run Layer 2.5 or E2E (S-224 F-08, S-225 E2E-B, TC-225-09). First real run = the consolidated PR to `main` (Llipe's call). Must be green before that PR is marked ready.
