@@ -45,9 +45,15 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `panel/lib/knowledge/graph.ts` - Graph read and validation
 - `panel/lib/schema/graph-v1.schema.json` - `graph.json` v1 contract (spec §5.1)
 - `panel/lib/supabase/queries.ts` - Installation-row read
-- `panel/proxy.ts` - Matcher fix
-- `panel/tests/unit/proxy-matcher.test.ts` - Matcher path table
-- Release-gate script (path per `docs/runbooks/panel-deployment.md`) - Two 401 assertions
+- `panel/proxy.ts` - Matcher fix: `(?!api/)` on the image-extension skip; exports `PROXY_MATCHER` (S-222)
+- `panel/tests/unit/proxy-matcher.test.ts` - Matcher path table MT-01…MT-27 and TC-222-05 (S-222)
+- `panel/tests/unit/proxy-matcher.property.test.ts` - RT-05, seed 516001, 5,000 paths (S-222)
+- `panel/tests/helpers/next-matcher.ts` - Evaluates `config.matcher` through Next's own extract → compile → match pipeline (S-222)
+- `panel/tests/component/proxy-api-gate.test.ts` - TC-222-02…04, proxy decision on newly gated paths (S-222)
+- `scripts/verify-panel-auth.sh` - Release-gate wrapper: check 7 probes the two field-guide paths (S-222)
+- `panel/scripts/panel-auth-check.mjs` - `checkFieldGuideUnauthorized`, `FIELD_GUIDE_PROBE_PATHS`, `FIELD_GUIDE_PROBES_PENDING` (S-223 task 5.6 sets it to `false`) (S-222)
+- `panel/tests/unit/panel-auth-check.test.ts`, `panel-auth-check-cli.test.ts` - TC-222-06…08 (S-222)
+- `docs/runbooks/panel-deployment.md` - Gate check 7 documented (S-222, FR-49a)
 - `panel/app/api/repositories/[id]/field-guide/[sha]/[...path]/route.ts` - Field-guide route
 - `panel/app/api/repositories/[id]/graph/[sha]/route.ts` - Graph route
 - `panel/app/(panel)/repositories/[id]/page.tsx`, `page.module.css` - Repository page
@@ -130,16 +136,16 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [x] 3.14 AC-to-test mapping: AC1–AC6 → `reader.test.ts`, `lru.test.ts`, `staleness.test.ts`
   - [x] 3.15 Run Tests: `pnpm run test:unit`, `pnpm run validate`
 
-- [ ] 4.0 Implement Story S-222 - https://github.com/llipe/dev-tasks-agent-fleet/issues/516: Gate every /api path; release gate
-  - [ ] 4.1 [panel] Write a failing matcher table test (≥ 10 rows). It covers static images (skipped), `/api/**` images (gated), uppercase extensions, query strings, trailing slash, bare `/api`, and the public webhook route unchanged (D-22)
-  - [ ] 4.2 [panel] Change the `proxy.ts` matcher so the image-extension skip never applies under `/api/`. The skip stays lowercase-only (uppercase static images gated). Export the pattern for the test (D-22, DF-19)
-  - [ ] 4.3 [repo root] Add two release-gate assertions (unauthenticated `…/field-guide/<sha>/index.html` and `…/a.webp` → 401). Mark them pending with a pointer to S-223 until that story lands (D-30)
-  - [ ] 4.4 [panel] Dry-run the release gate against a local server
-  - [ ] 4.5 Verify Acceptance Criterion: `/api/**` is never skipped; static assets still are
-  - [ ] 4.6 Verify Acceptance Criterion: path-table test passes
-  - [ ] 4.7 Verify Acceptance Criterion: gate assertions present (pending until S-223)
-  - [ ] 4.8 AC-to-test mapping: AC1–AC2 → `proxy.matcher.test.ts`; AC3 → release-gate script
-  - [ ] 4.9 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+- [x] 4.0 Implement Story S-222 - https://github.com/llipe/dev-tasks-agent-fleet/issues/516: Gate every /api path; release gate
+  - [x] 4.1 [panel] Write a failing matcher table test (≥ 10 rows). It covers static images (skipped), `/api/**` images (gated), uppercase extensions, query strings, trailing slash, bare `/api`, and the public webhook route unchanged (D-22)
+  - [x] 4.2 [panel] Change the `proxy.ts` matcher so the image-extension skip never applies under `/api/`. The skip stays lowercase-only (uppercase static images gated). Export the pattern for the test (D-22, DF-19)
+  - [x] 4.3 [repo root] Add two release-gate assertions (unauthenticated `…/field-guide/<sha>/index.html` and `…/a.webp` → 401). Mark them pending with a pointer to S-223 until that story lands (D-30)
+  - [x] 4.4 [panel] Dry-run the release gate against a local server
+  - [x] 4.5 Verify Acceptance Criterion: `/api/**` is never skipped; static assets still are
+  - [x] 4.6 Verify Acceptance Criterion: path-table test passes
+  - [x] 4.7 Verify Acceptance Criterion: gate assertions present (pending until S-223)
+  - [x] 4.8 AC-to-test mapping: AC1–AC2 → `proxy-matcher.test.ts` (+ `proxy-matcher.property.test.ts`, `proxy-api-gate.test.ts`); AC3 → `panel-auth-check.test.ts` / `panel-auth-check-cli.test.ts` and `scripts/verify-panel-auth.sh` check 7
+  - [x] 4.9 Run Tests: `pnpm run test:unit`, `pnpm run validate`
 
 - [ ] 5.0 Implement Story S-223 - https://github.com/llipe/dev-tasks-agent-fleet/issues/517: Field-guide route with sandbox CSP
   - [ ] 5.0a [panel] **Spike first (DF-07, D-33).** Add a WebKit project to `panel/playwright.config.ts` (DF-36). Serve a fixture guide with an image, a stylesheet and a font through a stub route. In Chromium and WebKit via Playwright, record whether the sandboxed frame's requests carry the session cookie and pass `CORP: same-origin` (TC-223-29). If not, **stop and ask Llipe** to confirm the spec §12.1 contingency before 5.1
