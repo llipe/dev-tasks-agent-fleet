@@ -95,6 +95,20 @@ export default defineConfig({
         ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
       },
     },
+    {
+      // WebKit (S-223, DF-36): only the field-guide frame-asset spike
+      // (TC-223-29) runs here — a sandboxed frame's cookie and CORP handling is
+      // browser-specific. The rest of the suite stays on Chromium. Reuses the
+      // operator session saved by the setup project. Needs the WebKit build:
+      // `pnpm exec playwright install --with-deps webkit`.
+      name: "webkit",
+      dependencies: ["setup"],
+      testMatch: /frame-assets\.spike\.spec\.ts$/,
+      use: {
+        ...devices["Desktop Safari"],
+        storageState: OPERATOR_STORAGE_STATE,
+      },
+    },
   ],
 
   /**
