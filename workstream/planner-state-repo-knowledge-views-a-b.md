@@ -19,7 +19,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 1 | S-216 | dev-tasks #364 | ✅ Merged (fidelity High / Minor; coverage PASS) | `c0920a1` | story/S-216-repo-knowledge-skill |
 | 2 | S-217 | dev-tasks #365 | ✅ Merged (fidelity High / Minor after rework; coverage PASS) | `6391fa9` | story/S-217-graph-workflow-template |
-| 3 | S-218 | dev-tasks #366 | ⏳ Pending | — | — |
+| 3 | S-218 | dev-tasks #366 | ✅ Merged (fidelity High / Minor; coverage SKIPPED(docs-only, structural mapping)) | `4457aa8` | story/S-218-technical-writer-ownership |
 | 4 | S-220 | fleet #514 | ⏳ Pending | — | — |
 | 5 | S-221 | fleet #515 | ⏳ Pending | — | — |
 | 6 | S-222 | fleet #516 | ⏳ Pending | — | — |
@@ -30,9 +30,9 @@
 
 ## Current Position
 
-- Next story: S-218
-- Last merge: S-217 → `6391fa9` (dev-tasks)
-- dev-tasks session branch HEAD: 6391fa9
+- Next story: S-220 (Wave B)
+- Last merge: S-218 → `4457aa8` (dev-tasks) — Wave A complete on the session branch
+- dev-tasks session branch HEAD: 4457aa8
 - fleet session branch HEAD: 539690b
 
 ## Decisions Log
@@ -44,3 +44,5 @@
 - 2026-12-02 S-217: developer closeout b5f6802; QA coverage PASS (structural; 25 automated cases green incl. real graphify). Verifier audit Medium / Major: D-2 graphify exit code lost under GitHub's default shell (no pipefail). Not merged: Unintended drift on an open story routed to task-list expansion 2.24–2.27 (D-2, D-6, D-7, D-9) and sent back to the developer. D-36 records the `built_at_commit` correction to D-31. Spec §9 write-back pending (D-1 `built_at_commit`, D-8 RF-08 default-branch-only and stale-PR close).
 - 2026-12-02 S-217: rework 8781267, 57d8648, 1cc89c7 resolved D-2, D-6, D-7, D-9; delta re-audit High / Minor; merged `6391fa9`; validate shows only the 3 baseline failures (3,552 passed).
 - S-217 open items for the Wave A rollup: N-1 (jq failure inside `cmp <(…)` compares equal), N-2 (reused branch already in the default branch makes `gh pr create` fail), N-3 (mask the base64 token with `::add-mask::`), N-4 (auth header hard-coded to github.com; use `GITHUB_SERVER_URL`) — all Minor. Spec §9 write-back for D-1/D-36 (`built_at_commit`), the no-op push skip, and RF-08 (D-8). RF-08 choice and manual check 2.18 go into the consolidated PR body; 2.18 is the user's.
+- 2026-12-02 S-218: interrupted by a container restart; resumed from the uncommitted working tree; merged `4457aa8`. Wave A complete on `claude/happy-mccarthy-xqdrco` (dev-tasks); no PR to `main` yet (user's call).
+- Wave A open items for reconciliation (all Minor): S-218 D-1/D-2 (CHANGELOG under-describes the S-217 rework, graph-template CI and the Kiro fix), D-3/R-3 (agent text says every change passes the field-guide pre-PR verification), R-1 (skill's 'parallel workers' only possible from the main-thread command); S-217 N-1–N-4; S-216 DR-02, DR-04; spec §9 write-back (D-1/D-36, D-8, no-op push skip). Manual check 2.18 is the user's.

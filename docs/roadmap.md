@@ -1,12 +1,12 @@
 # Roadmap
 
-Last updated: 2026-11-28
+Last updated: 2026-12-02
 
 One row per PRD phase or wave, newest PRD first. Issue batches without a PRD are tracked in their own table below. This page indexes the PRDs, GitHub issues, and merged PRs. If it disagrees with them, they are correct and this page gets fixed.
 
 | PRD | Phase/Wave | Scope (one line) | Status | Issues/PRs | What's missing |
 | --- | --- | --- | --- | --- | --- |
-| [prd-repo-knowledge-views](requirements/prd-repo-knowledge-views.md) | Wave A — Contract and skill (`llipe/dev-tasks`) | `repo-knowledge` skill on three platforms, owned by `technical-writer`; field-guide contract + starter kit; `templates/workflows/graph.yml` + runbook; manifest and registry | Not started | llipe/dev-tasks#364–#366 (S-216–S-218) | Entire wave. Spec v1.0 and stories v1.1 written; milestone `repo-knowledge-views` not yet created |
+| [prd-repo-knowledge-views](requirements/prd-repo-knowledge-views.md) | Wave A — Contract and skill (`llipe/dev-tasks`) | `repo-knowledge` skill on three platforms, owned by `technical-writer`; field-guide contract + starter kit; `templates/workflows/graph.yml` + runbook; manifest and registry | In progress | llipe/dev-tasks#364–#366 (S-216–S-218) | Merged on `claude/happy-mccarthy-xqdrco` in llipe/dev-tasks (`4457aa8`); no PR to `main` yet. Open: consolidated PR, manual scratch-repo run of `graph.yml` (task 2.18), Minor follow-ups in the planner state file |
 | [prd-repo-knowledge-views](requirements/prd-repo-knowledge-views.md) | Wave B — Read path | Infra pass (panel role `GetSecretValue` on the fleet App key); down-scoped `contents:read` token minting; SHA-keyed artifact reader; sandboxed field-guide proxy route + CSP; `/repositories/[id]` with tabs and Agent activity | Not started | #513–#519 (S-219–S-225) | Entire wave. Spec v1.0 and stories v1.1 written; milestone `repo-knowledge-views` not yet created |
 | [prd-repo-knowledge-views](requirements/prd-repo-knowledge-views.md) | Wave C — Viewers | Field guide tab with staleness indicator; panel-native graph viewer over `graph.json`; `/DESIGN.md` updates; E2E | Not started | #520–#523 (S-226–S-229) | Entire wave. Spec v1.0 and stories v1.1 written; milestone `repo-knowledge-views` not yet created |
 | [prd-repo-knowledge-views](requirements/prd-repo-knowledge-views.md) | Wave D — Adoption | Install `graph.yml` here via the skill; `technical-writer` writes this repo's field guide; live check of agent-fleet and riel | Not started | #524–#526 (S-230–S-232) | Entire wave. Spec v1.0 and stories v1.1 written; milestone `repo-knowledge-views` not yet created |
