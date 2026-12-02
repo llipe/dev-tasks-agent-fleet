@@ -149,6 +149,13 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 
 - [ ] 5.0 Implement Story S-223 - https://github.com/llipe/dev-tasks-agent-fleet/issues/517: Field-guide route with sandbox CSP
   - [ ] 5.0a [panel] **Spike first (DF-07, D-33).** Add a WebKit project to `panel/playwright.config.ts` (DF-36). Serve a fixture guide with an image, a stylesheet and a font through a stub route. In Chromium and WebKit via Playwright, record whether the sandboxed frame's requests carry the session cookie and pass `CORP: same-origin` (TC-223-29). If not, **stop and ask Llipe** to confirm the spec §12.1 contingency before 5.1
+  - [ ] 5.0b [panel] **D-38 capability URL (resolves D-33).** Failing tests first, then implement per spec §12.1:
+    - `lib/knowledge/capability.ts`: HKDF key from `SUPABASE_SERVICE_ROLE_KEY` (info `field-guide-cap-v1`), `mint(repoId, sha, now)`, `verify(cap, repoId, sha, now)` with constant-time compare, 60-min expiry and +60 s skew bound (TC-223-38…41);
+    - route: strip `~cap.` first, then §6.1.1; session OR valid capability; invalid/expired capability → 401 `FG_CAPABILITY_INVALID` even with a session; CORP `cross-origin` on this route;
+    - proxy matcher: skip only `^/api/repositories/[0-9a-f-]{36}/field-guide/[0-9a-f]{40}/~cap\.`; extend the S-222 matcher table and RT-05 so every other `/api/**` path stays gated;
+    - full-screen page `/repositories/[id]/field-guide/open?sha=` (session required → mint → 303);
+    - no capability in logs (`auth: session|capability` only);
+    - turn the spike spec TC-223-29 into the passing outcome check (TC-223-42) with the capability URL; remove the `FIELD_GUIDE_SPIKE` stub gating once the real route lands.
   - [ ] 5.1 [panel] Write failing L1 tests (D-23):
     - path normaliser: `..`, `%2e%2e`, `..%2f`, double-encoded, `\`, NUL, absolute, empty segments;
     - CSP builder snapshot;
