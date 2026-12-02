@@ -1417,5 +1417,5 @@ OI-10), and WebKit was never available (OI-11).
 Not refreshed by this pass (a full verifier Design refresh is still recommended): §12 totals; the c1.0 S-226/S-228 AC
 summaries and rows that still say 390 px for the panel page (§4.11 AC4, TC-226-18, §4.13 AC6, TC-229-19, TC-232-14,
 EC-39); §4.12/§4.13 AC summaries for S-227 AC9–AC11 and the S-228 link rule; §10/§14/§15 finding status tables (DF-07,
-DF-25, RF-03…RF-09 are now settled by D-35, D-38 and spec v1.6); TC-232-19 ("wait past 10 min"; D-38 sets 60 min);
+DF-25, RF-03…RF-09 are now settled by D-35, D-38 and spec v1.6);
 the Waves A–B plan v1.1 file (history).
