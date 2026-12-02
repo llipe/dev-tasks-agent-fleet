@@ -1,4 +1,15 @@
+---
+name: runbook-panel-deployment
+trigger: Deploying or redeploying the panel to Fly.io, running the auth release gate against a deployed panel, changing the panel's AWS OIDC role or trust policy, or running the OIDC socket probe
+owner: operator (repository owner)
+last_verified: 2026-09-11
+related: ["scripts/verify-panel-auth.sh", "panel/scripts/panel-auth-check.mjs", "scripts/deploy-panel.sh", "panel/fly.toml", "Dockerfile.panel", "panel/scripts/fly-oidc-probe.mjs"]
+---
+
 # Operator Runbook — Panel deployment, auth release gate, and OIDC probe (auth wave: #128/S-115 + #161/S-122; go-public: #162/S-123)
+
+> **Verification record:** last end-to-end auth release gate run 2026-09-11 (public host, exit 0; see the Phase B row in the checklist). The check 7 and capability-URL sections were added on 2026-12-02 and have not yet been run against a deployed panel.
+
 
 > **What this runbook now covers.** It began as the S-115 deploy + privacy-gate + OIDC-probe
 > procedure. The Phase 2 **auth wave** (S-116…S-122) reversed the original "privacy is the only

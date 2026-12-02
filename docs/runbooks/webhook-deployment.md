@@ -2,11 +2,14 @@
 name: runbook-webhook-deployment
 trigger: Enabling webhook triggers against the live Supabase project, adding a GitHub webhook endpoint, or rotating an endpoint's signing secret
 owner: operator (repository owner)
-last_verified: 2026-10-20 — first live rollout (9 migrations pushed, bot_login set, probe endpoint created, panel v20 deployed with the 6-check gate, GitHub webhook on llipe/security-analyst-fixture, `/audit` comments fired real runs and a second one was skipped by G1)
+last_verified: 2026-10-20
 related: ["docs/runbooks/webhook-rules.md", "scripts/verify-panel-auth.sh", "scripts/deploy-panel.sh", "supabase/migrations/20261019181000_webhook_vault_config.sql", "supabase/migrations/20261019180000_webhook_schema.sql", "supabase/migrations/20261019182000_webhook_prune.sql"]
 ---
 
 # Runbook — Webhook triggers deployment
+
+> **Verification record:** first live rollout (9 migrations pushed, bot_login set, probe endpoint created, panel v20 deployed with the 6-check gate, GitHub webhook on llipe/security-analyst-fixture, `/audit` comments fired real runs and a second one was skipped by G1)
+
 
 > Operator procedure for enabling Webhook Triggers Phase 1 on the live Supabase
 > project and the deployed Fly panel. Companion to
