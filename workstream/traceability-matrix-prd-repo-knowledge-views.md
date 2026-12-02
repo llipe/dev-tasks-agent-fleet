@@ -4,6 +4,7 @@
 
 | Version | Date       | Summary                                                                                                                                                                                                                                                         | Author   |
 | ------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 1.1     | 2026-12-02 | Drift reconciliation write-back by `product-engineer` after the Waves A–B rollup audit (not a full verifier Design refresh). `Observed`/`Result` filled for S-222…S-225 from the fidelity reports only (no E2E, Layer 2.5 or WebKit row marked run). S-222-AC3 active (D-37); S-223-AC6 conditionals resolved (D-38) and a row for S-223-AC8 (capability URL, stories v1.5); S-224-AC4 `reportOmitted`; S-226 AC6–AC9, S-227 AC9–AC11 rows (stories v1.6; D-40, D-41, D-42); S-228 AC4/AC5 gain TC-228-26…29 (OI-03, D-41). AC-3 and AC-13 rows updated (D-38, D-35). §G: G-6, G-13, G-14, G-16 resolved; G-17 resolved for the page shell; G-31…G-33 added. | product-engineer |
 | 1.0     | 2026-12-01 | Consolidated matrix for the whole PRD, companion to test plan v1.0 (382 TC + 14 RT + 9 E2E-B + 10 CT = 415), PRD v1.3 (FR-1–FR-34, AC-1–AC-13, BR-1–BR-5), spec v1.2, D-01–D-34 (D-33 pending), stories v1.3 (S-216–S-232: 103 story ACs). Waves A–B rows carried from matrix v1.1; S-219 gains AC7 (RF-10). Nothing is deferred except the S-232 `LIVE` parts, marked `Live — S-232`. | verifier |
 
 > Companion to [`test-plan-prd-repo-knowledge-views.md`](test-plan-prd-repo-knowledge-views.md) v1.0. The Waves A–B
@@ -17,7 +18,7 @@
 >
 > Test IDs are defined in the test plan: TC §4, E2E-B §5, CT §6, SN §7, EC §8, RT §9; row tables PT/MT/ST/LR/SL in §4;
 > DF-01…DF-24 and their resolutions in §10; RF-01…RF-13 in §14; DF-25…DF-46 in §15. `Observed` and `Result`
-> (`Pass` / `Fail` / `Drift`) are filled in Audit Mode; every row reads "Not yet run". **Cond.** marks cases that are
+> (`Pass` / `Fail` / `Drift`) are filled in Audit Mode; c1.1 fills them for S-222…S-225 from the fidelity reports, and every other row reads "Not yet run". **Cond.** marks cases that are
 > **Conditional — only if D-33 is confirmed**; when the TC-223-29 spike passes, the audit records them
 > `N/A — spike passed`, not as missing evidence. **Live — S-232** marks a part that only the deployed panel can show.
 
@@ -66,7 +67,7 @@
 | ----- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ----------- | ----------- |
 | AC-1  | TC-225-06, -08, -09, -24, E2E-B-03, -09, TC-229-03                                                          | TC-225-03…05, -10, -26, E2E-B-07                                                                                                                              | TC-232-04                             | Not yet run | Not yet run |
 | AC-2  | TC-221-05, TC-225-12, TC-226-11, TC-229-04                                                                  | TC-221-06, -07, -32, TC-225-13, E2E-B-06, TC-226-12…15, TC-229-05                                                                                             | TC-232-06                             | Not yet run | Not yet run |
-| AC-3  | TC-223-16, -17, -27, TC-229-06; Cond. TC-223-42, TC-229-26                                                  | TC-223-29 (spike; DF-07, D-33 pending), TC-229-25                                                                                                             | TC-232-05, -07 (riel live)            | Not yet run | Not yet run |
+| AC-3  | TC-223-16, -17, -27, TC-229-06; TC-223-42, TC-229-26 (active, D-38)                                         | TC-223-29 (spike failed in Chromium → D-38; WebKit not run), TC-229-25                                                                                                             | TC-232-05, -07 (riel live)            | Not yet run | Not yet run |
 | AC-4  | TC-223-09, -33 (PT accept rows)                                                                             | TC-223-08, -26, -30…32, PT reject rows, RT-01, E2E-B-01, TC-229-07                                                                                            | —                                     | Not yet run | Not yet run |
 | AC-5  | TC-223-19, TC-226-01                                                                                        | TC-223-20, -25, RT-07, E2E-B-04, TC-226-02, -03, -04, TC-229-08…12, -25                                                                                       | TC-232-15                             | Not yet run | Not yet run |
 | AC-6  | TC-221-20 (ST-04, -07, -08), -21, -24, TC-226-06, -07 (SL-04…06), TC-229-14                                 | TC-221-20 (ST-01…03, -05, -06, -09, -10), TC-221-33, RT-03, TC-226-07 (SL-02, SL-03), TC-226-09, RT-14                                                       | —                                     | Not yet run | Not yet run |
@@ -76,7 +77,7 @@
 | AC-10 | TC-216-01, -13, -14, -16, TC-218-03, -07, TC-230-01                                                         | TC-216-02, TC-218-05                                                                                                                                          | —                                     | Not yet run | Not yet run |
 | AC-11 | TC-217-11, -12, -16, -18, -29, TC-230-06, -11                                                               | TC-217-05, -06, -10, -13, -17, -19, -26, TC-230-09, -10                                                                                                       | —                                     | Not yet run | Not yet run |
 | AC-12 | Pre-deploy proxies only: TC-229-06, TC-230-13, TC-231-08                                                    | Pre-deploy proxy: TC-229-04 (graph absent shows `not-present`)                                                                                               | **Live — S-232:** positive TC-232-01…05, -14; negative/edge TC-232-06, -07 | Not yet run | Not yet run |
-| AC-13 | TC-225-21, E2E-B-05, TC-226-18, TC-229-19                                                                   | TC-225-21 (tabs overflow inside the container), TC-229-19 (side panel stacks) — shell interpretation open (DF-25)                                             | TC-232-14                             | Not yet run | Not yet run |
+| AC-13 | TC-225-21, E2E-B-05, TC-226-18, TC-229-19                                                                   | TC-225-21 (tabs overflow inside the container), TC-229-19 (side panel beside the canvas) — at the panel's 1,024 px minimum (D-35, PRD v1.4)                                             | TC-232-14                             | Not yet run | Not yet run |
 
 ## C. Business rules
 
@@ -180,47 +181,48 @@ plus cross rows.
 
 | Story AC  | Short                                               | Test IDs                                         | Layers               | Observed    | Result      |
 | --------- | --------------------------------------------------- | ------------------------------------------------ | -------------------- | ----------- | ----------- |
-| S-222-AC1 | Matcher never skips `/api/**`; lowercase-only skip elsewhere | TC-222-01, -03, -04, -05, MT-01…27, RT-05 | L1, L2               | Not yet run | Not yet run |
-| S-222-AC2 | Path-table test incl. webhook unchanged             | TC-222-01, -02                                   | L1, L2               | Not yet run | Not yet run |
-| S-222-AC3 | Release gate 401 assertions (pending until S-223)   | TC-222-06, -07, -08, -09, TC-223-28, CT-05, E2E-B-02 | L1, INFRA-SIM, E2E | Not yet run | Not yet run |
+| S-222-AC1 | Matcher never skips `/api/**`; lowercase-only skip elsewhere | TC-222-01, -03, -04, -05, MT-01…27, RT-05 | L1, L2               | L1/L2 ran (S-222 report): MT-01…27, RT-05, TC-222-03/-04/-05 | Pass |
+| S-222-AC2 | Path-table test incl. webhook unchanged             | TC-222-01, -02                                   | L1, L2               | L1/L2 ran: TC-222-01, -02 | Pass |
+| S-222-AC3 | Release gate 401 assertions (active from S-222, D-37) | TC-222-06, -07, -08, -09, TC-223-28, CT-05, E2E-B-02 | L1, INFRA-SIM, E2E | L1 ran: TC-222-06, -07, -08 (as restated, D-37); TC-222-09/TC-223-28 probes 401 on local `next start`; E2E-B-02 not run in CI | Pass (L1, INFRA-SIM); E2E not run |
 
 ### S-223 (#517) — story IDs T-223-01…16 map as noted
 
 | Story AC  | Short                                               | Test IDs (story T-ID)                                                                       | Layers         | Observed    | Result      |
 | --------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------- | ----------- | ----------- |
-| S-223-AC1 | §6.1 checks in order and statuses, incl. §6.1.1, 422 → 404, 5 MiB, 500 `FG_INTERNAL` | TC-223-01…15 (T-01…12), -26, -27, -30…35, -37, PT-01…49, RT-01, RT-07     | L1, L2         | Not yet run | Not yet run |
-| S-223-AC2 | D-23 headers on every handler response; `no-store` on errors; proxy 401 and Next 405 exempt | TC-223-18 (T-13), -19, -20, -24, -25, -36, RT-07           | L1, L2, E2E    | Not yet run | Not yet run |
-| S-223-AC3 | Content type from the D-23 map, case-insensitive    | TC-223-10, -11, -16, -17, -21 (T-14)                                                        | L1, L2         | Not yet run | Not yet run |
-| S-223-AC4 | Error bodies are `FG_*` codes only                  | TC-223-15, -22 (T-15)                                                                       | L2             | Not yet run | Not yet run |
-| S-223-AC5 | Inline `force-dynamic`                              | TC-223-23 (T-16)                                                                            | L1             | Not yet run | Not yet run |
-| S-223-AC6 | First task: frame-asset spike; stop for D-33 on failure (v1.2) | TC-223-29; Cond. TC-223-38…43                                                    | E2E (Cond.: L1, L2, E2E, INFRA-SIM) | Not yet run | Not yet run |
-| S-223-AC7 | Wave B E2E: unauthenticated 401s, raw-path traversal (v1.2) | E2E-B-01, E2E-B-02, E2E-B-04                                                        | E2E            | Not yet run | Not yet run |
+| S-223-AC1 | §6.1 checks in order and statuses, incl. §6.1.1, 422 → 404, 5 MiB, 500 `FG_INTERNAL` | TC-223-01…15 (T-01…12), -26, -27, -30…35, -37, PT-01…49, RT-01, RT-07     | L1, L2         | L1/L2 ran (S-223 report): route, path, PT table, RT-01, RT-07, TC-223-35, -37 | Pass |
+| S-223-AC2 | D-23 headers on every handler response; `no-store` on errors; proxy 401 and Next 405 exempt | TC-223-18 (T-13), -19, -20, -24, -25, -36, RT-07           | L1, L2, E2E    | L1/L2 ran: TC-223-18, -19, -20, -25 (c1.1 scope), -36; TC-223-24 E2E not run in CI | Pass (L1–L2); E2E not run |
+| S-223-AC3 | Content type from the D-23 map, case-insensitive    | TC-223-10, -11, -16, -17, -21 (T-14)                                                        | L1, L2         | L1/L2 ran: TC-223-10, -11, -16, -17, -21 | Pass |
+| S-223-AC4 | Error bodies are `FG_*` codes only                  | TC-223-15, -22 (T-15)                                                                       | L2             | L2 ran: TC-223-15, -22 | Pass |
+| S-223-AC5 | Inline `force-dynamic`                              | TC-223-23 (T-16)                                                                            | L1             | L1 ran: TC-223-23 | Pass |
+| S-223-AC6 | First task: frame-asset spike; stop for D-33 on failure (v1.2) | TC-223-29; TC-223-38…43 (active, D-38)                                           | E2E (then L1, L2, E2E, INFRA-SIM) | TC-223-29 ran in Chromium only: spike failed (outcome B) → D-38; WebKit never run | Drift (environmental: WebKit not run, S-223 DR-01) |
+| S-223-AC7 | Wave B E2E: unauthenticated 401s, raw-path traversal (v1.2) | E2E-B-01, E2E-B-02, E2E-B-04                                                        | E2E            | E2E-B-01, -02, -04 ran only on a scratch harness (self-reported); not run in CI | Not run (CI) |
+| S-223-AC8 | Capability URL (D-38): key, HMAC, strip `~cap.`, session OR capability, exact proxy prefix, CORP on capability URLs, opener, no capability in logs (stories v1.5) | TC-223-38…43, TC-229-26 | L1, L2, E2E, INFRA-SIM | L1/L2 ran: TC-223-38…41; TC-223-43 capability-less probes 401; TC-223-42 Chromium only on a scratch harness, not in CI | Pass (L1–L2); E2E and WebKit not run |
 
 ### S-224 (#518)
 
 | Story AC  | Short                                               | Test IDs                                                       | Layers           | Observed    | Result      |
 | --------- | --------------------------------------------------- | -------------------------------------------------------------- | ---------------- | ----------- | ----------- |
-| S-224-AC1 | Shared session, id, SHA checks                      | TC-224-01, -04, -07, -20, -21, -28                             | L1, L2           | Not yet run | Not yet run |
-| S-224-AC2 | 15 MiB / 1 MiB caps; `GRAPH_TOO_LARGE {bytes}`      | TC-224-03, -05, -06, -22                                       | L2               | Not yet run | Not yet run |
-| S-224-AC3 | Ajv v1 schema; unsupported; malformed               | TC-224-08…17 (CT-G01…G06), RT-06, CT-02                        | L1, L2           | Not yet run | Not yet run |
-| S-224-AC4 | Success envelope; extra fields accepted             | TC-224-02, -11, -23, -26, CT-04                                | L1, L2           | Not yet run | Not yet run |
-| S-224-AC5 | Compression; `Cache-Control` on success             | TC-224-18, -19                                                 | L2, INFRA-SIM    | Not yet run | Not yet run |
-| S-224-AC6 | §6.2 status table; version first; report omitted; `committedAt` source; pass-through; errors `no-store` (v1.2) | TC-224-02, -04, -06, -14, -17, -18, -23, -24…29 | L1, L2 | Not yet run | Not yet run |
+| S-224-AC1 | Shared session, id, SHA checks                      | TC-224-01, -04, -07, -20, -21, -28                             | L1, L2           | L1/L2 ran (S-224 report): TC-224-01, -28, route-guards; verifier probe of `route.ts` | Pass |
+| S-224-AC2 | 15 MiB / 1 MiB caps; `GRAPH_TOO_LARGE {bytes}`      | TC-224-03, -05, -06, -22                                       | L2               | L2 ran: TC-224-03, -05, -06, -22 | Pass |
+| S-224-AC3 | Ajv v1 schema; unsupported; malformed               | TC-224-08…17 (CT-G01…G06), RT-06, CT-02                        | L1, L2           | L1/L2 ran: TC-224-08…17, RT-06 (seed 518001) | Pass |
+| S-224-AC4 | Success envelope incl. `reportOmitted`; extra fields accepted | TC-224-02, -11, -23, -26, CT-04                                | L1, L2           | L1/L2 ran: TC-224-02, -11, -23, -26; body includes `reportOmitted` | Pass (story text written back in v1.6) |
+| S-224-AC5 | Compression; `Cache-Control` on success             | TC-224-18, -19                                                 | L2, INFRA-SIM    | TC-224-18 ran (L2); TC-224-19 (live gzip) not run (F-09) | Pass for caching; compression not verified live |
+| S-224-AC6 | §6.2 status table; version first; report omitted; `committedAt` source; pass-through; errors `no-store` (v1.2) | TC-224-02, -04, -06, -14, -17, -18, -23, -24…29 | L1, L2 | L1/L2 ran: TC-224-02, -04, -06, -14, -17, -18, -23…29 | Pass |
 
 ### S-225 (#519)
 
 | Story AC   | Short                                               | Test IDs                                        | Layers                 | Observed    | Result      |
 | ---------- | --------------------------------------------------- | ----------------------------------------------- | ---------------------- | ----------- | ----------- |
-| S-225-AC1  | Row link; sidebar prefix-active                     | TC-225-01, -02, E2E-B-03                        | L2, E2E                | Not yet run | Not yet run |
-| S-225-AC2  | Non-UUID/unknown/archived → `notFound()`            | TC-225-03, -04, -05, -26, E2E-B-07              | L2, E2E                | Not yet run | Not yet run |
-| S-225-AC3  | `Tabs`; `?tab=`; default and fallback               | TC-225-06, -07, -20, RT-08, E2E-B-08            | L2, MANUAL, E2E        | Not yet run | Not yet run |
-| S-225-AC4  | Agent activity via `getFilteredRuns`, `RunHistoryRow` | TC-225-08, -09, -10, -17, E2E-B-03            | L2, L2.5, E2E          | Not yet run | Not yet run |
-| S-225-AC5  | Placeholder card, exact wording, unlinked           | TC-225-11, -25                                  | L2                     | Not yet run | Not yet run |
-| S-225-AC6  | `ArtifactState` five variants; `not-present` links the skill | TC-225-12, -13, -17, CT-04, E2E-B-06   | L2, E2E                | Not yet run | Not yet run |
-| S-225-AC7  | Placeholder states on Field guide and Graph         | TC-225-14, -18                                  | L2                     | Not yet run | Not yet run |
-| S-225-AC8  | Breadcrumb; inline `force-dynamic`                  | TC-225-15, -16                                  | L1, L2                 | Not yet run | Not yet run |
-| S-225-AC9  | `is_enabled = false`, not archived → renders (v1.2) | TC-225-24, -26, E2E-B-09                        | L2, E2E                | Not yet run | Not yet run |
-| S-225-AC10 | Wave B E2E: page 404s and `?tab` URL state (v1.2)   | E2E-B-07, E2E-B-08                              | E2E                    | Not yet run | Not yet run |
+| S-225-AC1  | Row link; sidebar prefix-active                     | TC-225-01, -02, E2E-B-03                        | L2, E2E                | L2 ran: TC-225-01, -02; E2E-B-03 not run | Pass (L2); E2E not run |
+| S-225-AC2  | Non-UUID/unknown/archived → `notFound()`            | TC-225-03, -04, -05, -26, E2E-B-07              | L2, E2E                | L2 ran: TC-225-03, -04, -05, -26; E2E-B-07 not run | Pass (L2); E2E not run |
+| S-225-AC3  | `Tabs`; `?tab=`; default and fallback               | TC-225-06, -07, -20, RT-08, E2E-B-08            | L2, MANUAL, E2E        | L2 ran: TC-225-06, -07, RT-08 (seed 519001); TC-225-20 manual (developer-attested); E2E-B-08 not run | Pass (L2, manual); E2E not run |
+| S-225-AC4  | Agent activity via `getFilteredRuns`, `RunHistoryRow` | TC-225-08, -09, -10, -17, E2E-B-03            | L2, L2.5, E2E          | L2 ran: TC-225-08, -10, -17; TC-225-09 (L2.5) skipped; E2E-B-03 not run | Pass (L2); L2.5 and E2E not run |
+| S-225-AC5  | Placeholder card, exact wording, unlinked           | TC-225-11, -25                                  | L2                     | L2 ran: TC-225-11, -25 | Pass |
+| S-225-AC6  | `ArtifactState` five variants; `not-present` links the skill | TC-225-12, -13, -17, CT-04, E2E-B-06   | L2, E2E                | L2 ran: TC-225-12, -13, -17, CT-04; E2E-B-06 not run | Pass (L2); E2E not run |
+| S-225-AC7  | Placeholder states on Field guide and Graph         | TC-225-14, -18                                  | L2                     | L2 ran: TC-225-14, -18 (as adapted, c1.1) | Pass |
+| S-225-AC8  | Breadcrumb; inline `force-dynamic`                  | TC-225-15, -16                                  | L1, L2                 | L1/L2 ran: TC-225-15, -16 | Pass |
+| S-225-AC9  | `is_enabled = false`, not archived → renders (v1.2) | TC-225-24, -26, E2E-B-09                        | L2, E2E                | L2 ran: TC-225-24, -26; E2E-B-09 not run | Pass (L2); E2E not run |
+| S-225-AC10 | Wave B E2E: page 404s and `?tab` URL state (v1.2)   | E2E-B-07, E2E-B-08                              | E2E                    | E2E-B-07, -08 authored, never run | Not run (CI) |
 | (design)   | DESIGN.md `Tabs`, `ArtifactState`, layout; dark only | TC-225-22                                      | MANUAL                 | Not yet run | Not yet run |
 | (cross)    | AC-9 page HTML; AC-13 390 px; no migration          | TC-225-19, -21, -23, E2E-B-05                   | L1, L2, MANUAL, E2E    | Not yet run | Not yet run |
 
@@ -229,10 +231,14 @@ plus cross rows.
 | Story AC  | Short                                                         | Test IDs                                                                | Layers          | Observed    | Result      |
 | --------- | ------------------------------------------------------------- | ----------------------------------------------------------------------- | --------------- | ----------- | ----------- |
 | S-226-AC1 | Frame `src`, sandbox, referrer policy, title; never same-origin | TC-226-01, -02, -03, -04, -16, TC-229-08, -12                         | L1, L2, E2E     | Not yet run | Not yet run |
-| S-226-AC2 | Header strip: short SHA, date, staleness label, full screen   | TC-226-05…10, -20, SL-01…08, RT-14, CT-10, TC-229-14                    | L2, E2E         | Not yet run | Not yet run |
+| S-226-AC2 | Header strip: short SHA, date, staleness label, full screen via the opener | TC-226-05…10, -20, -22, SL-01…08, RT-14, CT-10, TC-229-14   | L2, E2E         | Not yet run | Not yet run |
 | S-226-AC3 | `not-present` naming `index.html`; `error` with Retry         | TC-226-11…15, TC-229-04, -05                                            | L2, E2E         | Not yet run | Not yet run |
 | S-226-AC4 | Frame fills region, scrolls inside; no sideways scroll at 390 px | TC-226-18, TC-229-19                                                 | MANUAL, E2E     | Not yet run | Not yet run |
 | S-226-AC5 | DESIGN.md staleness label (normal, warning)                   | TC-226-19                                                               | MANUAL          | Not yet run | Not yet run |
+| S-226-AC6 | Frame mounts only when the tab is shown (D-40)               | TC-226-16, -21                                                           | L2              | Not yet run | Not yet run |
+| S-226-AC7 | Reload re-mints after capability expiry (D-38)               | TC-226-23, TC-223-42                                                     | L2, E2E         | Not yet run | Not yet run |
+| S-226-AC8 | Reader bytes never mutated (S-221 DR-05)                     | TC-226-24, TC-223-16                                                     | L2              | Not yet run | Not yet run |
+| S-226-AC9 | No `pending` placeholder on the Field guide tab (D-42)        | TC-226-25, TC-227-32                                                     | L1, L2          | Not yet run | Not yet run |
 | (cross)   | AC-9 page HTML with the real tab                              | TC-226-17                                                               | L2              | Not yet run | Not yet run |
 
 ### S-227 (#521)
@@ -247,6 +253,9 @@ plus cross rows.
 | S-227-AC6 | Graph tokens in `tokens.css` and DESIGN.md                    | TC-227-18…20, -27, TC-229-21                                            | L1, MANUAL               | Not yet run | Not yet run |
 | S-227-AC7 | S-224 error states via `ArtifactState`                        | TC-227-21, -22, CT-08, TC-229-17, -18                                   | L2, E2E                  | Not yet run | Not yet run |
 | S-227-AC8 | Header strip: short SHA, date, `graphify_version`             | TC-227-23, -26                                                          | L2                       | Not yet run | Not yet run |
+| S-227-AC9 | Graph fetched on demand; no server graph read (D-40)          | TC-227-26, -28, -29                                                     | L2                       | Not yet run | Not yet run |
+| S-227-AC10 | Report upstream failure → 200 `reportOmitted: "upstream_error"` (D-41) | TC-227-30, -31, TC-228-29                                     | L2                       | Not yet run | Not yet run |
+| S-227-AC11 | `pending` variant removed (D-42)                             | TC-227-32, TC-226-25                                                    | L1, L2                   | Not yet run | Not yet run |
 | (cross)   | FR-16 no `graph.html`; BR-3 graph strings as text             | TC-227-24, -25                                                          | L1, L2                   | Not yet run | Not yet run |
 
 ### S-228 (#522)
@@ -256,8 +265,8 @@ plus cross rows.
 | S-228-AC1 | Search: case-insensitive prefix and substring, top 20, `/`    | TC-228-01…06, -25, RT-10                                                | L1, L2          | Not yet run | Not yet run |
 | S-228-AC2 | Filters; INFERRED/AMBIGUOUS hidden by default with a toggle   | TC-228-07…10, RT-11                                                     | L1, L2          | Not yet run | Not yet run |
 | S-228-AC3 | Focus 1-hop, dim the rest; Esc clears                         | TC-228-11, -12, -13                                                     | L2              | Not yet run | Not yet run |
-| S-228-AC4 | Incoming/outgoing as text; GitHub link at the SHA             | TC-228-13…17, RT-12, TC-229-15                                          | L1, L2, E2E     | Not yet run | Not yet run |
-| S-228-AC5 | Report Markdown, raw HTML off, links new tab                  | TC-228-18…22, -24, RT-13                                                | L1, L2          | Not yet run | Not yet run |
+| S-228-AC4 | Incoming/outgoing as text; GitHub link at the SHA; no link for `source_file: ""`, anchor only for `^L\d+$` (OI-03) | TC-228-13…17, -26…28, RT-12, TC-229-15 | L1, L2, E2E     | Not yet run | Not yet run |
+| S-228-AC5 | Report Markdown, raw HTML off, links new tab; `reportOmitted` messages (D-41) | TC-228-18…22, -24, -29, RT-13                           | L1, L2          | Not yet run | Not yet run |
 | S-228-AC6 | Keyboard-operable; side panel stacks at 390 px                | TC-228-05, -10, -23, TC-229-19                                          | L2, E2E         | Not yet run | Not yet run |
 
 ### S-229 (#523)
@@ -326,18 +335,18 @@ INFRA-SIM, MANUAL on real GitHub). These parts need the deployed panel, real Git
 | G-3  | TC-221-07, TC-221-03                            | Resolved               | DF-11 (as v1.1).                                                                                                     |
 | G-4  | TC-223-11, -15, -21, -24; PT-21, -22, -32       | Resolved               | As v1.1; `md`/`yaml`/`ico` types still pinned at implementation (TC-223-21).                                         |
 | G-5  | TC-224-04, -06, -10, -14, -18, -23              | Resolved               | DF-14 (as v1.1); TC-224-10/-15 depend on RF-03.                                                                      |
-| G-6  | TC-223-29; TC-223-38…43; TC-229-26; TC-232-19   | Open (D-33)            | Spike first in S-223. Outcome A: conditional rows `N/A — spike passed`. Outcome B: they become required evidence (DF-45). |
+| G-6  | TC-223-29; TC-223-38…43; TC-229-26; TC-232-19   | Resolved (D-38)        | Spike outcome B (Chromium); D-33 resolved by D-38. The rows are required evidence. TC-232-19 text still says 10 min (D-38: 60 min), left to the Design refresh. |
 | G-7  | TC-217-20, -30                                  | Resolved               | DF-01 (as v1.1). The consumer side is G-21.                                                                          |
 | G-8  | All `P/` test files                             | Resolved               | DF-06 (as v1.1); Waves C–D placement in plan §2.4.                                                                   |
 | G-9  | AC-9, FR-7                                      | Live — S-232           | DF-22: live write refusal is TC-232-09…11, now with a branch create and a control read (DF-40).                      |
 | G-10 | Wave A rows                                     | Open (process)         | DF-21: the audit reads the merged `llipe/dev-tasks` branch.                                                          |
 | G-11 | PT-19, -20, -24, -25; TC-223-08, -24; E2E-B-01; TC-229-07 | Open (RF-01)  | Framework answers recorded, not asserted to one value.                                                               |
 | G-12 | TC-223-34; PT-37                                | Open (RF-02)           | Length unit pinned at implementation.                                                                                |
-| G-13 | TC-224-01, -03, -05, -17, -29; CT-04; TC-228-22 | Open (RF-03–RF-06)     | Graph-route details not in §6.2.                                                                                     |
-| G-14 | TC-220-16                                       | Open (RF-07)           | 429 and network-error mint classes recorded.                                                                         |
+| G-13 | TC-224-01, -03, -05, -17, -29; CT-04; TC-228-22 | Resolved (spec v1.6)   | RF-03–RF-06 written into spec §6.2/§8.4 as shipped; D-41 adds `reportOmitted: "upstream_error"` (TC-227-30, TC-228-29). |
+| G-14 | TC-220-16                                       | Resolved (spec v1.6)   | RF-07: `TOKEN_MINT_RATE_LIMITED`, `TOKEN_MINT_NETWORK` and the other mint codes in spec §8.1.                          |
 | G-15 | TC-219-04, -10, -14, -15                        | Resolved (RF-10)       | Spec v1.2 §7, §12 and S-219 v1.3 allow the conditional KMS statement and add the live read (TC-219-15).              |
-| G-16 | TC-217-27, -28; TC-230-06                       | Open (RF-08)           | Dispatch on a non-default ref and an outdated open graph PR are unspecified.                                         |
-| G-17 | E2E-B-05; TC-225-21; TC-229-19; TC-232-14       | Open (DF-25)           | 390 px vs DESIGN.md's 1,024 px floor: shell in or out of scope.                                                      |
+| G-16 | TC-217-27, -28; TC-230-06                       | Resolved (spec v1.6)   | RF-08: non-default ref builds nothing; an outdated open graph PR is closed (spec §9 step 0 and step 7a).                  |
+| G-17 | E2E-B-05; TC-225-21; TC-229-19; TC-232-14       | Resolved (D-35)        | Panel page at 1,024 px; E2E-B-05 and TC-225-21 updated (c1.1). TC-229-19 and TC-232-14 text still says 390 px, left to the Design refresh. |
 | G-18 | TC-226-12, -15                                  | Open (DF-26)           | Field-guide `not-present` detection when the folder exists without `index.html`; staleness failure alone.            |
 | G-19 | TC-227-07; RT-09                                | Open (DF-27)           | Duplicate, reversed and self-loop links in a graphology graph.                                                       |
 | G-20 | TC-227-10…12; TC-228-01, -02, -06, -09, -14, -16; RT-10, RT-12 | Open (DF-28–DF-31) | Direction, community, search order and link-encoding rules pinned at implementation.                        |
@@ -351,3 +360,6 @@ INFRA-SIM, MANUAL on real GitHub). These parts need the deployed panel, real Git
 | G-28 | TC-232-16; TC-227-01, -27                       | Open (DF-42)           | Performance targets measured manually only.                                                                          |
 | G-29 | TC-232-17                                       | Open (DF-41)           | Wave A roadmap row has no closing owner in this repository.                                                          |
 | G-30 | TC-231-07                                       | Open (DF-39)           | Skill verification without the D-23 headers.                                                                         |
+| G-31 | TC-227-30                                       | Open (D-41)            | `Cache-Control` of the degraded 200 (`reportOmitted: "upstream_error"`) pinned at implementation.                     |
+| G-32 | TC-226-21, -23                                  | Open (D-40)            | Capability minted at page render or by a server action when the tab is first shown: pinned in S-226.                 |
+| G-33 | TC-228-16, -27                                  | Open (OI-03)           | Spec §8.5: no anchor unless `^L\d+$`; whether `L0` and leading zeros get one is pinned by TC-228-16 (`^L[1-9][0-9]*$` proposed). |
