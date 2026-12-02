@@ -168,6 +168,14 @@ export default proxy;
  * fails safe (spec §7, DF-19). The `_next/static`, `_next/image` and
  * `favicon.ico` exclusions are unchanged and anchored at the root.
  *
+ * One `/api/` exception (S-223 / D-38, spec §12.1): a path that starts with the
+ * exact field-guide capability prefix
+ * `/api/repositories/<36 of [0-9a-f-]>/field-guide/<40 lowercase hex>/~cap.` is
+ * skipped. A sandboxed (opaque-origin) frame sends no session cookie, so the
+ * field-guide route itself is the gate there: it verifies the capability (or a
+ * session) and answers 401 otherwise. Every other `/api/**` path stays gated,
+ * including the capability-less field-guide paths release-gate check 7 probes.
+ *
  * Next reads this object by STATIC analysis at build time, so the matcher MUST
  * stay a string literal here — an identifier or computed value is silently
  * ignored. `PROXY_MATCHER` below re-exports it for tests; it does not feed it.
@@ -175,7 +183,7 @@ export default proxy;
  */
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/repositories/[0-9a-f-]{36}/field-guide/[0-9a-f]{40}/~cap\\.|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
 

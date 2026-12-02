@@ -4,6 +4,7 @@
 
 | Version | Date       | Summary                                                                                                  | Author           |
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1.5     | 2026-12-02 | D-39: `Access-Control-Allow-Origin: *` on capability-authorised font responses only (§12.1). | product-engineer |
 | 1.4     | 2026-12-02 | §12.1 frame-asset capability URL adopted (D-38, confirmed by Llipe; resolves D-33, refines D-22/D-23): minting, URL shape, route auth, proxy exemption, CORP `cross-origin` on this route, full-screen page, expiry, logging. | product-engineer |
 | 1.3     | 2026-12-01 | §10 width rule follows PRD v1.4 (D-35): the page works at the panel's 1,024 px minimum; no 390 px requirement. §14: the S-223 spike adds a Playwright WebKit project (DF-36). | product-engineer |
 | 1.2     | 2026-11-30 | Corrections after the Design Mode refresh (no intent change): §7 and §12 allow the conditional KMS statement and add a live read check (RF-10); §2 references updated (RF-11); §14 real-server range E2E-B-01…09 (RF-13). | product-engineer |
@@ -393,6 +394,7 @@ stateDiagram-v2
   - **Route:** strips the first segment when it starts with `~cap.`, then applies §6.1.1 to the remaining segments. Auth succeeds if (a) `getClaims()` returns a session, or (b) the capability parses, is unexpired (`exp > now`, `exp ≤ now + 3,600 + 60` to bound clock skew), and its MAC verifies with a constant-time compare for this exact `repoId` and `sha`. A capability segment that is present but invalid or expired → 401 `FG_CAPABILITY_INVALID`, even with a valid session. Neither → 401 `FG_UNAUTHORIZED`.
   - **Proxy matcher (refines D-22):** additionally skips only `^/api/repositories/[0-9a-f-]{36}/field-guide/[0-9a-f]{40}/~cap\.`; the route is then the gate. Every other `/api/**` path stays gated, and gate check 7 (D-37) still expects 401 for capability-less probes.
   - **Headers (refines D-23):** this route sends `Cross-Origin-Resource-Policy: cross-origin`; everything else in D-23 is unchanged (`Referrer-Policy: no-referrer` keeps the token out of outbound Referer headers).
+  - **Fonts (D-39):** a 200 that was authorised by a capability and serves `.woff`, `.woff2`, `.ttf` or `.otf` also sends `Access-Control-Allow-Origin: *`. No other response sends any `Access-Control-Allow-*` header, and none ever sends `Access-Control-Allow-Credentials`.
   - **Full screen:** "Open full screen" points to the panel page `/repositories/{id}/field-guide/open?sha={sha}`, which requires a session, mints a fresh capability and redirects (303) to the capability URL. No raw capability URL is rendered for copying.
   - **Expiry while viewing:** once `exp` passes, further assets and navigations in the frame get 401. The tab shows a Reload control that re-renders the frame with a fresh capability.
   - **Logging:** the capability is never logged; log lines record `auth: "session" | "capability"` only.

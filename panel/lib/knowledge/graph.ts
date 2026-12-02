@@ -43,7 +43,9 @@
  * The graph text is embedded in the response as read (after one strict UTF-8
  * decode), never re-serialised: unknown fields pass through unchanged and a
  * 15 MiB graph is not stringified again. Reader bytes are never mutated
- * (DR-05). Errors are `no-store`; success is `private, max-age=300`. Nothing
+ * (DR-05). Errors are `no-store`; success is `private, max-age=300`. Every
+ * response carries `Cross-Origin-Resource-Policy: same-origin` (TC-223-41) and
+ * no `Access-Control-*` header (D-39). Nothing
  * logged or returned carries a token, an upstream body or an exception message.
  */
 
@@ -166,6 +168,8 @@ function respond(status: number, body: string, cacheControl: string): Response {
       "content-type": "application/json; charset=utf-8",
       "cache-control": cacheControl,
       "x-content-type-options": "nosniff",
+      // TC-223-41: never readable cross-origin, success and errors alike.
+      "cross-origin-resource-policy": "same-origin",
     },
   });
 }

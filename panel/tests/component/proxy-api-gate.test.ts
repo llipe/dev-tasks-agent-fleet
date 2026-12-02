@@ -90,3 +90,26 @@ describe("TC-222-04 a hung session check on a field-guide image", () => {
     expect(f.calls()).toBe(1);
   });
 });
+
+/**
+ * S-223 (#517) — TC-223-36: with no session the proxy answers the capability-less
+ * field-guide paths itself (401 JSON, `api` class). The D-23 headers are not required on
+ * this answer (documented exemption, spec §6.1); it carries no repository content and no
+ * `FG_*` code. The capability prefix never reaches the proxy (matcher skip, TC-223-40).
+ */
+describe("TC-223-36 proxy 401 on the field-guide route without a capability", () => {
+  const UUID = "3f9b1c2e-8a4d-4c6b-9e1f-2a3b4c5d6e7f";
+  it.each([
+    `/api/repositories/${UUID}/field-guide/${SHA}/index.html`,
+    `/api/repositories/${UUID}/field-guide/${SHA}/a.webp`,
+  ])("%s → 401 JSON, no FG_ code, no repository content", async (path) => {
+    const f = factory(NO_SESSION);
+    const res = await createMiddleware(f.make)(req(path));
+    expect(res.status).toBe(401);
+    expect(res.headers.get("content-type")).toMatch(/^application\/json/);
+    const text = await res.text();
+    expect(text).toBe(JSON.stringify({ error: "UNAUTHORIZED" }));
+    expect(text).not.toMatch(/FG_/);
+    expect(f.calls()).toBe(1);
+  });
+});
