@@ -505,7 +505,8 @@ window entirely (spec §15.1, R10): a public app never exists without a proven g
    SUPABASE_SERVICE_ROLE_KEY='<service role key>'   `# optional: lets the gate auto-delete a stray signup account` \
      scripts/verify-panel-auth.sh http://localhost:8080 -a dt-agent-fleet-panel
    # PASS (exit 0): env names present, protected UI → 302 /login, SSE → 401, signUp REJECTED,
-   # internal endpoint → 401, unsigned webhook → 401 (check 6 fails if WEBHOOK_PROBE_TOKEN is unset).
+   # internal endpoint → 401, unsigned webhook → 401 (check 6 fails if WEBHOOK_PROBE_TOKEN is unset),
+   # field-guide index.html and a.webp → 401 (check 7; pending until S-223 — see below).
    # FAIL (exit 1): any check fails — FIX and redeploy. The app is still private; zero exposure.
    ```
    The gate’s check 4 attempts a `signUp` for a disposable `…@release-gate.invalid` address; if
@@ -635,7 +636,8 @@ running today on the legacy anon key. `fly.toml` already declares the public `[h
    printenv NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY   # confirm it is EXPORTED (prints a value) before running
 
    ./scripts/verify-panel-auth.sh https://dt-agent-fleet-panel.fly.dev -a dt-agent-fleet-panel
-   # PASS (exit 0): env names present, protected UI → 302 /login, SSE → 401, signUp REJECTED.
+   # PASS (exit 0): env names present, protected UI → 302 /login, SSE → 401, signUp REJECTED,
+   # internal endpoint → 401, unsigned webhook → 401, field-guide files → 401 (check 7).
    ```
    > **Gotcha (recorded from a real run).** A fail-closed check 4 with the "not set" WARN almost always
    > means the vars were *set but not exported* into the gate's shell — not an app problem (checks 1–3
@@ -736,6 +738,33 @@ export SUPABASE_SERVICE_ROLE_KEY='<service role key>'   # optional, lets the gat
 
 scripts/deploy-panel.sh            # or --dry-run to print the commands without deploying
 ```
+
+### Gate check 7 — field-guide files require a session (S-222, #516)
+
+`verify-panel-auth.sh` check 7 sends two unauthenticated GETs, with no cookie:
+
+- `/api/repositories/<zero-uuid>/field-guide/<40 zeros>/index.html`
+- `/api/repositories/<zero-uuid>/field-guide/<40 zeros>/a.webp`
+
+Both must return **401**. The proxy answers 401 from the missing session before
+any routing happens, so the placeholder repository and SHA are enough and
+nothing is read. The `a.webp` probe proves the proxy matcher gates image paths
+under `/api/`. Before S-222 the matcher skipped every path ending in an image
+extension, so that request reached routing with no auth check.
+
+**Pending until S-223.** The field-guide route does not exist yet. Until S-223
+task 5.6 sets `FIELD_GUIDE_PROBES_PENDING = false` in
+`panel/scripts/panel-auth-check.mjs`, a **404** from either probe prints
+`PENDING — … pending (S-223)` and does not fail the gate. Every other non-401
+result fails it, even while pending: 200 (file served anonymously), 302, 5xx,
+or a network error. The probe paths and the pending flag both live in the
+parser, so the wrapper and the verdict cannot drift.
+
+> **Read a PENDING line as a warning.** With the S-222 matcher deployed, both
+> probes return 401 today, even without the route: a local `next start` dry
+> run on 2026-12-02 returned 401 for both. A 404 on `a.webp` therefore means
+> the matcher is skipping `/api` images again. While the check is pending the
+> gate does not fail on that, so investigate before you release.
 
 **One-time setup for the GitHub Actions path** (operator, in repo settings —
 not code):
