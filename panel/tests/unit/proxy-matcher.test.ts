@@ -152,6 +152,107 @@ describe("proxy matcher — path table MT-01…MT-27 (TC-222-01, AC1, AC2)", () 
   }
 });
 
+/**
+ * S-223 (#517) — TC-223-40: the D-38 capability exemption (spec §12.1). The proxy
+ * skips ONLY `^/api/repositories/<36 of [0-9a-f-]>/field-guide/<40 lowercase hex>/~cap\.`;
+ * the route then authorises by capability or session. Every near miss stays gated, and
+ * MT-09…MT-14 above are unchanged.
+ */
+const CAP = "1796126400.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE";
+const FG = `/api/repositories/${UUID}/field-guide/${SHA}`;
+
+const CAPABILITY_TABLE: Row[] = [
+  {
+    id: "CAP-01",
+    paths: [`${FG}/~cap.${CAP}/index.html`],
+    expected: "skipped",
+    note: "frame document",
+  },
+  { id: "CAP-02", paths: [`${FG}/~cap.${CAP}/a.webp`], expected: "skipped", note: "image asset" },
+  {
+    id: "CAP-03",
+    paths: [`${FG}/~cap.${CAP}/screens/s.png`, `${FG}/~cap.${CAP}/fonts/a.woff2`],
+    expected: "skipped",
+    note: "nested assets",
+  },
+  {
+    id: "CAP-04",
+    paths: [`${FG}/~cap.x/index.html`, `${FG}/~cap.`],
+    expected: "skipped",
+    note: "any token: the route verifies it",
+  },
+  {
+    id: "CAP-05",
+    paths: [`${FG}/index.html`, `${FG}/a.webp`],
+    expected: "gated",
+    note: "no capability (MT-13, MT-09 shape)",
+  },
+  {
+    id: "CAP-06",
+    paths: [`/api/repositories/${UUID}/graph/${SHA}`],
+    expected: "gated",
+    note: "graph route",
+  },
+  {
+    id: "CAP-07",
+    paths: [
+      `${FG}/~CAP.${CAP}/index.html`,
+      `${FG}/~capx/index.html`,
+      `${FG}/cap.${CAP}/index.html`,
+    ],
+    expected: "gated",
+    note: "prefix is exact and lower-case",
+  },
+  {
+    id: "CAP-08",
+    paths: [`${FG}/screens/~cap.${CAP}/a.webp`, `${FG}/%7Ecap.${CAP}/a.webp`],
+    expected: "gated",
+    note: "only the first segment; no encoded tilde",
+  },
+  {
+    id: "CAP-09",
+    paths: [
+      `/api/repositories/${UUID.toUpperCase()}/field-guide/${SHA}/~cap.${CAP}/index.html`,
+      `/api/repositories/${UUID}/field-guide/${SHA.toUpperCase()}/~cap.${CAP}/index.html`,
+      `/api/repositories/${UUID.slice(1)}/field-guide/${SHA}/~cap.${CAP}/index.html`,
+      `/api/repositories/${UUID}/field-guide/${SHA.slice(1)}/~cap.${CAP}/index.html`,
+      `/api/repositories/${UUID}x/field-guide/${SHA}/~cap.${CAP}/index.html`,
+      `/api/repositories/x/field-guide/${SHA}/~cap.${CAP}/index.html`,
+    ],
+    expected: "gated",
+    note: "id and sha shape exact (lower-case, 36/40 characters)",
+  },
+  {
+    id: "CAP-10",
+    paths: [
+      `/api/repositories/${UUID}/graph/${SHA}/~cap.${CAP}/index.html`,
+      `/api/repositories/${UUID}/field-guidex/${SHA}/~cap.${CAP}/index.html`,
+      `/api/runs/${UUID}/field-guide/${SHA}/~cap.${CAP}/index.html`,
+      `/x/api/repositories/${UUID}/field-guide/${SHA}/~cap.${CAP}/index.html`,
+      `/API/repositories/${UUID}/field-guide/${SHA}/~cap.${CAP}/index.html`,
+      `//api/repositories/${UUID}/field-guide/${SHA}/~cap.${CAP}/index.html`,
+    ],
+    expected: "gated",
+    note: "other routes and prefixes keep the gate",
+  },
+];
+
+describe("TC-223-40 capability exemption (D-38, spec §12.1)", () => {
+  for (const row of CAPABILITY_TABLE) {
+    for (const path of row.paths) {
+      it(`${row.id} ${path.replace(UUID, "<uuid>").replace(SHA, "<sha>").replace(CAP, "<cap>")} → ${row.expected} (${row.note})`, () => {
+        expect(isGated(path)).toBe(row.expected === "gated");
+      });
+    }
+  }
+
+  it("the source carries the exact D-38 exemption pattern", () => {
+    expect(PROXY_MATCHER).toContain(
+      "api/repositories/[0-9a-f-]{36}/field-guide/[0-9a-f]{40}/~cap\\.",
+    );
+  });
+});
+
 describe("TC-222-05 the new routes classify as `api` (401 on denial, never a redirect)", () => {
   it.each([
     `/api/repositories/${UUID}/field-guide/${SHA}/a.webp`,

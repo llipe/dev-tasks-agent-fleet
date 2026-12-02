@@ -13,6 +13,10 @@ import { mulberry32, testSeed } from "../helpers/prng";
  *   P2 a non-`/api/` path ending in a LOWER-case listed image extension is skipped;
  *   P3 a non-`/api/` path ending in an image extension with any UPPER-case letter is gated;
  *   P4 `/_next/static/**` is skipped.
+ *   P5 (S-223, D-38) a path that starts with the exact capability prefix
+ *      `/api/repositories/<uuid>/field-guide/<sha>/~cap.` is skipped, whatever follows;
+ *   P6 (S-223) any near miss of that prefix — wrong case, length, segment or position —
+ *      is gated, so P1 holds for every `/api/` path that is not a P5 path.
  *
  * The matcher is evaluated through Next's own extract → compile → match
  * pipeline (`tests/helpers/next-matcher.ts`). Replay a failure with
@@ -68,8 +72,52 @@ function randomSegments(rand: () => number): string[] {
 
 type Case = { path: string; expectGated: boolean; property: string };
 
+const HEX = "0123456789abcdef";
+const UUID_SHAPE = [8, 4, 4, 4, 12];
+
+function hex(rand: () => number, n: number): string {
+  return Array.from({ length: n }, () => HEX[Math.floor(rand() * 16)]).join("");
+}
+
+function uuid(rand: () => number): string {
+  return UUID_SHAPE.map((n) => hex(rand, n)).join("-");
+}
+
+/** A random tail after the capability prefix: token text, then 0–3 segments. */
+function capTail(rand: () => number): string {
+  const token = Array.from({ length: Math.floor(rand() * 60) }, () =>
+    pick(rand, [..."0123456789.abcXYZ-_~%"]),
+  ).join("");
+  const rest = randomSegments(rand);
+  const file = pick(rand, ["index.html", "a.webp", "style.css", "fonts/a.woff2", "x.PNG", ""]);
+  return `${token}/${[...rest, file].join("/")}`;
+}
+
+/** One mutation that takes a path out of the exact P5 shape. */
+function nearMiss(rand: () => number, id: string, sha: string): string {
+  const tail = capTail(rand);
+  switch (Math.floor(rand() * 8)) {
+    case 0:
+      return `/api/repositories/${id.replace(/^./, "A")}/field-guide/${sha}/~cap.${tail}`;
+    case 1:
+      return `/api/repositories/${id}/field-guide/${sha.slice(1)}/~cap.${tail}`;
+    case 2:
+      return `/api/repositories/${id}a/field-guide/${sha}/~cap.${tail}`;
+    case 3:
+      return `/api/repositories/${id}/field-guide/${sha}/~CAP.${tail}`;
+    case 4:
+      return `/api/repositories/${id}/field-guide/${sha}/x/~cap.${tail}`;
+    case 5:
+      return `/api/repositories/${id}/graph/${sha}/~cap.${tail}`;
+    case 6:
+      return `/api/repositories/${id}/field-guide/${sha}/%7Ecap.${tail}`;
+    default:
+      return `/api/repositories/${id}/field-guide/${sha}a/~cap.${tail}`;
+  }
+}
+
 function generate(rand: () => number): Case {
-  const kind = Math.floor(rand() * 5);
+  const kind = Math.floor(rand() * 7);
   const middle = randomSegments(rand);
   const fileBase = pick(rand, ["a", "logo", "index", "s", "favicon"]);
 
@@ -109,6 +157,16 @@ function generate(rand: () => number): Case {
       const path = `/_next/static/${[...middle, `${fileBase}.${ext}`].join("/")}`;
       return { path, expectGated: false, property: "P4 /_next/static is skipped" };
     }
+    case 5: {
+      // P5: the exact capability prefix is skipped, whatever follows.
+      const path = `/api/repositories/${uuid(rand)}/field-guide/${hex(rand, 40)}/~cap.${capTail(rand)}`;
+      return { path, expectGated: false, property: "P5 capability prefix is skipped" };
+    }
+    case 6: {
+      // P6: a near miss of the capability prefix is gated.
+      const path = nearMiss(rand, uuid(rand), hex(rand, 40));
+      return { path, expectGated: true, property: "P6 capability near miss is gated" };
+    }
     default: {
       // P1 again, specifically lower-case images under /api/ — the D-22 hole.
       const ext = pick(rand, IMAGE_EXTENSIONS);
@@ -132,7 +190,7 @@ describe(`RT-05 proxy matcher properties (seed ${SEED}, ${RUNS} runs)`, () => {
         );
       }
     }
-    expect(seenProperties.size).toBe(5);
+    expect(seenProperties.size).toBe(7);
     expect(failures.slice(0, 10), `seed ${SEED}; ${failures.length} failure(s)`).toEqual([]);
   });
 });
