@@ -146,6 +146,20 @@ RT-02 (`lru.property.test.ts`, seed 515001) and RT-03
 (`staleness-rule.property.test.ts`, seed 515002); replay with
 `TEST_SEED=<seed> pnpm --filter panel exec vitest run tests/unit/knowledge/<file> -t "<RT-id>"`.
 
+The graph route (S-224 / #518: `lib/knowledge/{graph,route-guards}.ts`,
+`lib/schema/graph-v1.schema.json`) is tested at Layer 1 in
+`tests/unit/knowledge/graph-schema.test.ts` and at Layer 2 in
+`tests/unit/api/graph-route.test.ts`, which calls the handler factory with a
+fake session and repository lookup over the real reader and the same `fetch`
+fake. The shared session/id/SHA checks have their own tests in
+`tests/unit/knowledge/route-guards.test.ts`. Graph fixtures live in
+`tests/fixtures/graph/` (provenance in its `README.md`); they are real
+graphify 0.9.120 output, listed in `.prettierignore` so they stay
+byte-identical, and `tests/helpers/graph-fixtures.ts` loads them. Regenerate
+`graphify-0.9.120-fixture.json` whenever the graphify pin is raised (CT-02).
+The randomized tactic RT-06 (`graph-schema.property.test.ts`, seed 518001)
+replays the same way.
+
 Tests for `dependency-update` live in `tests/unit/` and `tests/component/`
 (pytest markers), with shared fixtures centralized in `tests/conftest.py`;
 `tests/fixtures/` (`.gitkeep` only) is the intended, currently-empty home for

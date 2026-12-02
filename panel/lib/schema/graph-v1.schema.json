@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "graphify graph.json, schema_version 1 — the fields the panel viewer uses",
+  "description": "Spec §5.1 (D-18). Only required fields and the types of the used optional fields are constrained; every other field is allowed and passed through. The route checks schema_version before this schema runs (spec §6.2).",
+  "type": "object",
+  "required": ["graph", "nodes", "links"],
+  "properties": {
+    "graph": {
+      "type": "object",
+      "required": ["schema_version"],
+      "properties": {
+        "schema_version": { "type": "integer", "const": 1 },
+        "graphify_version": { "type": "string" }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "file_type", "community", "source_file"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "file_type": { "type": "string" },
+          "community": { "type": "integer" },
+          "source_file": { "type": "string" },
+          "source_location": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "target", "relation", "confidence"],
+        "properties": {
+          "source": { "type": "string" },
+          "target": { "type": "string" },
+          "relation": { "type": "string" },
+          "confidence": { "type": "string", "enum": ["EXTRACTED", "INFERRED", "AMBIGUOUS"] }
+        }
+      }
+    }
+  }
+}

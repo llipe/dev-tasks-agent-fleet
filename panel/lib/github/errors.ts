@@ -45,6 +45,8 @@ export type UpstreamErrorCode =
   // Reads (S-221, spec §8.2, §9). 401/403 on a read are upstream failures, not
   // credential failures: the token was minted, GitHub refused the read.
   | "HEAD_UNRESOLVED"
+  // The pinned commit's lookup (S-224, `GET /commits/{sha}`) answered 404/422.
+  | "COMMIT_UNRESOLVED"
   | "UPSTREAM_UNAUTHORIZED"
   | "UPSTREAM_FORBIDDEN"
   | "UPSTREAM_RATE_LIMITED"
