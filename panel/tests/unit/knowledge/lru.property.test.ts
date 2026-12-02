@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import { createArtifactLru, type ArtifactKey } from "@/lib/knowledge/lru";
 import { mulberry32, testSeed } from "../../helpers/prng";
 
@@ -45,9 +45,13 @@ describe("RT-02 LRU properties (seed 515001)", () => {
           }
         } else {
           const accepted = lru.set(keyOf(op.key), new Uint8Array(op.size));
-          if (op.size > CAP) {
-            expect(accepted, `seed=${seed} seq=${seq}`).toBe(false);
-          } else {
+          const expectAccepted = op.size <= CAP;
+          if (accepted !== expectAccepted) {
+            throw new Error(
+              `RT-02 seed=${seed} seq=${seq} op=${i} set accepted=${accepted}; ops=${JSON.stringify(ops)}`,
+            );
+          }
+          if (expectAccepted) {
             order = order.filter((e) => e.key !== op.key);
             let total = order.reduce((a, e) => a + e.size, 0);
             while (total + op.size > CAP) {
@@ -55,7 +59,6 @@ describe("RT-02 LRU properties (seed 515001)", () => {
               total -= evicted?.size ?? 0;
             }
             order.push({ key: op.key, size: op.size });
-            expect(accepted).toBe(true);
           }
         }
 
@@ -69,10 +72,12 @@ describe("RT-02 LRU properties (seed 515001)", () => {
           );
         }
         const sum = order.reduce((a, e) => a + e.size, 0);
-        expect(lru.totalBytes).toBe(sum);
-        expect(lru.totalBytes).toBeLessThanOrEqual(CAP);
-        for (const key of lru.keys()) {
-          expect(lru.peek(key)!.byteLength).toBeLessThanOrEqual(CAP);
+        const overCap = lru.keys().some((key) => (lru.peek(key)?.byteLength ?? 0) > CAP);
+        if (lru.totalBytes !== sum || lru.totalBytes > CAP || overCap) {
+          throw new Error(
+            `RT-02 seed=${seed} seq=${seq} op=${i} total=${lru.totalBytes} sum=${sum} ` +
+              `overCap=${overCap}; ops=${JSON.stringify(ops)}`,
+          );
         }
       }
     }
