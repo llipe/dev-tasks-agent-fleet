@@ -5,16 +5,18 @@
 | Version | Date       | Summary                                                                                              | Author   |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | -------- |
 | 1.0     | 2026-12-02 | Initial plan for Wave B (S-229–S-234, issues #497–#502) from stories v1.5, spec v1.4, PRD v1.6, decisions D-01–D-79 and task list `tasks-control-tower-wave-b-plan.md` v1.0. Designed against the read contract as merged in Wave A (`docs/reference/tower-read-contract.md` v1.0, `panel/lib/tower/read.ts`). 41 story criteria and 4 Wave A carry-forwards are numbered; 11 PRD acceptance criteria are in scope. Case ids continue Wave A's sequences (SC-09, SN-14, EC-34, RT-11); findings continue at A-47. | verifier |
+| 1.1     | 2026-12-02 | The owner accepted all nine recommendations (Q-1–Q-9) as D-80–D-88. Every conditional or proposed expected result now states the decided behaviour and cites its decision. **Retired:** TC-230-38 (D-80; carry-forward 2.6 dropped). **Rewritten:** TC-229-02, TC-229-03, TC-230-33, TC-230-35, SC-14, TC-231-02, TC-231-19, TC-231-22, TC-232-11, TC-232-21, SC-19, TC-232-17, SC-23, EC-42, EC-50, EC-51, EC-53, EC-54. **Added:** TC-230-41, TC-230-42, TC-232-25, TC-232-26, TC-232-27. The §1 null table is confirmed (D-83). §8: A-50–A-55, A-57, A-59 and A-60 resolved; A-56 and A-58 stay open (no decision needed, owners named); §8.3 is a resolution table. 197 cases. | verifier |
 
 > A test-first plan, written before the implementation. Companion:
 > [`traceability-matrix-control-tower-wave-b`](traceability-matrix-control-tower-wave-b.md).
 >
 > **Status:** Design Mode, so there is no verdict. The plan adds to the existing gates (`test`, `lint`,
 > `format:check`, `typecheck`, `audit`) and blocks nothing. Every story criterion and carry-forward has at
-> least one positive case and one negative, edge or security case. 193 cases are specified: L1 43,
-> L2 85, L2.5 18, E2E 25, REV 9, Manual 1, MV 12. Sixteen findings (A-47–A-62, §8) are
-> places where stories v1.5 or spec v1.4 disagree with the merged code or leave an input undefined. Where a
-> case depends on an open owner decision, it says so and gives the expected result for each option.
+> least one positive case and one negative, edge or security case, except S-230-CF-1, which D-80 withdrew
+> (TC-230-37 asserts the withdrawn fields are not shown). 197 cases are specified: L1 44, L2 87, L2.5 19,
+> E2E 25, REV 9, Manual 1, MV 12 (TC-230-38 retired). Sixteen findings (A-47–A-62, §8) record where stories
+> v1.5 or spec v1.4 disagree with the merged code or leave an input undefined. The nine open questions are
+> decided (D-80–D-88, §8.3), so no case carries a conditional expected result.
 
 ## 1. Source input summary
 
@@ -71,11 +73,11 @@
   is `<label>, not reported`. Exact punctuation is set by `/DESIGN.md` in S-229; the cases assert the three
   parts, not the punctuation.
 
-### Null semantics (decision of this plan, confirmation asked in A-50)
+### Null semantics (confirmed by the owner, D-83)
 
-S-230-AC-6 says any `null` renders as "not reported". In the merged contract some `null`s mean
+S-230-AC-6 says any `null` renders as "not reported"; D-83 narrows it to this table. In the merged contract some `null`s mean
 "not reported" and others mean "none" or "not yet". Rendering "not reported" for an open issue's
-`shipped_at` would be wrong, so the cases use this table.
+`shipped_at` would be wrong, so the cases use this table (D-83).
 
 | Field (merged contract)                                       | `null` means                    | The page shows                                   |
 | ------------------------------------------------------------- | ------------------------------- | ------------------------------------------------ |
@@ -157,7 +159,7 @@ attaches them to.
 | S-230-AC-8 | Pushed text renders as text; a pull-request link only for an `https://github.com/` URL | §12 security |
 | S-230-AC-9 | The first render calls the read module directly and matches the endpoint's shape | FR-14, D-27 |
 | S-230-AC-10 | Hide per PRD, wave, issue; "show hidden" per repository; hidden stays hidden across pushes; hiding never deletes | FR-28, D-58, D-60 |
-| S-230-CF-1 | Carry-forward 2.6: `models: []` as "not reported" and each pull request's `observed_at` (conflicts with the merged contract, A-51) | FR-24, FR-39 |
+| S-230-CF-1 | Carry-forward 2.6: `models: []` as "not reported" and each pull request's `observed_at`. **Withdrawn by D-80**; only the absence of the fields is asserted | FR-24, FR-39 |
 | S-230-CF-2 | Carry-forward 2.5: hide actions are Server Actions on the static `/tower` route only, under the S-220 D-4 import guard | §12 |
 | S-231-AC-1 | Each connector shows the gap, formatted (`< 1m`, `16m`, `9h 35m`, `3d 4h`) | FR-23 |
 | S-231-AC-2 | An issue row shows elapsed, waiting on you, rework, pull requests as links, event count, workflow agents as tags | FR-24, BR-5 |
@@ -173,7 +175,7 @@ attaches them to.
 | S-232-AC-5 | A refetch failure keeps the last good data and marks the block with an error and its time | §13 |
 | S-232-AC-6 | On stream error: "live updates paused", poll every 30 s, resume the stream when possible | FR-29, D-24 |
 | S-232-AC-7 | The stream carries no tower content, only the repository name and a counter | §12, D-24 |
-| S-232-CF-1 | Carry-forward PE-9: rejected pushes do not bump `tower_change_markers` (open decision, A-59) | FR-11, D-35 |
+| S-232-CF-1 | Carry-forward PE-9: rejected pushes do not bump `tower_change_markers` (decided by D-81) | FR-11, D-35 |
 | S-233-AC-1 | A `stale` repository shows a "stale" pill and last-reported time; its body is dimmed, readable, expandable | FR-31, AC-16 |
 | S-233-AC-2 | A repository with no open work is never shown stale | FR-31, AC-17 |
 | S-233-AC-3 | Scope defaults to Recent and offers Everything; the choice is in the URL and survives a reload | FR-28 |
@@ -189,16 +191,16 @@ attaches them to.
 
 ## 3. Test cases by story
 
-Type: `pos` positive, `neg` negative, `edge` edge, `sec` security-negative, `prop` property. "Q-n" marks a
-case whose expected result depends on an open decision (§8.3).
+Type: `pos` positive, `neg` negative, `edge` edge, `sec` security-negative, `prop` property. Expected results that an
+owner decision settled cite it (D-80–D-88, §8.3).
 
 ### 3.1 S-229 — Track components and `/DESIGN.md` (#497)
 
 | ID | ACs | Layer | Type | File | Preconditions | Steps / input | Expected result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | TC-229-01 | S-229-AC-1 | REV | pos | REVIEW | The S-229 PR | Read the `/DESIGN.md` diff | A Wave B section documents the node, the connector, the five results and "not reported", the gap label, horizontal scroll on overflow, the collapsible hierarchy row, the stale treatment and the "not reported" value style. A changelog row names S-229. It is in the same PR as the components |
-| TC-229-02 | S-229-AC-1 | L1 | neg | DSN | `/DESIGN.md` | Parse it | The track section exists and names all six states (`passed`, `failed`, `skipped`, `in progress`, `pending`, `not reported`) and the duration forms of S-231 in §7.2 (A-52). The newest changelog row is at the top. The test fails on a missing state, so a later edit cannot drop one silently |
-| TC-229-03 | S-229-AC-1, S-233-AC-1 | REV | edge | REVIEW | The S-229 PR | Read the stale treatment | It states the dimming method and a contrast level for dimmed text (A-55 proposes WCAG 2.1 AA, 4.5:1) |
+| TC-229-02 | S-229-AC-1 | L1 | neg | DSN | `/DESIGN.md` | Parse it | The track section exists and names all six states (`passed`, `failed`, `skipped`, `in progress`, `pending`, `not reported`); §7.2 has the D-82 duration row (`< 1m`, `16m`, `1h 0m`, `9h 35m`, `1d 0h`, `3d 4h`, floored); the stale treatment states WCAG 2.1 AA, 4.5:1 (D-88). The newest changelog row is at the top. The test fails on a missing state, so a later edit cannot drop one silently |
+| TC-229-03 | S-229-AC-1, S-233-AC-1 | REV | edge | REVIEW | The S-229 PR | Read the stale treatment | It states the dimming method and that dimmed text meets WCAG 2.1 AA, 4.5:1 against its background (D-88) |
 | TC-229-04 | S-229-AC-2 | L2 | pos | TRK-C | The eight stage names and a cell map with all eight cells | Render `ResultTrack` | Eight nodes, in the order of the names list, each labelled with its stage name |
 | TC-229-05 | S-229-AC-2, AC-12 | L2 | pos | TRK-C | The eight step names; `merged` `null`, `shipped` `passed` | Render with the merge option | Seven nodes. The seventh is labelled as Merged and Shipped together and shows the `shipped` cell's result |
 | TC-229-06 | S-229-AC-2 | L2 | edge | TRK-C | An empty cell map | Render with eight names, then with the merge option | Eight, then seven, "not reported" nodes. No node reads passed or pending. No error |
@@ -260,22 +262,24 @@ case whose expected result depends on an open decision (§8.3).
 | TC-230-30 | S-230-AC-10 | L1 | neg | HID-U | The same | Unknown kind; non-UUID repository id; issue number 0, −1, 1.5, `"912"`; slug of 101 characters; wave without `prd_slug` | A named error each (`invalid_id`, `invalid_target`); no store call |
 | TC-230-31 | S-230-AC-10 | L2.5 | pos | HID-I | A repository seeded through ingest | Hide issue 912; read the tree with and without `show_hidden`; unhide | `hidden_at` set, then `null`. Default tree: 912 absent and in no count. `show_hidden=true`: present with `hidden: true`. Row counts of every `tower_*` table, events and observations equal before and after (no delete) |
 | TC-230-32 | S-230-AC-10 | L2.5 | pos | HID-I | Issue 912 hidden | Push a newer default-branch snapshot and a `step_result` event for 912 | 202 both. `hidden_at` unchanged; 912 still hidden; with `show_hidden=true` its cells carry the new results (D-58, D-60) |
-| TC-230-33 | S-230-AC-10 | L2.5 | edge | HID-I | A PRD with two waves and issues; one issue hidden on its own | Hide the PRD; unhide it | While hidden, every child has `hidden: true` in a `show_hidden` read. After unhide, the separately hidden issue is still hidden, the others are visible (Q-6) |
+| TC-230-33 | S-230-AC-10 | L2.5 | edge | HID-I | A PRD with two waves and issues; one issue hidden on its own | Hide the PRD; unhide it | While hidden, every child has `hidden: true` in a `show_hidden` read. After unhide, the separately hidden issue is still hidden (each item keeps its own `hidden_at`, D-85); the others are visible |
 | TC-230-34 | S-230-AC-10 | L2.5 | edge | HID-I | A visible issue | Hide it twice; unhide a visible item | `ok` each; one hidden state; no error |
-| TC-230-35 | S-230-AC-10 | L2 | pos | ROW-C | A tree with hidden and visible items | Render with and without "show hidden" | Each PRD, wave and issue row has a "Hide" button named with the item (`Hide issue #912`). The block has a "Show hidden" toggle with `aria-pressed`. With it on, hidden items carry a visible "hidden" text label and an "Unhide" button |
-| SC-14 | S-230-AC-10 | E2E | pos | E2E-H | The seeded hierarchy | Hide a wave; push a newer snapshot naming it; reload; switch "show hidden" on; unhide | The wave and its issues disappear and the counts drop; they stay hidden after the push and the reload; "show hidden" shows them marked; unhide restores them |
+| TC-230-35 | S-230-AC-10 | L2 | pos | ROW-C | A tree with hidden and visible items; a spied hide action | Render with and without "show hidden"; activate one Hide button | Each PRD, wave and issue row has a "Hide" button named with the item (`Hide issue #912`). The block has a "Show hidden" toggle with `aria-pressed`. With it on, hidden items carry a visible "hidden" text label and an "Unhide" button. Activating Hide calls the action once with no confirmation dialog (D-85) |
+| SC-14 | S-230-AC-10 | E2E | pos | E2E-H | The seeded hierarchy | Hide a wave; push a newer snapshot naming it; reload; switch "show hidden" on; reload; unhide | The wave and its issues disappear and the counts drop, with no confirmation dialog; they stay hidden after the push and the reload; "show hidden" shows them marked, is in the URL and survives the reload (D-85); unhide restores them |
 | TC-230-36 | S-230-CF-2, S-230-AC-10 | L1 | pos | ACT | The S-220 D-4 guard and the export test | Run after the hide actions are added | The actions module exports exactly the five Wave A actions plus the hide and unhide actions. Every reference to it comes from a static `/tower` route file or `components/tower/` |
 | TC-230-37 | S-230-CF-1 | L2 | neg | ROW-C | An issue row from `read-tree.json` | Render | No tokens, model, cost or pull-request report time is shown, and no `0 tokens` (the contract does not carry them) |
-| TC-230-38 | S-230-CF-1 | L2 | pos | ROW-C | **Q-1, only if the owner adds `models` and `pull_requests[].observed_at` to read contract v1** | Render an issue with `models: []` and a PR with `observed_at` | "not reported" for models; the PR's observed time beside it. If Q-1 drops the carry-forward, this case is deleted |
+| TC-230-38 | — | — | — | — | — | — | **Retired in v1.1 (D-80).** Carry-forward 2.6 is dropped; the id is not reused |
 | TC-230-39 | S-230-AC-1, BR-2, BR-5 | L2 | neg | ROW-C | The full tree | List every interactive control and every label | Controls are only expand/collapse, hide/unhide, show hidden, scope and the Wave A settings; none edits a result, status or count. The agents label reads "Workflow agents" |
 | TC-230-40 | S-230-AC-4 | L2 | edge | ROW-C | A wave with 200 issues | Render and expand | 200 issue rows, 200 distinct numbers, in number order |
+| TC-230-41 | S-230-AC-10, S-230-AC-7 | L1 | pos | URL-U | The URL state | Serialize and parse "show hidden" on for one of two repositories; parse `show_hidden` values `false`, `TRUE`, empty, twice | Round-trip identity, per repository (D-85). Anything but the serializer's own "on" value parses as off; the page never sends an invalid `show_hidden` to the API |
+| TC-230-42 | S-230-AC-10 | L2.5 | pos | HID-I | A repository with its change marker at `seq` n; the stream relay open (STR-I harness) | Hide issue 912; unhide it | The marker's `seq` is n + 1 after hide and n + 2 after unhide, and one `changed` frame for the repository follows each (D-85), so other open pages refetch |
 
 ### 3.3 S-231 — Times and counts (#499)
 
 | ID | ACs | Layer | Type | File | Preconditions | Steps / input | Expected result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | TC-231-01 | S-231-AC-1 | L1 | pos | FMT-U | The formatter | 0, 59, 60, 960, 3,599, 34,500, 273,600 seconds | `< 1m`, `< 1m`, `1m`, `16m`, `59m`, `9h 35m`, `3d 4h` |
-| TC-231-02 | S-231-AC-1 | L1 | edge | FMT-U | The formatter | 3,600; 5,999; 86,399; 86,400; 2,592,000 (30 days); 34,560,000 (400 days) | Floored, never rounded: `1h 0m`, `1h 39m`, `23h 59m`, `1d 0h`, `30d 0h`, `400d 0h`. The zero-component form follows `/DESIGN.md` §7.2 once set (Q-3) |
+| TC-231-02 | S-231-AC-1 | L1 | edge | FMT-U | The formatter | 3,600; 5,999; 86,399; 86,400; 2,592,000 (30 days); 34,560,000 (400 days) | Floored, never rounded, zero component kept (D-82): `1h 0m`, `1h 39m`, `23h 59m`, `1d 0h`, `30d 0h`, `400d 0h` |
 | TC-231-03 | S-231-AC-1 | L1 | neg | FMT-U | The formatter | −1, `NaN`, `Infinity`, 59.9 | No negative text: `null` for −1, `NaN`, `Infinity`; `< 1m` for 59.9 |
 | TC-231-04 | S-231-AC-1 | L2 | pos | MET-C | Issue 912 with `step_gaps_seconds` from the fixture | Render the issue row | Each connector shows the formatted gap; `null` gaps show nothing |
 | TC-231-05 | S-231-AC-2 | L2 | pos | MET-C | An open issue with `first_observed_at` 2 h before `now`, waiting 1,200 s closed, rework 1, two GitHub PRs, 12 events, agents `developer`, `verifier` | Render | Elapsed `2h 0m`; waiting `20m`; rework `1`; two links `#915`, `#916`; `12 ev` (DESIGN §7.3); two tags under the label "Workflow agents" |
@@ -293,11 +297,11 @@ case whose expected result depends on an open decision (§8.3).
 | TC-231-17 | S-231-AC-5 | L2 | neg | MET-C | An issue with `rework_count` 0 | Render | `0`, not "not reported" |
 | SC-15 | S-231-AC-5, AC-13 | E2E | pos | E2E-H | The hierarchy fixture's rework issue: `quality_gates` `failed` then `passed` (two observations) and an audit with `drift_findings` 1 | Push; open the issue | Rework `2` |
 | TC-231-18 | S-231-AC-6, AC-14 | L2 | pos | MET-C | `waiting_seconds` and `waiting_since` `null` | Render | Waiting on you "not reported" |
-| TC-231-19 | S-231-AC-6, AC-14 | L2 | neg | MET-C | `waiting_seconds` 0, `waiting_since` `null` | Render | A duration (`< 1m` or `0m`, Q-3), not "not reported" |
+| TC-231-19 | S-231-AC-6, AC-14 | L2 | neg | MET-C | `waiting_seconds` 0, `waiting_since` `null` | Render | `< 1m` (D-82), not "not reported" and not `0m` |
 | SC-16 | S-231-AC-6, AC-14 | E2E | pos | E2E-H | One issue with no block; one with a `block_raised` and a `block_cleared` event 30 s apart | Push; open both | The first reads "not reported"; the second a duration |
 | TC-231-20 | S-231-AC-6, AC-14 | L2 | edge | MET-C | Any issue | Render | No tokens field at all. AC-14's token half is not testable in Wave B (A-51) |
 | TC-231-21 | S-231-AC-7 | L2 | pos | MET-C | A shipped issue: first seen 2026-11-20 10:00, shipped 2026-11-23 14:00 | Render; advance 10 minutes | `3d 4h` before and after |
-| TC-231-22 | S-231-AC-7 | L2 | edge | MET-C | A shipped issue with `waiting_since` set (a block never cleared) | Render; advance 10 minutes | Q-8. Proposed: waiting is frozen at `shipped_at`. Alternative: it ticks. The case asserts the decided behaviour |
+| TC-231-22 | S-231-AC-7 | L2 | edge | MET-C | A shipped issue (shipped 2026-11-23 14:00) with `waiting_seconds` 600 and `waiting_since` 2026-11-23 13:00 (a block never cleared) | Render; advance 10 minutes | Waiting is frozen at `shipped_at`: `1h 10m` before and after (D-87); no timer advances it |
 
 ### 3.4 S-232 — Live updates (#500)
 
@@ -313,25 +317,28 @@ case whose expected result depends on an open decision (§8.3).
 | TC-232-08 | S-232-AC-2 | L1 | edge | STR-U | An open stream | Abort the request | The Realtime channel is removed and the heartbeat timer cleared: no pending timer, no open channel |
 | TC-232-09 | S-232-AC-2 | L1 | neg | STR-U | The fake Realtime reports `CHANNEL_ERROR`, then `TIMED_OUT` | Run each | The stream ends cleanly (so the client falls back), with no partial frame and one log line naming only the error |
 | TC-232-10 | S-232-AC-2, S-232-CF-1 | L2.5 | pos | STR-I | The real stack with Realtime; a registered repository with a token | Open the stream handler; push an accepted snapshot through the ingest handler | A `changed` frame for that repository within 5 s whose `seq` equals the marker's `seq` |
-| TC-232-11 | S-232-AC-2, S-232-CF-1 | L2.5 | neg | STR-I | As TC-232-10 | Push a duplicate (200), a cross-repository push (403) and an invalid push (422) | Q-2. Status quo: no `changed` frame within 5 s for any of them. If the owner decides rejections bump the marker: one frame for the 403 and one for the 422, none for the duplicate |
+| TC-232-11 | S-232-AC-2, S-232-CF-1 | L2.5 | neg | STR-I | As TC-232-10, marker at `seq` n | Push a duplicate (200), a cross-repository push (403) and an invalid push (422) | No `changed` frame within 5 s for any of them, and the marker is still at `seq` n: only accepted pushes bump it (D-81) |
 | TC-232-12 | S-232-AC-2 | L1 | pos | POL | None | `classifyRoute("/api/tower/stream")` | `api` |
 | SC-17 | S-232-AC-2, AC-23 | E2E | sec | E2E-RA | No session | GET `/api/tower/stream` on the real server | 401, `Content-Type: application/json`, body `{ "error": "UNAUTHORIZED" }`; not `text/event-stream`, not a 302 |
 | SC-18 | S-232-AC-3, AC-15 | E2E | pos | E2E-L | Logged in; `e2e/live` seeded, expanded to issue 912 | Set a marker on `window`; push a `step_result` event moving `quality_gates` to `passed` | Within 10 s the node reads passed. The `window` marker survives (no reload or navigation) |
-| SC-19 | S-232-AC-3 | E2E | edge | E2E-L | `e2e/live` collapsed | Push an accepted snapshot | The block's header (counts, last reported) updates; the body stays collapsed (Q-7) |
+| SC-19 | S-232-AC-3 | E2E | edge | E2E-L | `e2e/live` collapsed | Push an accepted snapshot | The block's header (counts, last reported) updates; the body stays collapsed and no tree request is made (D-86, EC-50) |
 | TC-232-13 | S-232-AC-4 | L1 | pos | LIVE-U | The pure grouping function, window 1 s | Signals A@0 ms, A@200, B@300, A@900, A@1,100 | Batch 1 = {A, B}; batch 2 = {A} |
 | TC-232-14 | S-232-AC-4 | L1 | edge | LIVE-U | The same | 50 signals for A in 1 s; 50 across A, B, C | One refetch for A; one each for A, B, C |
 | TC-232-15 | S-232-AC-4 | L2 | edge | LIVE-C | A refetch of A in flight | A signal for A arrives | No parallel request for A; one follow-up refetch after it completes; the block ends with the newer data |
 | TC-232-16 | S-232-AC-5 | L2 | pos | LIVE-C | A rendered block; the next tree request answers 500 | Send a signal | The previous data stays; the block shows an error with its time (`role="status"`). The next successful refetch clears it |
-| TC-232-17 | S-232-AC-5 | L2 | edge | LIVE-C | Refetch answers 404; rejects (network); returns `read_contract_version` 2; returns invalid JSON | Send a signal for each | Each keeps the last good data and shows the error with its time. 404 says the repository is no longer registered |
+| TC-232-17 | S-232-AC-5 | L2 | edge | LIVE-C | Refetch answers 404; rejects (network); returns `read_contract_version` 2; returns invalid JSON | Send a signal for each | Each keeps the last good data and shows the error with its time. 404 shows the repository as removed (D-86, EC-53) |
 | SC-20 | S-232-AC-5 | E2E | neg | E2E-L | `page.route` fails the next tree request with 500 | Push an event | The block keeps its data and shows the error and time; after unrouting, the next push clears it |
 | TC-232-18 | S-232-AC-6 | L1 | pos | LIVE-U | The fallback state machine with a fake `EventSource` and fake timers | Error the stream; advance 30 s; let the retry open | State `paused`, stream closed; at 30 s one poll and one stream retry; on `open`, state `live` and the poll timer cleared |
 | TC-232-19 | S-232-AC-6 | L1 | edge | LIVE-U | The same | Fail 5 retries in a row | One poll every 30 s, never faster; never more than one `EventSource` open; no timer left after unmount |
 | TC-232-20 | S-232-AC-6 | L2 | pos | LIVE-C | The page with a failing stream | Render | "live updates paused" in a `role="status"` region; removed when the stream resumes |
-| TC-232-21 | S-232-AC-6 | L2 | edge | LIVE-C | Paused; repository A expanded; a poll shows A's summary changed | Run one poll | A's tree is refetched and the change shows (A-53; spec §10.3 polls the list only) |
+| TC-232-21 | S-232-AC-6 | L2 | edge | LIVE-C | Paused; repository A expanded and B collapsed; a poll shows both summaries changed, and C's unchanged | Run one poll | A's tree is refetched and its change shows; B's header updates with no tree request; C is not refetched (D-84) |
 | SC-21 | S-232-AC-6 | E2E | pos | E2E-L | `page.route` aborts `/api/tower/stream`; `page.clock` installed | Wait for "live updates paused"; push an event; advance 30 s; unroute; advance 30 s | The banner shows; the block changes after the first advance; the banner goes after the second |
 | TC-232-22 | S-232-AC-7 | L1 | sec | STR-U | A marker payload with extra columns (`changed_at`, an injected `title`) | Deliver it | `data` has exactly the keys `repository` and `seq`; no other event type is ever written |
 | TC-232-23 | S-232-AC-7 | L2.5 | sec | STR-I | Every frame captured in TC-232-10 and TC-232-11 | Parse each | Heartbeats or `changed` only; each `data` is exactly `{ repository, seq }` with `repository` matching `owner/name` |
 | TC-232-24 | S-232-AC-3, S-232-AC-4 | L2 | edge | LIVE-C | The stream reconnects after a drop | `open` fires again | Each expanded repository is refetched once (nothing is replayed, spec §9) |
+| TC-232-25 | S-232-AC-3 | L2 | edge | LIVE-C | The page knows `acme/console`; a signal names `acme/new`, registered after page load | Send the signal | The list is refreshed once and `acme/new` is added as a collapsed block; no tree request for it until expanded (D-86, EC-51) |
+| TC-232-26 | S-232-AC-6 | L2 | edge | LIVE-C | Paused; the next poll answers 401 | Run the poll | The page shows a sign-in message (`role="alert"`) with a link to `/login`; the last good data stays (D-86, EC-54) |
+| TC-232-27 | S-232-CF-1 | L2 | pos | LIVE-C | A block showing `rejected_since` `null`; no signal arrives | Advance the clock 60 s; then send a signal and answer the refetch with `rejected_since` set | Nothing changes without a signal (rejections do not reach the page live, D-81); after the refetch the block shows "Pushes rejected since" |
 | SC-22 | S-232-AC-4, AC-15 | E2E | edge | E2E-L | `e2e/live` expanded; request recording on | Push 20 events in 1 s | The page ends showing the last event's result; at most 3 tree requests for `e2e/live` |
 
 ### 3.5 S-233 — Stale and scope (#501)
@@ -341,7 +348,7 @@ case whose expected result depends on an open decision (§8.3).
 | TC-233-01 | S-233-AC-1, AC-16 | L2 | pos | STL-C | `acme/console` (stale) from `read-list.json` | Render the block | A "stale" text pill (not color alone); last reported; the body is marked dimmed (`data-stale`) and still expands; every text is present |
 | TC-233-02 | S-233-AC-1 | L2 | neg | STL-C | The same with `stale` false | Render | No pill; not dimmed |
 | TC-233-03 | S-233-AC-1 | L2 | edge | STL-C | Stale with `rejected_since` set | Render | "Pushes rejected since" beside the stale pill (D-35) |
-| SC-23 | S-233-AC-1, AC-16 | E2E | pos | E2E-S | `e2e/stale` seeded with open work; `last_accepted_at` backdated 25 h by SQL | Open `/tower`; expand | "stale" pill, last reported "yesterday", the tree opens. Dimmed text meets the contrast level of `/DESIGN.md` (computed in the browser; A-55 proposes 4.5:1) |
+| SC-23 | S-233-AC-1, AC-16 | E2E | pos | E2E-S | `e2e/stale` seeded with open work; `last_accepted_at` backdated 25 h by SQL | Open `/tower`; expand | "stale" pill, last reported "yesterday", the tree opens. Every dimmed text node has a computed contrast ratio of at least 4.5:1 against its effective background (WCAG 2.1 AA, D-88) |
 | SC-24 | S-233-AC-1, AC-16 | E2E | edge | E2E-S | `e2e/stale` with open work | Set the threshold to 1 h in settings; backdate 61 min, reload; backdate 59 min, reload; clear the threshold, backdate 25 h, reload | Stale; not stale; stale (default 24 h) |
 | SC-25 | S-233-AC-1 | E2E | neg | E2E-S | `e2e/stale`, stale (backdated 25 h) | Push a duplicate, a 403 and a 422; reload; then push an accepted snapshot; reload | Still stale after the refusals; not stale after the accepted push (D-35) |
 | TC-233-04 | S-233-AC-2, AC-17 | L2 | pos | STL-C | `has_open_work` false, `stale` false, last accepted 30 days ago | Render | No pill |
@@ -439,7 +446,7 @@ pull-request links.
 | SN-21 | S-230-AC-8 | L2 | sec | ROW-C | A tree whose PRD title, wave name and scope, issue title, skipped reason, coverage reason, workflow agent, PR `state` and `base`, and evidence `ref` each hold `<img src=x onerror=alert(1)>`, `<script>…</script>` or `</div><a href=//evil>` | Render | Each string appears verbatim as text; the DOM gains no `img`, `script` or `a` element from them |
 | SN-22 | S-230-AC-8 | L1 | sec | DSN | `panel/components/tower/`, `panel/app/(panel)/tower/` | Scan | No `dangerouslySetInnerHTML`, `innerHTML`, `insertAdjacentHTML` or `eval` |
 | SN-23 | S-230-AC-8 | E2E | sec | E2E-H | The hierarchy fixture with an `<img src=x onerror="window.__xss=1">` title and a `javascript:` PR URL | Push; open the issue | The title shows verbatim; `window.__xss` is undefined; no dialog fires; the PR number has no link |
-| SN-24 | S-232-AC-4 | L1 | sec | LIVE-U | The page knows `acme/console` only | Signals with `repository` `../../api/auth/logout`, `acme/console/../../x`, `a/b/c`, a name not on the page, non-JSON data, `seq` `"5"` | No request for the first four beyond a list refresh (Q-7); the malformed ones are ignored without error; a known name is refetched with each segment URL-encoded |
+| SN-24 | S-232-AC-4 | L1 | sec | LIVE-U | The page knows `acme/console` only | Signals with `repository` `../../api/auth/logout`, `acme/console/../../x`, `a/b/c`, a name not on the page, non-JSON data, `seq` `"5"` | No request for the first four beyond one list refresh (D-86); the malformed ones are ignored without error; a known name is refetched with each segment URL-encoded |
 
 ## 6. Edge-case catalog
 
@@ -456,7 +463,7 @@ idempotency, failure modes, auth, data boundaries, resource exhaustion, versioni
 | EC-39 | Input domain | S-230 | Markup in a title | Text only | SN-21, SN-23 |
 | EC-40 | State | S-230 | A URL naming a hidden or unknown item | Ignored | TC-230-23 |
 | EC-41 | Idempotency | S-230 | Hide twice; unhide a visible item | `ok`, no change | TC-230-34 |
-| EC-42 | State | S-230 | Unhide a PRD with a separately hidden child | The child stays hidden (Q-6) | TC-230-33 |
+| EC-42 | State | S-230 | Unhide a PRD with a separately hidden child | The child stays hidden (D-85) | TC-230-33 |
 | EC-43 | Timing | S-231 | Negative gap | Arrives as `null`, no label | TC-229-13, TC-231-03 |
 | EC-44 | Timing | S-231 | Issue blocked now | Waiting ticks | TC-231-11 |
 | EC-45 | Timing | S-231 | 30-day elapsed | `30d 0h` | TC-231-02, TC-231-15 |
@@ -464,11 +471,11 @@ idempotency, failure modes, auth, data boundaries, resource exhaustion, versioni
 | EC-47 | Timing | S-231 | Server and client clocks differ | No hydration mismatch | TC-231-14 |
 | EC-48 | Timing | S-231 | First seen in the future (≤ 5 min skew) | Clamped to `< 1m` | TC-231-15 |
 | EC-49 | Failure | S-232 | Stream drops mid-refetch | The refetch completes; fallback starts; no duplicate request | TC-232-15, TC-232-18 |
-| EC-50 | State | S-232 | Push for a collapsed repository | Header updates, body stays collapsed (Q-7) | SC-19 |
-| EC-51 | State | S-232 | Push for a repository registered after page load | Proposed: the list is refreshed and the new block appears collapsed (Q-7) | TC-232-07, SN-24 |
+| EC-50 | State | S-232 | Push for a collapsed repository | Header updates, body stays collapsed, no tree request (D-86) | SC-19, TC-232-21 |
+| EC-51 | State | S-232 | Push for a repository registered after page load | The list is refreshed and the new block is added collapsed (D-86) | TC-232-07, TC-232-25, SN-24 |
 | EC-52 | Resource | S-232 | 50 pushes in one second | One refetch per repository per window | TC-232-14, SC-22, RT-13 |
-| EC-53 | State | S-232 | Repository removed while the page is open | Marker deletion emits nothing; the next refetch is 404 and the block says so | TC-232-07, TC-232-17 |
-| EC-54 | Auth | S-232 | Session ends while the stream is open | The stream's next reconnect gets 401; the page falls back, and its polls get 401, so it shows a sign-in message (Q-7) | SN-14, TC-232-19 |
+| EC-53 | State | S-232 | Repository removed while the page is open | Marker deletion emits nothing; the next refetch is 404 and the block shows as removed (D-86) | TC-232-07, TC-232-17 |
+| EC-54 | Auth | S-232 | Session ends while the stream is open | The stream's reconnect gets 401; the page falls back; its polls get 401 and it shows a sign-in message (D-86) | SN-14, TC-232-19, TC-232-26 |
 | EC-55 | Failure | S-232 | Realtime disabled on the host | The stream ends; "live updates paused"; polling works | TC-232-09, MV-234-10 |
 | EC-56 | Versioning | S-232 | Refetch body with version 2 | Treated as a failure | CT-B-05 |
 | EC-57 | State | S-233 | Stale and never pushed | The empty state; no pill | TC-233-12, TC-233-04 |
@@ -527,41 +534,44 @@ named.
 | A-47 | Major | Task 1.4 adds the track components to the dev gallery, but `tower-actions.test.ts` (S-220 D-4) allows references to `components/tower/` only from static `/tower` route files. The gallery import fails `validate`. Resolve without weakening the guard: put presentational components outside the guarded set, or narrow the guard to files that reach the actions module | `developer` (S-229); #543 |
 | A-48 | Minor | `tower-migrations.test.ts` refuses `alter publication` in every tower migration. S-232's migration needs an exception for exactly that one statement, written before the migration (TC-232-02) | `developer` (S-232) |
 | A-49 | Minor | The task list puts render tests in `panel/tests/unit/` (node). Rendering needs the `component` project (jsdom), so the plan puts them in `panel/tests/component/` | `planner`; #543 |
-| A-50 | Major | S-230-AC-6 ("any `null` renders as not reported") is too broad for the merged contract, where `null` also means "not shipped", "no open issue" or "no rejection". The §1 table decides each field; it needs the owner's confirmation | #543 |
-| A-51 | Major | Carry-forward 2.6 (render `models: []`, show PR `observed_at`) cannot be met: read contract v1 carries neither, and S-231's rule hides tokens and models in Wave B. PRD AC-14's "tokens read not reported" is untestable in Wave B. Decide: add both fields to v1 (a minor addition) or drop 2.6 and defer AC-14's token half to Wave C | #543 (Q-1) |
-| A-52 | Minor | Durations are underspecified: S-231-AC-6 says `0m`, S-231-AC-1 implies `< 1m` for under a minute; the zero-component form (`1h 0m` or `1h`) and rounding are unset; `/DESIGN.md` §7.2 has no row for the new form | `ux-engineer`/`developer` (S-229, S-231); #543 (Q-3) |
-| A-53 | Minor | Spec §10.3's fallback polls `GET /api/tower/repositories`, which returns summaries only, so expanded trees would never change while paused. A rule is needed: refetch expanded trees whose summary changed, or every expanded tree per poll | #543 (Q-5) |
-| A-54 | Minor | The hide actions are not in spec §6.3 or the contract document. Undefined: their names and inputs (the contract has keys, not ids), unhiding a child of a hidden parent, whether hiding bumps the change marker so other tabs update, whether "show hidden" is kept in the URL, and whether hiding asks for confirmation | #543 (Q-6) |
-| A-55 | Minor | `/DESIGN.md` states no contrast level, yet S-233 requires the dimmed body to meet "the accessibility level `/DESIGN.md` states". Proposal: WCAG 2.1 AA, 4.5:1 for body text | `ux-engineer` (S-229) |
-| A-56 | Minor | Spec §6.2 makes the stream part of the read contract, but `docs/reference/tower-read-contract.md` documents only the two GET endpoints. S-232 should add a stream section (CT-B-06) | `developer` (S-232), `technical-writer` |
-| A-57 | Minor | Live edge behaviour is undefined: a signal for a repository not on the page, a removed repository, a collapsed block, a session that ends while the stream is open. EC-50, EC-51, EC-53, EC-54 state proposals | #543 (Q-7) |
-| A-58 | Minor | E2E cannot make a repository stale by pushing (the received time is the database clock; the threshold minimum is 1 h). The plan allows one SQL set-up in E2E (backdating `last_accepted_at`); `/TESTING.md` should record it. Literal fixture `sent_at` values are refused after 2026-12-26 (D-61), so E2E pushes go through the re-timing builder | `qa-engineer` |
-| A-59 | Minor | PE-9 is still open: rejected pushes do not bump `tower_change_markers`, so the rejection counters and `rejected_since` do not refresh live. TC-232-11 states both outcomes | #543 (Q-2) |
-| A-60 | Minor | For a shipped issue with a block never cleared, nothing says whether waiting ticks or freezes at `shipped_at` | #543 (Q-8) |
+| A-50 | Major | **Resolved by D-83.** S-230-AC-6 ("any `null` renders as not reported") is too broad for the merged contract, where `null` also means "not shipped", "no open issue" or "no rejection". The §1 table decides each field; it needs the owner's confirmation | #543 |
+| A-51 | Major | **Resolved by D-80.** Carry-forward 2.6 (render `models: []`, show PR `observed_at`) cannot be met: read contract v1 carries neither, and S-231's rule hides tokens and models in Wave B. PRD AC-14's "tokens read not reported" is untestable in Wave B. Decide: add both fields to v1 (a minor addition) or drop 2.6 and defer AC-14's token half to Wave C | #543 (Q-1) |
+| A-52 | Minor | **Resolved by D-82.** Durations are underspecified: S-231-AC-6 says `0m`, S-231-AC-1 implies `< 1m` for under a minute; the zero-component form (`1h 0m` or `1h`) and rounding are unset; `/DESIGN.md` §7.2 has no row for the new form | `ux-engineer`/`developer` (S-229, S-231); #543 (Q-3) |
+| A-53 | Minor | **Resolved by D-84.** Spec §10.3's fallback polls `GET /api/tower/repositories`, which returns summaries only, so expanded trees would never change while paused. A rule is needed: refetch expanded trees whose summary changed, or every expanded tree per poll | #543 (Q-5) |
+| A-54 | Minor | **Resolved by D-85.** The hide actions are not in spec §6.3 or the contract document. Undefined: their names and inputs (the contract has keys, not ids), unhiding a child of a hidden parent, whether hiding bumps the change marker so other tabs update, whether "show hidden" is kept in the URL, and whether hiding asks for confirmation | #543 (Q-6) |
+| A-55 | Minor | **Resolved by D-88.** `/DESIGN.md` states no contrast level, yet S-233 requires the dimmed body to meet "the accessibility level `/DESIGN.md` states". Proposal: WCAG 2.1 AA, 4.5:1 for body text | `ux-engineer` (S-229) |
+| A-56 | Minor | Open (needs no owner decision). Spec §6.2 makes the stream part of the read contract, but `docs/reference/tower-read-contract.md` documents only the two GET endpoints. S-232 should add a stream section (CT-B-06) | `developer` (S-232), `technical-writer` |
+| A-57 | Minor | **Resolved by D-86.** Live edge behaviour is undefined: a signal for a repository not on the page, a removed repository, a collapsed block, a session that ends while the stream is open. EC-50, EC-51, EC-53, EC-54 state proposals | #543 (Q-7) |
+| A-58 | Minor | Open (needs no owner decision). E2E cannot make a repository stale by pushing (the received time is the database clock; the threshold minimum is 1 h). The plan allows one SQL set-up in E2E (backdating `last_accepted_at`); `/TESTING.md` should record it. Literal fixture `sent_at` values are refused after 2026-12-26 (D-61), so E2E pushes go through the re-timing builder | `qa-engineer` |
+| A-59 | Minor | **Resolved by D-81.** PE-9 is still open: rejected pushes do not bump `tower_change_markers`, so the rejection counters and `rejected_since` do not refresh live. TC-232-11 states both outcomes | #543 (Q-2) |
+| A-60 | Minor | **Resolved by D-87.** For a shipped issue with a block never cleared, nothing says whether waiting ticks or freezes at `shipped_at` | #543 (Q-8) |
 | A-61 | Minor | The release gate probes ingest and the read list but not the stream. MV-234-07 checks it live once; a third gate probe would keep checking it. A gate change needs its runbook update in the same PR (FR-49a) | #543 (optional) |
 | A-62 | Minor | `/DESIGN.md` §5.10 and Wave A's TC-226-11 expect the note "the hierarchy arrives with the next wave". Wave B must remove it and update that case, or the Wave A suite turns red | `developer` (S-230) |
 
 ### 8.2 Uncovered or untestable criteria
 
-- **PRD AC-14, token half:** untestable in Wave B (A-51). TC-231-20 asserts that no token value is shown.
-- **S-230-CF-1:** TC-230-38 exists only if Q-1 adds the fields; otherwise the carry-forward is dropped.
+- **PRD AC-14, token half:** deferred to Wave C with models and cost (D-80). TC-231-20 asserts that no
+  token value is shown.
+- **S-230-CF-1:** withdrawn by D-80; TC-230-38 is retired and TC-230-37 asserts the fields are absent.
 - **S-234-AC-4 and S-234-AC-5:** live only (MV). They cannot be proven before the infra pass.
 - **S-229-AC-5 at narrow widths:** the gallery is 404 in a production build, so its keyboard and width
   walk is Manual (TC-229-19); the same behaviour on `/tower` is in E2E (SC-31, SC-09).
 
-### 8.3 Open product questions
+### 8.3 Resolution of the open product questions
 
-| ID | Question | Default this plan assumes |
-| --- | --- | --- |
-| Q-1 | Add `models` and `pull_requests[].observed_at` to read contract v1, or drop carry-forward 2.6? | Drop; TC-230-37 holds |
-| Q-2 | Should a rejected push bump `tower_change_markers` (PE-9)? | No (status quo) |
-| Q-3 | The zero and sub-minute duration text, and whether zero components are shown | `< 1m` for 0–59 s everywhere; `1h 0m`, `1d 0h`; floor |
-| Q-4 | Confirm the null semantics table of §1 | As written |
-| Q-5 | What the polling fallback refetches | Expanded trees whose summary changed |
-| Q-6 | Hide semantics: unhide inside a hidden parent, marker bump, "show hidden" in the URL, confirmation | Own flag kept; bump the marker; in the URL; no confirmation |
-| Q-7 | Live edge cases of A-57 | As EC-50, EC-51, EC-53, EC-54 |
-| Q-8 | Waiting on a shipped issue with an open block | Frozen at `shipped_at` |
-| Q-9 | The contrast level for dimmed text | WCAG 2.1 AA, 4.5:1 |
+The owner accepted all nine recommendations as a batch on 2026-12-02.
+
+| ID | Question | Decision | Resolves | Cases changed |
+| --- | --- | --- | --- | --- |
+| Q-1 | Add `models` and `pull_requests[].observed_at` to read contract v1, or drop carry-forward 2.6? | D-80: dropped; models belong with Wave C's cost display | A-51 | TC-230-38 retired; TC-230-37 stands |
+| Q-2 | Should a rejected push bump `tower_change_markers` (PE-9)? | D-81: no; rejection counters update on the next refetch or reload | A-59 | TC-232-11 rewritten; TC-232-27 added |
+| Q-3 | Zero and sub-minute duration text; zero components | D-82: `< 1m` for 0–59 s; `1h 0m`, `1d 0h`; floor; in `/DESIGN.md` §7.2 | A-52 | TC-229-02, TC-231-02, TC-231-19 rewritten |
+| Q-4 | Confirm the null semantics table of §1 | D-83: confirmed; narrows S-230-AC-6 | A-50 | §1 retitled |
+| Q-5 | What the polling fallback refetches | D-84: expanded trees whose summary changed; collapsed blocks update the header only | A-53 | TC-232-21 rewritten |
+| Q-6 | Hide semantics | D-85: each item keeps its own flag; hide and unhide bump the marker; "show hidden" in the URL; no confirmation | A-54 | TC-230-33, TC-230-35, SC-14, EC-42 rewritten; TC-230-41, TC-230-42 added |
+| Q-7 | Live edge cases | D-86: as EC-50, EC-51, EC-53, EC-54 | A-57 | SC-19, TC-232-17, SN-24, EC-50, EC-51, EC-53, EC-54 rewritten; TC-232-25, TC-232-26 added |
+| Q-8 | Waiting on a shipped issue with an open block | D-87: frozen at `shipped_at` | A-60 | TC-231-22 rewritten |
+| Q-9 | Contrast level for dimmed text | D-88: WCAG 2.1 AA, 4.5:1, recorded in `/DESIGN.md` by S-229 | A-55 | TC-229-02, TC-229-03, SC-23 rewritten |
 
 ## 9. Execution checklist
 
@@ -572,6 +582,6 @@ named.
 - [ ] The migration guard is amended for the one publication statement before the migration (A-48).
 - [ ] L2.5 and E2E run in CI with `REQUIRE_LOCAL_DB=1`; a skip is a failure.
 - [ ] `pnpm --filter panel run validate` green per story; `test:e2e` green for S-230–S-234.
-- [ ] Q-1–Q-9 answered, or the defaults recorded, before the cases that depend on them are written.
+- [ ] D-80–D-88 are reflected in `/DESIGN.md` (D-82, D-88) and the contract document (D-85 hide inputs) by the stories that own them.
 - [ ] S-234: SC-31 green in CI; TIM report attached; MV-234-01–12 recorded by `infra-engineer`.
 - [ ] Audit Mode runs per story and at the Wave B rollup.
