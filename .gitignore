@@ -61,3 +61,7 @@ supabase/.temp/
 # Operator scratch payloads for `agentcore invoke --prompt-file` (contain run IDs
 # and target repos, not credentials). Transient per-run, never repo artifacts.
 invoke-*.json
+
+# Written by `next dev` in panel/ (instructions aimed at coding agents); never a
+# repo artifact (#540).
+panel/AGENTS.md
