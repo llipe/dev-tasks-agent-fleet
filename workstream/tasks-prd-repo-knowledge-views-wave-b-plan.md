@@ -42,8 +42,15 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `panel/lib/knowledge/path.ts` - Path normaliser
 - `panel/lib/knowledge/csp.ts` - D-23 header builder
 - `panel/lib/knowledge/content-type.ts` - Extension allowlist
-- `panel/lib/knowledge/graph.ts` - Graph read and validation
-- `panel/lib/schema/graph-v1.schema.json` - `graph.json` v1 contract (spec §5.1)
+- `panel/lib/knowledge/graph.ts` - `graph.json` v1 check (version first, then Ajv) and the graph route handler factory (S-224)
+- `panel/lib/schema/graph-v1.schema.json` - `graph.json` v1 contract (spec §5.1) (S-224)
+- `panel/lib/knowledge/route-guards.ts` - Shared session/id/SHA/repository checks for the knowledge routes; reusable by S-223 (S-224)
+- `panel/lib/auth/claims-check.ts` - Fail-closed `getClaims()` helper, moved out of `proxy.ts` and shared with the routes (S-224)
+- `panel/lib/knowledge/reader.ts` - S-224 adds `commitDate(repo, sha)` (`GET /commits/{sha}`, cached by SHA)
+- `panel/lib/github/errors.ts` - S-224 adds `COMMIT_UNRESOLVED`
+- `panel/app/api/repositories/[id]/graph/[sha]/route.ts` - Graph route (S-224)
+- `panel/tests/unit/knowledge/{graph-schema,graph-schema.property,route-guards,reader-commit-date}.test.ts`, `panel/tests/unit/api/{graph-route,graph-route-static}.test.ts` - S-224 tests (TC-224-01…29 except -19, RT-06)
+- `panel/tests/fixtures/graph/*`, `panel/tests/fixtures/github/commit-response.json`, `panel/tests/helpers/graph-fixtures.ts` - S-224 fixtures (CT-02, CT-G01…G06)
 - `panel/lib/supabase/queries.ts` - Installation-row read
 - `panel/proxy.ts` - Matcher fix: `(?!api/)` on the image-extension skip; exports `PROXY_MATCHER` (S-222)
 - `panel/tests/unit/proxy-matcher.test.ts` - Matcher path table MT-01…MT-27 and TC-222-05 (S-222)
@@ -179,12 +186,12 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
   - [ ] 5.12 AC-to-test mapping: AC1 → T-223-01…12; AC2 → T-223-13; AC3–AC5 → T-223-14…16
   - [ ] 5.13 Run Tests: `pnpm run test:unit`, `pnpm run validate`
 
-- [ ] 6.0 Implement Story S-224 - https://github.com/llipe/dev-tasks-agent-fleet/issues/518: Graph route and graph.json validation
-  - [ ] 6.1 [panel] Add fixtures: the D-18 sample trimmed to 200 nodes (valid), `schema_version: 2`, a node without `community`, extra fields, empty `nodes`, and links to missing nodes (D-18)
-  - [ ] 6.2 [panel] Write failing schema tests and L2 route tests for each envelope (`GRAPH_NOT_PRESENT`, `GRAPH_TOO_LARGE` with bytes, `GRAPH_UNSUPPORTED {found, supported}`, `GRAPH_MALFORMED {path}`, `GRAPH_UPSTREAM`, success) (D-08, D-20)
-  - [ ] 6.3 [panel] Write `lib/schema/graph-v1.schema.json` per spec §5.1 (Ajv, unknown fields allowed) (D-18)
-  - [ ] 6.4 [panel] Implement `lib/knowledge/graph.ts` and the route: same session/id/SHA checks as S-223; `graph.json` ≤ 15 MiB; compression on (D-20, D-25)
-  - [ ] 6.4a [panel] Statuses per spec §6.2 (DF-14):
+- [x] 6.0 Implement Story S-224 - https://github.com/llipe/dev-tasks-agent-fleet/issues/518: Graph route and graph.json validation
+  - [x] 6.1 [panel] Add fixtures: the D-18 sample trimmed to 200 nodes (valid), `schema_version: 2`, a node without `community`, extra fields, empty `nodes`, and links to missing nodes (D-18)
+  - [x] 6.2 [panel] Write failing schema tests and L2 route tests for each envelope (`GRAPH_NOT_PRESENT`, `GRAPH_TOO_LARGE` with bytes, `GRAPH_UNSUPPORTED {found, supported}`, `GRAPH_MALFORMED {path}`, `GRAPH_UPSTREAM`, success) (D-08, D-20)
+  - [x] 6.3 [panel] Write `lib/schema/graph-v1.schema.json` per spec §5.1 (Ajv, unknown fields allowed) (D-18)
+  - [x] 6.4 [panel] Implement `lib/knowledge/graph.ts` and the route: same session/id/SHA checks as S-223; `graph.json` ≤ 15 MiB; compression on (D-20, D-25)
+  - [x] 6.4a [panel] Statuses per spec §6.2 (DF-14):
     - 200; 404 `GRAPH_NOT_PRESENT`; 413 `GRAPH_TOO_LARGE`;
     - 422 `GRAPH_UNSUPPORTED` (version checked first; missing, `null` or non-integer included) or `GRAPH_MALFORMED {path}` (Ajv `instancePath`);
     - 502 `GRAPH_UPSTREAM`; 500 `GRAPH_INTERNAL`;
@@ -192,13 +199,14 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
     - `committedAt` from `GET /commits/{sha}`;
     - unknown fields passed through;
     - success `private, max-age=300`, errors `no-store`
-  - [ ] 6.5 Verify Acceptance Criterion: shared checks
-  - [ ] 6.6 Verify Acceptance Criterion: caps and the too-large envelope
-  - [ ] 6.7 Verify Acceptance Criterion: version and shape validation (FR-17, AC-8)
-  - [ ] 6.8 Verify Acceptance Criterion: success envelope; extra fields accepted
-  - [ ] 6.9 Verify Acceptance Criterion: compression and cache header
-  - [ ] 6.10 AC-to-test mapping: AC1–AC5 → `graph-route.test.ts`, `graph-schema.test.ts`
-  - [ ] 6.11 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+  - [x] 6.5 Verify Acceptance Criterion: shared checks
+  - [x] 6.6 Verify Acceptance Criterion: caps and the too-large envelope
+  - [x] 6.7 Verify Acceptance Criterion: version and shape validation (FR-17, AC-8)
+  - [x] 6.8 Verify Acceptance Criterion: success envelope; extra fields accepted
+  - [x] 6.9 Verify Acceptance Criterion: compression and cache header
+  - [x] 6.10 AC-to-test mapping: AC1–AC5 → `graph-route.test.ts`, `graph-schema.test.ts`
+  - [x] 6.11 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+  - Notes (S-224): RF-03 `path` is Ajv's `instancePath` with `allErrors: false` (`/nodes/3` for a missing field). RF-04 unparseable bytes → 422 `GRAPH_MALFORMED` `path: ""`; non-object root → `GRAPH_UNSUPPORTED` `found: "missing"`; `GET /commits/{sha}` 404/422/5xx → 502 `GRAPH_UPSTREAM`. RF-05 `reportOmitted` always present (`null` served or absent, `"too_large"` over 1 MiB); streamed 413 `bytes` is the count read (> cap). RF-06 route 401 `GRAPH_UNAUTHORIZED`, bad id/SHA/unknown/archived 404 `GRAPH_NOT_FOUND`. `source_location` may be `null` (real graphify output). TC-224-19 (live gzip under `next start`) not run: pinned statically (compression not disabled).
 
 - [ ] 7.0 Implement Story S-225 - https://github.com/llipe/dev-tasks-agent-fleet/issues/519: Repository page, tabs, agent activity
   - [ ] 7.1 [panel] Write failing jsdom tests (D-28):
