@@ -18,7 +18,7 @@
 | Sequence | Story ID | Repo · Issue | Status | Merge commit | Branch |
 | --- | --- | --- | --- | --- | --- |
 | 1 | S-216 | dev-tasks #364 | ✅ Merged (fidelity High / Minor; coverage PASS) | `c0920a1` | story/S-216-repo-knowledge-skill |
-| 2 | S-217 | dev-tasks #365 | ⏳ Pending | — | — |
+| 2 | S-217 | dev-tasks #365 | 🔄 Rework (audit Medium / Major D-2; sub-tasks 2.24–2.27) | — | story/S-217-graph-workflow-template |
 | 3 | S-218 | dev-tasks #366 | ⏳ Pending | — | — |
 | 4 | S-220 | fleet #514 | ⏳ Pending | — | — |
 | 5 | S-221 | fleet #515 | ⏳ Pending | — | — |
@@ -41,3 +41,4 @@
 - S-223 stops after its frame-asset spike if the spike fails (D-33 pending).
 - 2026-12-02 S-216: `audit` FAIL accepted as baseline (advisory verified on `b6e875d`). `docs_drift_status: drift-pending` accepted: the missing README/AGENTS/CLAUDE registry rows are S-218's scope.
 - S-216 open items: DR-02 (Minor, Undetermined — §6.1.1 length caps not stated in the contract) and DR-04 (Minor, Unintended — static scan misses root-absolute paths in unquoted attributes, `srcset`, `poster`, `@import`) route to drift reconciliation at the Wave A rollup. DR-03 (riel differences) and TC-216-18 go into the consolidated PR body. QA gaps: TC-216-14 asserts template presence in the package, not the consumer result; TC-216-11 push-pattern scan is narrow.
+- 2026-12-02 S-217: developer closeout b5f6802; QA coverage PASS (structural; 25 automated cases green incl. real graphify). Verifier audit Medium / Major: D-2 graphify exit code lost under GitHub's default shell (no pipefail). Not merged: Unintended drift on an open story routed to task-list expansion 2.24–2.27 (D-2, D-6, D-7, D-9) and sent back to the developer. D-36 records the `built_at_commit` correction to D-31. Spec §9 write-back pending (D-1 `built_at_commit`, D-8 RF-08 default-branch-only and stale-PR close).

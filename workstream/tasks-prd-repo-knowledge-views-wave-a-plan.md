@@ -89,6 +89,10 @@ Wave issue: none
   - [ ] 2.21 Add `concurrency: { group: graph-refresh, cancel-in-progress: false }`. If graphify writes no `graph.json` (no code files), log a notice and exit 0 without a PR (DF-04)
   - [ ] 2.22 The skill's install procedure names the consumer runbook `runbook-refresh-dependency-graph.md` (DF-01)
   - [ ] 2.23 Fixture CI asserts a first run with no prior `docs/graph/` opens a PR, and a run where only `GRAPH_REPORT.md` differs opens none (DF-02; TC-217-05, -12, -13)
+  - [ ] 2.24 Fix: graphify's exit code is lost under GitHub's default `bash -e` shell (no `pipefail`). Set `defaults: run: shell: bash` (pipefail on) or `set -o pipefail` in the extract step, and make the test harness run steps with GitHub's default shell, so the "graphify exits non-zero fails the run" test fails before the fix (S-217 audit D-2, Major)
+  - [ ] 2.25 No-change runs leave an open graph PR alone: when `graph.json` (ignoring `built_at_commit`) equals the current `chore/graph-refresh` head, skip the reset and force-push (S-217 audit D-6; TC-217-17)
+  - [ ] 2.26 Runbook wording: GitHub keeps only one pending run per concurrency group and a newer pending run cancels the older one; fix both runbook copies (S-217 audit D-7)
+  - [ ] 2.27 Token hardening: `persist-credentials: false` on checkout; pass `GH_TOKEN` only to the push, PR and close steps, not to graphify install or extract (S-217 audit D-9)
 
 - [ ] 3.0 Implement Story S-218 - https://github.com/llipe/dev-tasks/issues/366: technical-writer owns field guides
   - [ ] 3.1 Add field-guide creation and refresh as a `technical-writer` responsibility referencing `repo-knowledge`, on all three platform definitions (D-10)
