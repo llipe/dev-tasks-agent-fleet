@@ -647,11 +647,17 @@ describe("headers and caching (TC-224-18, -22)", () => {
         status === 200 ? "private, max-age=300" : "no-store",
       );
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      // TC-223-41: the graph route is same-origin on every response.
+      expect(res.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+      // D-39: never any CORS grant on the graph route.
+      for (const [name] of res.headers) expect(name).not.toMatch(/^access-control-/);
     }
     const failing = routeHarness({ reader: throwingReader(new Error("x")) });
     const res = await failing.get();
     expect(res.status).toBe(500);
     expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    for (const [name] of res.headers) expect(name).not.toMatch(/^access-control-/);
   });
 
   it("TC-224-22: a second request for the same SHA makes no fetch (LRU hit, cached commit date)", async () => {
