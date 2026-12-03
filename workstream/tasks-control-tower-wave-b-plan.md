@@ -8,6 +8,7 @@
 | 1.1     | 2026-12-02 | Applied the Wave B Design Mode decisions D-80–D-88. 2.6 is removed (D-80). 4.6 is decided: a rejected push does not bump the marker (D-81). The `/DESIGN.md` duration and contrast rules are added to 1.1 (D-82, D-88). Hide rules go in 2.5 (D-85), polling and live edge cases in 4.4 (D-84, D-86), and frozen waiting and the null table in 3.3 (D-83, D-87). Verifier A-47 goes in 1.4, A-48 in 4.2, and A-49 moves render tests to `tests/component/`. | product-engineer |
 | 1.2     | 2026-12-03 | Task 1.0 (S-229, #497) implemented: 1.1–1.12 and 1.14–1.17 done; 1.13's manual keyboard walk stays open for the owner. The track components live in `panel/components/tower-track/`, not `components/tower/`, so the dev gallery imports them without changing the S-220 D-4 guard (A-47); the guard test gains a negative self-test and a presentational import allowlist for the new directory. Relevant Files updated. PR #551. | developer |
 | 1.3     | 2026-12-03 | S-229 fix round on PR #551, tests only. qa-engineer gap 1: the DESIGN.md contract test no longer requires the newest changelog row to name S-229 (a later story's row would break it); it checks that some row names S-229 and that the track sections exist. Verifier DR-2: the `components/tower-track/` allowlist now walks subfolders, and the throwaway-tree negative test proves a nested disallowed import, an import escaping the folder and a nested `"use server"` file are flagged. | developer |
+| 1.4     | 2026-12-03 | Task 2.0 (S-230, #498) implemented: 2.1–2.5, 2.7–2.18 and 2.20–2.23 done (unit and component locally; Layer 2.5 and E2E green in CI on PR #552); 2.19's manual walk stays open for the owner. 2.7 changed: hiding needs a migration (`tower_set_hidden`, D-85), not "none". The page's first render calls the read module through `lib/tower/page-data.ts`. The Wave A next-wave note is removed (A-62). Relevant Files updated. PR #552. | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/decisions-control-tower.md` (D-01–D-79). Wave A plan: `workstream/tasks-control-tower-plan.md`.
 
@@ -30,8 +31,14 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - `panel/app/(panel)/dev/gallery/page.tsx`, `TowerTrackDemo.tsx`
 - `panel/tests/component/tower-result-track.test.tsx`, `panel/tests/unit/tower-design-contract.test.ts`, `panel/tests/unit/tower-actions.test.ts`
 - `panel/app/(panel)/tower/page.tsx`
-- `panel/components/tower/RepositoryBlock.tsx`, `PrdRow.tsx`, `WaveRow.tsx`, `IssueRow.tsx`
-- `panel/tests/component/tower-rows.test.tsx`, `panel/tests/e2e/tower-hierarchy.spec.ts`
+- `panel/components/tower/RepositoryBlock.tsx`, `PrdRow.tsx`, `WaveRow.tsx`, `IssueRow.tsx`, `TowerTree.tsx`, `HideControl.tsx`, `tree-context.ts`, `TowerTree.module.css`, `RepositoryList.tsx`, `TowerClient.tsx`, `Tower.module.css`
+- `panel/app/(panel)/tower/actions.ts` (`hideTowerItem`, `unhideTowerItem`), `panel/lib/domain/tower-hide.ts`, `panel/lib/tower/queries.ts` (`setTowerHidden`, `towerHideStore`)
+- `panel/lib/tower/url-state.ts`, `panel/lib/tower/links.ts`, `panel/lib/tower/page-data.ts`, `panel/lib/tower/ui.ts`
+- `supabase/migrations/20261203120000_tower_set_hidden.sql`
+- `panel/tests/fixtures/tower/valid-snapshot-hierarchy.json`, `docs/reference/tower-ingestion-contract.md`, `docs/reference/tower-read-contract.md`
+- `panel/tests/component/tower-rows.test.tsx`, `panel/tests/e2e/tower-hierarchy.spec.ts`, `panel/tests/e2e/fixtures/tower-seed.ts`
+- `panel/tests/unit/tower-url-state.test.ts`, `tower-links.test.ts`, `tower-hide.test.ts`, `tower-page-data.test.ts`, `tower-hierarchy-source.test.ts`, `tower-actions.test.ts`, `tower-queries.test.ts`
+- `panel/tests/integration/tower-hide.test.ts`, `panel/tests/integration/definer-grants.test.ts`
 - `panel/lib/tower/format-duration.ts`, `panel/components/tower/useTowerClock.ts`, `IssueMetrics.tsx`, `WaveMetrics.tsx`
 - `panel/tests/unit/tower-format-duration.test.ts`, `panel/tests/component/tower-metrics.test.tsx`
 - `supabase/migrations/<ts>_tower_realtime.sql`
@@ -71,29 +78,29 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want to open a repository and see its PRDs, their waves and their issues with where each stands, so that I know the state of the work without opening GitHub.
 
-  - [ ] 2.1 [panel] Write `panel/tests/e2e/tower-hierarchy.spec.ts`, seeded by pushing the contract fixtures through `POST /api/tower/ingest` (D-09, D-27, D-39, D-44, D-58, D-60, D-73)
-  - [ ] 2.2 [panel] Build the repository block and the PRD, wave and issue rows on the read contract
-  - [ ] 2.3 [panel] Add the "No PRD" group after the PRDs and the "No wave" group inside each PRD (D-39)
-  - [ ] 2.4 [panel] Keep the expanded rows in the URL
-  - [ ] 2.5 [panel] Add the "hide" action per PRD, wave and issue and the "show hidden" toggle per repository (D-85: each item keeps its own flag, hide and unhide bump the change marker, "show hidden" is kept in the URL, no confirmation). They are Server Actions on the static `/tower` route only, under S-226's import guard (S-220 D-4), and they set or clear `hidden_at` and never delete data
+  - [x] 2.1 [panel] Write `panel/tests/e2e/tower-hierarchy.spec.ts`, seeded by pushing the contract fixtures through `POST /api/tower/ingest` (D-09, D-27, D-39, D-44, D-58, D-60, D-73)
+  - [x] 2.2 [panel] Build the repository block and the PRD, wave and issue rows on the read contract
+  - [x] 2.3 [panel] Add the "No PRD" group after the PRDs and the "No wave" group inside each PRD (D-39)
+  - [x] 2.4 [panel] Keep the expanded rows in the URL
+  - [x] 2.5 [panel] Add the "hide" action per PRD, wave and issue and the "show hidden" toggle per repository (D-85: each item keeps its own flag, hide and unhide bump the change marker, "show hidden" is kept in the URL, no confirmation). They are Server Actions on the static `/tower` route only, under S-226's import guard (S-220 D-4), and they set or clear `hidden_at` and never delete data
   - [ ] 2.6 [panel] Removed by D-80: read contract v1 carries neither issue `models` nor `pull_requests[].observed_at`, and models belong with Wave C. The token-state indicator waits on [#544](https://github.com/llipe/dev-tasks-agent-fleet/issues/544) and is not in this story unless decided there. Nothing to build
-  - [ ] 2.7 [panel] Migration: none. UI only
-  - [ ] 2.8 [panel] Verify Acceptance Criterion: `/tower` renders each repository as a collapsible block with its PRD and issue counts and last-reported time; Wave A's settings remain reachable.
-  - [ ] 2.9 [panel] Verify Acceptance Criterion: A PRD row shows name, status, waves shipped of total, issues shipped of total, a progress bar and last activity (AC-9).
-  - [ ] 2.10 [panel] Verify Acceptance Criterion: A wave row shows the eight-stage track, "n of m issues shipped" on Build, and expands to its issues (AC-9, AC-10).
-  - [ ] 2.11 [panel] Verify Acceptance Criterion: An issue row shows number, title and the eight-step track, or seven when it has no wave (AC-12); Build shows sub-tasks done of total, Fidelity audit shows the drift count, Coverage gate shows its value and reason (AC-11).
-  - [ ] 2.12 [panel] Verify Acceptance Criterion: Issues with no PRD appear in a "No PRD" group after the PRDs.
-  - [ ] 2.13 [panel] Verify Acceptance Criterion: Any `null` in the contract renders as "not reported", never as 0, empty or passed (AC-14).
-  - [ ] 2.14 [panel] Verify Acceptance Criterion: Which rows are expanded is kept in the URL, so a reload keeps the tree open.
-  - [ ] 2.15 [panel] Verify Acceptance Criterion: Titles and other pushed text render as text; a pull-request link is rendered only for an `https://github.com/` URL.
-  - [ ] 2.16 [panel] Verify Acceptance Criterion: The first render calls the read module directly and matches the endpoint's shape.
-  - [ ] 2.17 [panel] Verify Acceptance Criterion: Each PRD, wave and issue row has a "hide" action, and the repository block a "show hidden" toggle; a hidden item stays hidden across pushes until shown again, and hiding never deletes data (FR-28, D-58, D-60).
-  - [ ] 2.18 [panel] Unit Tests: row components from contract fixtures; URL expansion state
-  - [ ] 2.19 [panel] Manual/UI Testing: push the fixtures locally and walk the tree at `/tower`
-  - [ ] 2.20 [panel] Edge-Case Matrix: repository with no PRD; PRD with no wave; wave with no issue; 200 issues in one wave; markup in a title
-  - [ ] 2.21 [panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-9, AC-10, AC-11, AC-12, AC-14 → `tower-hierarchy.spec.ts` and component tests)
-  - [ ] 2.22 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
-  - [ ] 2.23 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 2.7 [panel] Migration: `supabase/migrations/20261203120000_tower_set_hidden.sql` adds `public.tower_set_hidden` (SECURITY DEFINER, service role only), which sets or clears one item's own `hidden_at` and bumps `tower_change_markers` in one transaction (D-85). Rollback: drop the function; no table changes. Applied only locally and in CI
+  - [x] 2.8 [panel] Verify Acceptance Criterion: `/tower` renders each repository as a collapsible block with its PRD and issue counts and last-reported time; Wave A's settings remain reachable.
+  - [x] 2.9 [panel] Verify Acceptance Criterion: A PRD row shows name, status, waves shipped of total, issues shipped of total, a progress bar and last activity (AC-9).
+  - [x] 2.10 [panel] Verify Acceptance Criterion: A wave row shows the eight-stage track, "n of m issues shipped" on Build, and expands to its issues (AC-9, AC-10).
+  - [x] 2.11 [panel] Verify Acceptance Criterion: An issue row shows number, title and the eight-step track, or seven when it has no wave (AC-12); Build shows sub-tasks done of total, Fidelity audit shows the drift count, Coverage gate shows its value and reason (AC-11).
+  - [x] 2.12 [panel] Verify Acceptance Criterion: Issues with no PRD appear in a "No PRD" group after the PRDs.
+  - [x] 2.13 [panel] Verify Acceptance Criterion: Any `null` in the contract renders as "not reported", never as 0, empty or passed (AC-14).
+  - [x] 2.14 [panel] Verify Acceptance Criterion: Which rows are expanded is kept in the URL, so a reload keeps the tree open.
+  - [x] 2.15 [panel] Verify Acceptance Criterion: Titles and other pushed text render as text; a pull-request link is rendered only for an `https://github.com/` URL.
+  - [x] 2.16 [panel] Verify Acceptance Criterion: The first render calls the read module directly and matches the endpoint's shape.
+  - [x] 2.17 [panel] Verify Acceptance Criterion: Each PRD, wave and issue row has a "hide" action, and the repository block a "show hidden" toggle; a hidden item stays hidden across pushes until shown again, and hiding never deletes data (FR-28, D-58, D-60).
+  - [x] 2.18 [panel] Unit Tests: row components from contract fixtures; URL expansion state
+  - [ ] 2.19 [panel] Manual/UI Testing: push the fixtures locally and walk the tree at `/tower` — open for the owner: `next dev` does not run in the implementation environment; SC-09–SC-14 cover the walk in CI
+  - [x] 2.20 [panel] Edge-Case Matrix: repository with no PRD; PRD with no wave; wave with no issue; 200 issues in one wave; markup in a title
+  - [x] 2.21 [panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-9, AC-10, AC-11, AC-12, AC-14 → `tower-hierarchy.spec.ts` and component tests)
+  - [x] 2.22 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
+  - [x] 2.23 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 3.0 Implement Story S-231: Times and counts on issue and wave rows — [#499](https://github.com/llipe/dev-tasks-agent-fleet/issues/499)
 

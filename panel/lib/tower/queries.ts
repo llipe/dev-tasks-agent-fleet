@@ -26,6 +26,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DatabaseError } from "@/lib/supabase/errors";
 import type { TowerPush } from "@/lib/tower/contract";
 import type { TowerLifecycleStore } from "@/lib/domain/tower-repository-save";
+import type { TowerHideStore, TowerHideTarget } from "@/lib/domain/tower-hide";
 import type { TowerIngestContext, TowerIngestStore, TowerRejection } from "@/lib/tower/ingest";
 import type { TowerReadSource } from "@/lib/tower/read-handlers";
 import type {
@@ -594,4 +595,39 @@ export function towerReadSource(client: SupabaseClient | (() => SupabaseClient))
     listRows: (now) => getTowerListRows(db(), now),
     repositoryRows: (fullName, now) => getTowerRepositoryRows(db(), fullName, now),
   };
+}
+
+// ---------------------------------------------------------------------------
+// S-230 (#498) — hide and unhide (spec §6.2 hidden items, D-60, D-85)
+// ---------------------------------------------------------------------------
+
+/**
+ * Set or clear one item's own `hidden_at` and bump the repository's change
+ * marker in one transaction (`public.tower_set_hidden`). The item is matched
+ * inside `repositoryId` only, so another repository's item is `not_found`.
+ */
+export async function setTowerHidden(
+  client: SupabaseClient,
+  repositoryId: string,
+  target: TowerHideTarget,
+  hidden: boolean,
+): Promise<"ok" | "not_found"> {
+  const r = await client.rpc("tower_set_hidden", {
+    p_repository_id: repositoryId,
+    p_kind: target.kind,
+    p_prd_slug:
+      target.kind === "prd" ? target.slug : target.kind === "wave" ? target.prd_slug : null,
+    p_wave_key: target.kind === "wave" ? target.key : null,
+    p_issue_number: target.kind === "issue" ? target.number : null,
+    p_hidden: hidden,
+  });
+  if (r.error) throw dbError("setTowerHidden", r.error);
+  const outcome = (r.data as { outcome?: unknown } | null)?.outcome;
+  if (outcome === "ok" || outcome === "not_found") return outcome;
+  throw dbError("setTowerHidden", { message: "unexpected outcome" });
+}
+
+/** The store the hide and unhide Server Actions use. */
+export function towerHideStore(client: SupabaseClient): TowerHideStore {
+  return { setHidden: (id, target, hidden) => setTowerHidden(client, id, target, hidden) };
 }

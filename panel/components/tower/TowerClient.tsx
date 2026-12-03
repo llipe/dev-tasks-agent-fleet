@@ -1,26 +1,41 @@
 "use client";
 
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/Button";
 import { KLabel } from "@/components/KLabel";
 import { NewScheduleIcon } from "@/components/icons";
 import {
+  hideTowerItem,
   registerTowerRepository,
   removeTowerRepository,
   revokeTowerToken,
   rotateTowerToken,
   setTowerStaleThreshold,
+  unhideTowerItem,
 } from "@/app/(panel)/tower/actions";
+import type { TowerHideTarget } from "@/lib/domain/tower-hide";
+import type { TowerTreeView } from "@/lib/tower/page-data";
+import type { RepositoryTreeBody } from "@/lib/tower/read";
 import {
   TOKEN_PLACEHOLDER,
   towerErrorMessage,
+  towerHideErrorMessage,
   towerLoginLine,
+  towerTreeErrorMessage,
   type TowerRepositoryView,
 } from "@/lib/tower/ui";
+import {
+  parseTowerUrlState,
+  serializeTowerUrlState,
+  towerRowId,
+  towerTreeUrl,
+  type TowerUrlState,
+} from "@/lib/tower/url-state";
 
 import { RegisterRepositoryDialog } from "./RegisterRepositoryDialog";
+import type { TowerTreeState } from "./RepositoryBlock";
 import { RepositoryList } from "./RepositoryList";
 import { TokenReveal } from "./TokenReveal";
 import { useModalFocus } from "./useModalFocus";
@@ -37,6 +52,19 @@ import styles from "./Tower.module.css";
  * Asking to rotate while a reveal is open closes the reveal first (D-51), so
  * two tokens are never on screen and the earlier one is gone from the DOM.
  *
+ * S-230 (issue 498) adds the hierarchy (spec §10.3):
+ *  - which rows are open and which repositories show hidden items live in the
+ *    URL (S-230-AC-7, D-85), written with `history.replaceState`, so a
+ *    reload, a history move or a shared link opens the same tree. The state
+ *    is read from the address bar, which is what a back navigation restores;
+ *    on the first load it equals what the server parsed (`urlState`);
+ *  - the server renders the trees of the repositories the URL opens
+ *    (`trees`, D-27); a block collapsed at load fetches its tree from the
+ *    tree endpoint once, when first expanded, and again only when its "show
+ *    hidden" changes, after a hide, or on Retry;
+ *  - hide and unhide (D-85): no confirmation; the action runs once, then the
+ *    repository's tree is read again. A failure shows the alert banner.
+ *
  * Imported only by the static `app/(panel)/tower/page.tsx` (S-220 verifier
  * D-4): the tower actions must never sit in the shared layout's or a
  * dynamic-segment page's worker.
@@ -45,19 +73,206 @@ export interface TowerClientProps {
   repositories: TowerRepositoryView[];
   origin: string;
   nowMs: number;
+  /** The URL state the server parsed (row ids and repository names). */
+  urlState?: { open: string[]; showHidden: string[] };
+  /** The trees the server read, by `full_name`. */
+  trees?: Record<string, TowerTreeView>;
 }
 
 type Reveal = { fullName: string; token: string; rotated: boolean };
 type Confirming = { kind: "rotate" | "revoke" | "remove"; repository: TowerRepositoryView };
+/** A repository's tree as held here: the last good one, and the last failure. */
+type Entry = { view?: TowerTreeView; error?: string };
 
-export function TowerClient({ repositories, origin, nowMs }: TowerClientProps) {
+const NO_TREES: Record<string, TowerTreeView> = {};
+
+function initialUrlState(fromServer: TowerClientProps["urlState"]): TowerUrlState {
+  if (typeof window !== "undefined") {
+    return parseTowerUrlState(new URLSearchParams(window.location.search));
+  }
+  return {
+    open: new Set(fromServer?.open ?? []),
+    showHidden: new Set(fromServer?.showHidden ?? []),
+  };
+}
+
+function writeUrl(state: TowerUrlState): void {
+  const q = serializeTowerUrlState(state, new URLSearchParams(window.location.search));
+  window.history.replaceState(
+    null,
+    "",
+    `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`,
+  );
+}
+
+function isTreeBody(body: unknown, name: string): body is RepositoryTreeBody {
+  const b = body as Partial<RepositoryTreeBody> | null;
+  return (
+    typeof b === "object" &&
+    b !== null &&
+    b.read_contract_version === 1 &&
+    typeof b.repository === "object" &&
+    b.repository !== null &&
+    b.repository.full_name === name &&
+    Array.isArray(b.repository.prds) &&
+    Array.isArray(b.repository.no_prd_issues)
+  );
+}
+
+export function TowerClient({
+  repositories,
+  origin,
+  nowMs,
+  urlState,
+  trees = NO_TREES,
+}: TowerClientProps) {
   const router = useRouter();
+  const [url, setUrl] = useState<TowerUrlState>(() => initialUrlState(urlState));
+  const [entries, setEntries] = useState<Record<string, Entry>>(() =>
+    Object.fromEntries(Object.entries(trees).map(([name, view]) => [name, { view }])),
+  );
+  // A server refresh (after a Wave A action) brings new trees: take each one
+  // whose "show hidden" still matches the page's.
+  const [served, setServed] = useState(trees);
+  if (served !== trees) {
+    setServed(trees);
+    setEntries((prev) => {
+      const next = { ...prev };
+      for (const [name, view] of Object.entries(trees)) {
+        if (view.showHidden === url.showHidden.has(name)) next[name] = { view };
+      }
+      return next;
+    });
+  }
+  const inflight = useRef(new Map<string, Promise<void>>());
+  const followUp = useRef(new Map<string, Promise<void>>());
+  const latest = useRef(new Map<string, number>());
   const [registering, setRegistering] = useState(false);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [alert, setAlert] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  /**
+   * Read one repository's tree from the tree endpoint. State changes only when
+   * it answers. A read of the same tree already in flight is reused, unless
+   * `fresh`: a caller that has just written (hide, unhide) needs an answer
+   * newer than its write, so the running read's answer is discarded and the
+   * tree is read once more after it settles (DR-6). Concurrent fresh callers
+   * share that one follow-up read.
+   */
+  const fetchTree = useCallback(function read(
+    name: string,
+    showHidden: boolean,
+    fresh = false,
+  ): Promise<void> {
+    const key = `${name}|${showHidden}`;
+    const running = inflight.current.get(key);
+    if (running !== undefined) {
+      if (!fresh) return running;
+      latest.current.set(name, (latest.current.get(name) ?? 0) + 1);
+      let follow = followUp.current.get(key);
+      if (follow === undefined) {
+        follow = running.then(() => {
+          followUp.current.delete(key);
+          return read(name, showHidden);
+        });
+        followUp.current.set(key, follow);
+      }
+      return follow;
+    }
+    const n = (latest.current.get(name) ?? 0) + 1;
+    latest.current.set(name, n);
+    const p = (async () => {
+      let next: Entry;
+      try {
+        const res = await fetch(towerTreeUrl(name, showHidden), {
+          cache: "no-store",
+          headers: { accept: "application/json" },
+        });
+        const body: unknown = res.ok ? await res.json() : null;
+        next = isTreeBody(body, name)
+          ? { view: { tree: body.repository, showHidden } }
+          : { error: towerTreeErrorMessage(res.ok ? 0 : res.status) };
+      } catch {
+        next = { error: towerTreeErrorMessage(0) };
+      } finally {
+        inflight.current.delete(key);
+      }
+      if (latest.current.get(name) !== n) return;
+      setEntries((prev) => ({
+        ...prev,
+        [name]: next.view ? next : { view: prev[name]?.view, error: next.error },
+      }));
+    })();
+    inflight.current.set(key, p);
+    return p;
+  }, []);
+
+  // An open repository with no tree, or with a tree for the other "show
+  // hidden", is read. Failures wait for Retry.
+  useEffect(() => {
+    for (const r of repositories) {
+      const name = r.summary.full_name;
+      if (r.summary.last_accepted_at === null) continue;
+      if (!url.open.has(towerRowId({ kind: "repository", repository: name }))) continue;
+      const e = entries[name];
+      const showHidden = url.showHidden.has(name);
+      if (e?.error !== undefined) continue;
+      if (e?.view === undefined || e.view.showHidden !== showHidden)
+        void fetchTree(name, showHidden);
+    }
+  }, [repositories, url, entries, fetchTree]);
+
+  function updateUrl(next: TowerUrlState) {
+    setUrl(next);
+    writeUrl(next);
+  }
+
+  function toggleRow(id: string, open: boolean) {
+    const ids = new Set(url.open);
+    if (open) ids.add(id);
+    else ids.delete(id);
+    updateUrl({ ...url, open: ids });
+  }
+
+  function setShowHidden(r: TowerRepositoryView, on: boolean) {
+    const names = new Set(url.showHidden);
+    if (on) names.add(r.summary.full_name);
+    else names.delete(r.summary.full_name);
+    updateUrl({ ...url, showHidden: names });
+  }
+
+  const retry = useCallback((r: TowerRepositoryView) => {
+    const name = r.summary.full_name;
+    setEntries((prev) => ({ ...prev, [name]: { view: prev[name]?.view } }));
+  }, []);
+
+  async function hide(r: TowerRepositoryView, target: TowerHideTarget, hidden: boolean) {
+    setAlert(null);
+    setNotice(null);
+    setBusy(true);
+    const name = r.summary.full_name;
+    try {
+      const res = hidden ? await hideTowerItem(r.id, target) : await unhideTowerItem(r.id, target);
+      if (!res.ok) setAlert(towerHideErrorMessage(res.code, hidden));
+      else await fetchTree(name, url.showHidden.has(name), true);
+    } catch {
+      setAlert(towerHideErrorMessage("database_error", hidden));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const treeStates: Record<string, TowerTreeState> = {};
+  for (const r of repositories) {
+    const name = r.summary.full_name;
+    const e = entries[name];
+    if (e?.view) treeStates[name] = { status: "ready", view: e.view, error: e.error };
+    else if (e?.error !== undefined) treeStates[name] = { status: "error", message: e.error };
+    else treeStates[name] = { status: "loading" };
+  }
 
   const ask = useCallback((kind: Confirming["kind"], repository: TowerRepositoryView) => {
     // D-51: never two tokens on screen — an open reveal closes first.
@@ -112,10 +327,6 @@ export function TowerClient({ repositories, origin, nowMs }: TowerClientProps) {
   return (
     <>
       <div className={styles.actionsBar}>{registerButton}</div>
-      <p className={styles.note}>
-        The PRD, wave and issue hierarchy arrives with the next wave. For now this page registers
-        repositories, issues their tokens and shows what they report.
-      </p>
       {alert && (
         <p className={styles.banner} role="alert">
           {alert}
@@ -143,6 +354,14 @@ export function TowerClient({ repositories, origin, nowMs }: TowerClientProps) {
           repositories={repositories}
           origin={origin}
           nowMs={nowMs}
+          open={url.open}
+          onToggle={toggleRow}
+          trees={treeStates}
+          showHidden={url.showHidden}
+          onShowHidden={setShowHidden}
+          onRetry={retry}
+          onHide={(r, target, hidden) => void hide(r, target, hidden)}
+          busy={busy}
           onRotate={(r) => ask("rotate", r)}
           onRevoke={(r) => ask("revoke", r)}
           onRemove={(r) => ask("remove", r)}

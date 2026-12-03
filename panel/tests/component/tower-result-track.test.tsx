@@ -444,3 +444,66 @@ describe("HierarchyRow (DESIGN §3.12)", () => {
     expect(screen.getByRole("button", { name: "Fixed" })).toHaveAttribute("aria-expanded", "false");
   });
 });
+
+describe("ResultTrack details (S-230: Build, Fidelity audit and Coverage gate values)", () => {
+  it("renders a node's detail in the node and in its accessible description", () => {
+    render(
+      <ResultTrack
+        label="Issue #912 steps"
+        names={ISSUE_STEP_NAMES}
+        cells={{ build: cell("in_progress", 5) }}
+        details={{ build: "3/7", fidelity_audit: <span>2 drift findings</span> }}
+      />,
+    );
+    const build = screen.getByRole("group", { name: /^Build,/ });
+    expect(build).toHaveTextContent("3/7");
+    expect(build).toHaveAccessibleDescription("3/7");
+    // A detail on a missing cell is still shown, beside "not reported".
+    const audit = screen.getByRole("group", { name: /^Fidelity audit,/ });
+    expect(audit).toHaveTextContent("2 drift findings");
+    expect(audit).toHaveAccessibleDescription("2 drift findings");
+    // A node with no detail has no description.
+    expect(screen.getByRole("group", { name: /^Plan,/ })).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("a skipped node describes both its reason and its detail", () => {
+    render(
+      <ResultTrack
+        label="Issue #1 steps"
+        names={ISSUE_STEP_NAMES}
+        cells={{ coverage_gate: cell("skipped", 0, "docs-only change") }}
+        details={{ coverage_gate: "SKIPPED" }}
+      />,
+    );
+    expect(screen.getByRole("group", { name: /^Coverage gate,/ })).toHaveAccessibleDescription(
+      "docs-only change SKIPPED",
+    );
+  });
+
+  it("the merged node takes the detail of the last position", () => {
+    render(
+      <ResultTrack
+        label="Issue #917 steps"
+        names={ISSUE_STEP_NAMES}
+        cells={{}}
+        mergeLast
+        details={{ merged: "never shown", shipped: "shipped detail" }}
+      />,
+    );
+    const merged = screen.getByRole("group", { name: /^Merged and Shipped,/ });
+    expect(merged).toHaveTextContent("shipped detail");
+    expect(document.body).not.toHaveTextContent("never shown");
+  });
+
+  it("ignores a detail whose key is not in the names list", () => {
+    render(
+      <ResultTrack
+        label="Wave A stages"
+        names={WAVE_STAGE_NAMES}
+        cells={{}}
+        details={{ nope: "ghost" }}
+      />,
+    );
+    expect(document.body).not.toHaveTextContent("ghost");
+  });
+});

@@ -22,6 +22,7 @@
 | 1.14    | 2026-10-20 | Added **§5.9.6 Delivery log** (Story S-178 / issue #323, D-W11/D-W13, FR23) on the endpoint page: a newest-first semantic table (Received relative + absolute UTC · Event · Delivery ID · Signature · Rule · Outcome pill + plain-language reason + `Open run ▸` for `fired`), keyset-paged with **Older ▸ / ◂ Newest** links, the configured retention stated in the header, and the dashed empty state. Untrusted header and reason values render as text only. No new token or component variant: the §5.7 table grid, the §3.4 pill mechanism and the §5.8 muted reason line. | developer |
 | 1.15    | 2026-12-01 | Added **§5.10 Control Tower (`/tower`), Wave A** (Story S-226 / issue #494, control-tower D-30): the header and stat line, the next-wave note, a wrapping card per tower repository (last reported, last push, pushes rejected since, last-day counts, held events, a `stale` §3.4 pill), the empty states with the next CLI step, the Register dialog, the **show-once tower token** (the §5.9.2 pattern with a **CLI line** and a **Token** field), the rotate/revoke/remove `alertdialog`s, and the per-repository stale-threshold field. **§4.1** nav-state note: **Control Tower** is live after Notifications (seven of nine items live). **§10** gains `Broadcast` for the Control Tower nav item. No new visual token or component contract: every surface reuses the §5.9 primitives. Wave B (S-229) adds the track and hierarchy components. | developer |
 | 1.16    | 2026-12-03 | Added the **Control Tower Wave B building blocks** (Story S-229 / issue #497, spec §10.4, control-tower D-08, D-09, D-20, D-31, D-82, D-83, D-88). New **§3.11 Result Track**: the eight-stage wave track and the eight-step issue track (seven with no wave, Merged and Shipped as one node showing `shipped`, D-69), the node, the connector with its gap label (none when the gap is `null`), the five results plus `not reported` each with a distinct Phosphor icon and text label, the skipped reason line, horizontal overflow scroll inside the container, and the node's accessible name (`<name>, <result>, observed <UTC instant>`). New **§3.12 Hierarchy Row** (disclosure button beside, never around, the header content), **§3.13 Not Reported Value** (mono italic `--muted`; qualified `reason not reported`), and **§3.14 Stale Treatment** (body recolored to `--muted`, never `opacity`; dimmed text meets **WCAG 2.1 AA, 4.5:1**, D-88). **§7.1** gains the absolute UTC row; **§7.2** gains the Control Tower duration form (`< 1m`, `16m`, `1h 0m`, `1d 0h`, floored, D-82). **§2.4** records that the tower results reuse the existing tokens; **§10** gains the six result icons; **§11.2** the three components. **No new color token:** §2.4 and §2.5 express every state. The components live in `panel/components/tower-track/`, outside the S-220 D-4 actions guard (verifier A-47). | developer |
+| 1.17    | 2026-12-03 | **§5.10 Control Tower, Wave B hierarchy** (Story S-230 / issue #498, spec §10.3, control-tower D-09, D-44, D-58, D-60, D-73, D-83, D-85). The repository card becomes a §3.12 disclosure (the name is the button; only a repository with an accepted push can open) holding the PRD → wave → issue tree: PRD rows (status pill, waves and issues shipped, a progress bar, last activity), wave rows (the §3.11 stage track with `n of m issues shipped` on Build, the scope line), issue rows (the §3.11 step track with sub-tasks on Build, drift findings on Fidelity audit, the coverage value and reason on Coverage gate; pull requests as text, a link only to `https://github.com/`; workflow agents), the **No wave** group inside each PRD and the **No PRD** group after the PRDs. Per-item **Hide** / **Unhide** (ghost, no confirmation, a `hidden` text tag) and a per-repository **Show hidden** toggle (`aria-pressed`). Open rows and Show hidden live in the URL. The Wave A next-wave note is removed (verifier A-62). No new token or component: §3.4, §3.11–§3.14 and the §5.9 primitives. | developer |
 
 ---
 
@@ -929,19 +930,18 @@ carries an opaque `?before=` cursor, and `◂ Newest` returns to the first page.
 malformed cursor silently shows the first page. Empty state: the dashed panel, "No
 deliveries yet. Every request to this endpoint lands here, including rejected ones."
 
-### 5.10 Control Tower (`/tower`) — Wave A
+### 5.10 Control Tower (`/tower`) — Waves A and B
 
 Control Tower Wave A (S-226, control-tower D-30, spec §10.2). First-pass layout with
 no dedicated prototype; it reuses the §5.9 primitives, and no token or component
-contract is new. Wave B (S-229, S-230) replaces the list body with the PRD → wave →
-issue hierarchy; the settings stay. The Wave B building blocks are §3.11 (result
+contract is new. Wave B (S-230) puts the PRD → wave → issue hierarchy inside each
+repository card; the settings stay. The Wave B building blocks are §3.11 (result
 track), §3.12 (hierarchy row), §3.13 ("not reported" value) and §3.14 (stale
 treatment).
 
 **Page header.** `h1` "Control Tower" (the §5.7 heading), the mono/`--faint` stat line
 `N repositories · M stale`, a right-aligned primary **Register repository** button
-(`Plus`), and a `--muted` note: the PRD, wave and issue hierarchy arrives with the
-next wave.
+(`Plus`). (The Wave A `--muted` next-wave note is gone since Wave B, verifier A-62.)
 
 **List (`<ul aria-label="Tower repositories">`).** One bordered card per repository
 (`<article>` named by the repository), not a wide table, so the page fits a narrow
@@ -959,6 +959,39 @@ wraps) and, when `stale`, a §3.4 pill `stale` on `--st-timeout`. Below, a wrapp
 A repository with no accepted push shows a dashed §5.9 empty panel instead of a
 time: "No accepted push yet", then `dev-tasks tower login --url <origin> --token
 <token>` and `dev-tasks tower sync` in mono `--color-accent-300`.
+
+**Hierarchy (Wave B, S-230).** A repository with an accepted push has a §3.12
+disclosure: the name in the card head is the button (`aria-expanded`), and the
+card stats gain **Reported** (`N PRDs · M issues`). Expanded, the card shows a
+ghost **Show hidden** toggle (`aria-pressed`) and the tree, in this order: the
+PRDs, then a **No PRD** group. While a collapsed card's tree loads, a
+`role="status"` line reads "Loading the hierarchy…"; a failure is the §5.9 alert
+banner with **Retry**.
+
+- **PRD row**: the title (or the slug and §3.13 `title not reported`), a §3.4
+  status pill (`Not started`, `In progress`, `Done`), `x of y waves shipped`,
+  `x of y issues shipped` with a 6px `--st-ok` progress bar on a `--rule`
+  track (`role="progressbar"`), and the last activity (§7.1
+  relative, exact instant in `title`). Inside: its waves in position order, then a
+  **No wave** group.
+- **Wave row**: the name (or the key and `title not reported`), the §3.11 stage
+  track with `x of y issues shipped` under the Build node, and the scope in
+  `--muted`. Inside: its issues in number order.
+- **Issue row** (a leaf): `#n` and the title, the §3.11 step track (seven steps
+  with no wave) with `done/total` under Build, `N drift findings` under Fidelity
+  audit, and the coverage value with its reason (or `reason not reported`) under
+  Coverage gate; then pull requests (`#n`, state, base), linked only when the URL
+  starts with `https://github.com/` (new tab, `rel="noopener noreferrer"`), and the
+  workflow agents as tags. Every pushed string renders as text. Any value the
+  sender did not report is a §3.13 value; a reported `0` is `0`.
+- **Hide**: each PRD, wave and issue row has a ghost **Hide** button (accessible
+  name `Hide PRD <slug>`, `Hide wave <key> of PRD <slug>`, `Hide issue #<n>`). No
+  confirmation; hiding deletes nothing. A hidden item shown through **Show
+  hidden** carries a mono `--muted` `hidden` tag (bordered with `--rule`) and, when hidden on its own,
+  **Unhide**. A failed hide is the §5.9 alert banner.
+- **URL state**: the open rows (`open=`) and the repositories showing hidden items
+  (`show_hidden=`) are query parameters, so a reload, history move or shared link
+  restores the view.
 
 **Settings row** (under a `--rule` top border): **Stale after (hours)** input
 (mono, 90px, placeholder = the value in effect), **Save threshold** (secondary),

@@ -122,6 +122,19 @@
   color: var(--muted);
 }
 
+/* S-230: a node's value (sub-tasks, drift count, gate value), under the result. */
+.detail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--color-text);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .srOnly {
   position: absolute;
   width: 1px;
