@@ -47,6 +47,14 @@ const SHA = process.env.FIELD_GUIDE_SHA ?? "0123456789abcdef0123456789abcdef0123
 const SERVER_LOG = process.env.FIELD_GUIDE_SERVER_LOG;
 const GITHUB_LOG = process.env.FIELD_GUIDE_GITHUB_LOG;
 const CDN_PROBE = "https://cdn.jsdelivr.net/npm/fg-probe@1/probe.js";
+/**
+ * The probe body the test serves for CDN_PROBE. The fixture pins it with SRI
+ * (`integrity` + `crossorigin="anonymous"`), so every answer must be these exact
+ * bytes and must carry `Access-Control-Allow-Origin` (a CORS request from the
+ * opaque-origin frame sends `Origin: null`).
+ */
+const CDN_PROBE_BODY = "document.documentElement.dataset.probe = 'ran';";
+const CDN_PROBE_HEADERS = { "access-control-allow-origin": "*" };
 
 interface Evidence {
   url: string;
@@ -150,7 +158,8 @@ test.describe("TC-223-42 frame assets through the capability URL", () => {
       await route.fulfill({
         status: 200,
         contentType: "text/javascript",
-        body: "document.documentElement.dataset.probe = 'ran';",
+        headers: CDN_PROBE_HEADERS,
+        body: CDN_PROBE_BODY,
       });
     });
     const track = (p: Page) => {
@@ -342,9 +351,12 @@ test.describe("TC-223-42 frame assets through the capability URL", () => {
 });
 
 async function routeCdnProbe(page: Page) {
-  await page
-    .context()
-    .route(CDN_PROBE, (route) =>
-      route.fulfill({ status: 200, contentType: "text/javascript", body: "" }),
-    );
+  await page.context().route(CDN_PROBE, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/javascript",
+      headers: CDN_PROBE_HEADERS,
+      body: CDN_PROBE_BODY,
+    }),
+  );
 }
