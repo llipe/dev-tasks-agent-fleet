@@ -169,6 +169,28 @@ export async function towerRepositoryExists(
   return r.data !== null;
 }
 
+/**
+ * S-232 (#500): a tower repository's `full_name` by id, or null when it is
+ * gone. The stream relay names a change marker's repository with it; a uuid
+ * that is not one is null too (D-86, EC-53).
+ */
+export async function getTowerRepositoryName(
+  client: SupabaseClient,
+  repositoryId: string,
+): Promise<string | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(repositoryId)) {
+    return null;
+  }
+  const r = await client
+    .from("tower_repositories")
+    .select("full_name")
+    .eq("id", repositoryId)
+    .maybeSingle();
+  if (r.error) throw dbError("getTowerRepositoryName", r.error);
+  const name = (r.data as { full_name?: unknown } | null)?.full_name;
+  return typeof name === "string" ? name : null;
+}
+
 /** Everything under the repository cascades (spec §5.1). */
 export async function deleteTowerRepository(
   client: SupabaseClient,
