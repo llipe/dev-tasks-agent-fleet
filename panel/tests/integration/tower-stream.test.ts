@@ -140,13 +140,15 @@ async function openStream() {
   return {
     frames,
     changedFor,
-    async waitFor(name: string, count: number, ms: number): Promise<boolean> {
+    /** Wait for any frame for `name`, or, given `seq`, for that exact frame. */
+    async waitFor(name: string, ms: number, seq?: number): Promise<boolean> {
+      const seen = () => changedFor(name).some((d) => seq === undefined || d.seq === seq);
       const deadline = Date.now() + ms;
       while (Date.now() < deadline) {
-        if (changedFor(name).length >= count) return true;
+        if (seen()) return true;
         await sleep(100);
       }
-      return changedFor(name).length >= count;
+      return seen();
     },
     async close() {
       controller.abort();
@@ -166,7 +168,7 @@ async function warmUp(
     await withDb((c) =>
       c.query(`update tower_change_markers set seq = seq + 1 where repository_id = $1`, [probeId]),
     );
-    if (await stream.waitFor(name, 1, 500)) return;
+    if (await stream.waitFor(name, 500)) return;
   }
   throw new Error("Realtime never delivered a tower_change_markers change within 20 s");
 }
@@ -228,17 +230,20 @@ describe.skipIf(!probe.available)(
       });
 
       it("TC-232-10: an accepted push emits changed for that repository with the marker's seq within 5 s", async () => {
+        const before = await markerSeq(live.id);
         expect(await post(pushOf("valid-snapshot-hierarchy", live.name), live.token)).toBe(202);
-        expect(await stream.waitFor(live.name, 1, 5_000)).toBe(true);
         const seq = await markerSeq(live.id);
-        expect(stream.changedFor(live.name).at(-1)).toEqual({ repository: live.name, seq });
+        expect(seq).toBe(before + 1);
+        // Realtime may deliver a change made just before the subscription (the
+        // registration's seq 0 INSERT), so the wait is for this push's seq.
+        expect(await stream.waitFor(live.name, 5_000, seq)).toBe(true);
       });
 
       it("TC-232-11 (D-81): a duplicate, a cross-repository push and an invalid push emit nothing and leave the marker", async () => {
         const body = pushOf("valid-snapshot-hierarchy", live.name);
         expect(await post(body, live.token)).toBe(202);
-        expect(await stream.waitFor(live.name, 2, 5_000)).toBe(true);
         const n = await markerSeq(live.id);
+        expect(await stream.waitFor(live.name, 5_000, n)).toBe(true);
         const frames = stream.changedFor(live.name).length;
         const others = stream.changedFor(other.name).length;
 
@@ -260,12 +265,16 @@ describe.skipIf(!probe.available)(
             store: towerHideStore(client),
           });
         expect(await hide(true)).toEqual({ ok: true });
-        expect(await stream.waitFor(live.name, before + 1, 5_000)).toBe(true);
-        expect(stream.changedFor(live.name).at(-1)).toEqual({ repository: live.name, seq: n + 1 });
+        expect(await markerSeq(live.id)).toBe(n + 1);
+        expect(await stream.waitFor(live.name, 5_000, n + 1)).toBe(true);
         expect(await hide(false)).toEqual({ ok: true });
-        expect(await stream.waitFor(live.name, before + 2, 5_000)).toBe(true);
-        expect(stream.changedFor(live.name).at(-1)).toEqual({ repository: live.name, seq: n + 2 });
-        expect(stream.changedFor(live.name)).toHaveLength(before + 2);
+        expect(await markerSeq(live.id)).toBe(n + 2);
+        expect(await stream.waitFor(live.name, 5_000, n + 2)).toBe(true);
+        // One frame each, nothing else for this repository.
+        expect(stream.changedFor(live.name).slice(before)).toEqual([
+          { repository: live.name, seq: n + 1 },
+          { repository: live.name, seq: n + 2 },
+        ]);
       });
 
       it("TC-232-23: every frame is a heartbeat or changed with exactly { repository, seq }", () => {
