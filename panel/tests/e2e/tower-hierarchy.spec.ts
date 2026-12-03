@@ -444,6 +444,6 @@ test.describe("tower — the hierarchy (S-230)", () => {
     await open(page, "Wave A — Read-only");
     await expect(issueMetric(page, 913, "waiting")).toHaveText("not reported");
     // The snapshot blocks 912 on the owner now: its waiting is a duration.
-    await expect(issueMetric(page, 912, "waiting")).toHaveText(/^(< 1m|\d+m|\d+h \d+m)$/);
+    await expect(issueMetric(page, 912, "waiting")).toHaveText(/^(< 1m|\d+m|\d+h \d+m|\d+d \d+h)$/);
   });
 });
