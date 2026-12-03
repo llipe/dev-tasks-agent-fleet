@@ -15,6 +15,8 @@ import {
   TOWER_STALE_THRESHOLD_MIN,
   type TowerErrorCode,
 } from "@/lib/domain/tower-repository-save";
+import type { TowerHideErrorCode } from "@/lib/domain/tower-hide";
+import type { RoadmapStatus } from "@/lib/tower/names";
 import type { RepositorySummary } from "@/lib/tower/read";
 
 /** A repository on the page: its read-contract summary plus the id the actions take. */
@@ -95,4 +97,39 @@ export const TOKEN_PLACEHOLDER = "<token>";
 export function towerLoginLine(origin: string, token: string): string {
   const url = origin.replace(/\/+$/, "") || "<panel-url>";
   return `dev-tasks tower login --url ${url} --token ${token}`;
+}
+
+// ---------------------------------------------------------------------------
+// S-230 (#498) — the hierarchy's text
+// ---------------------------------------------------------------------------
+
+/** `1 PRD`, `2 PRDs`, `0 issues`: a reported count is always a number. */
+export function towerCount(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** A PRD's roadmap status as the page shows it (spec §5.2 `roadmap_status`). */
+export const TOWER_PRD_STATUS_LABEL: Record<RoadmapStatus, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  done: "Done",
+};
+
+const HIDE_MESSAGES: Record<TowerHideErrorCode, (hidden: boolean) => string> = {
+  invalid_id: () => MESSAGES.invalid_id,
+  invalid_target: () => "Unknown item. Reload the page and try again.",
+  not_found: () => "This item is no longer reported for this repository. Reload the page.",
+  database_error: (hidden) => `Could not ${hidden ? "hide" : "unhide"} the item. Try again.`,
+};
+
+/** The message for a failed hide or unhide. Never the server's raw text. */
+export function towerHideErrorMessage(code: TowerHideErrorCode, hidden: boolean): string {
+  return (HIDE_MESSAGES[code] ?? HIDE_MESSAGES.database_error)(hidden);
+}
+
+/** The message for a tree request that failed, by HTTP status (0: no response). */
+export function towerTreeErrorMessage(status: number): string {
+  if (status === 401) return "Your session has ended. Sign in again to load the hierarchy.";
+  if (status === 404) return "This repository is no longer registered. Reload the page.";
+  return "Could not load the hierarchy. Try again.";
 }

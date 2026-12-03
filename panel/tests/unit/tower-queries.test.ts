@@ -11,6 +11,8 @@ import {
   findTowerTokenByPublicId,
   insertTowerToken,
   rotateTowerTokenAtomically,
+  setTowerHidden,
+  towerHideStore,
   towerTokenVerifyDeps,
 } from "@/lib/tower/queries";
 import { verifyTowerToken } from "@/lib/tower/token";
@@ -168,6 +170,56 @@ describe("rotateTowerTokenAtomically: one RPC (S-220-AC-5)", () => {
   it("an unknown outcome is an error, not a success", async () => {
     const { client } = clientWith(async () => json(200, { outcome: "maybe" }));
     await expect(rotateTowerTokenAtomically(client, ID, "abcdefghijkl", HASH)).rejects.toThrow();
+  });
+});
+
+describe("setTowerHidden: one RPC, the repository id and the target's keys (S-230, D-85)", () => {
+  it.each([
+    [
+      { kind: "prd", slug: "ops" } as const,
+      { p_kind: "prd", p_prd_slug: "ops", p_wave_key: null, p_issue_number: null },
+    ],
+    [
+      { kind: "wave", prd_slug: "ops", key: "Wave A" } as const,
+      { p_kind: "wave", p_prd_slug: "ops", p_wave_key: "Wave A", p_issue_number: null },
+    ],
+    [
+      { kind: "issue", number: 912 } as const,
+      { p_kind: "issue", p_prd_slug: null, p_wave_key: null, p_issue_number: 912 },
+    ],
+  ])("calls public.tower_set_hidden once for %j", async (target, args) => {
+    const { client, fetchSpy } = clientWith(async () => json(200, { outcome: "ok" }));
+    await expect(setTowerHidden(client, ID, target, true)).resolves.toBe("ok");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0]!;
+    expect(String(url)).toMatch(/\/rest\/v1\/rpc\/tower_set_hidden$/);
+    expect(JSON.parse(String(init!.body))).toEqual({
+      p_repository_id: ID,
+      ...args,
+      p_hidden: true,
+    });
+  });
+
+  it("maps not_found, and the store passes hidden=false through", async () => {
+    const { client, fetchSpy } = clientWith(async () => json(200, { outcome: "not_found" }));
+    await expect(
+      towerHideStore(client).setHidden(ID, { kind: "issue", number: 77 }, false),
+    ).resolves.toBe("not_found");
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]!.body)).p_hidden).toBe(false);
+  });
+
+  it.each([["invalid_target"], ["maybe"]])("outcome %s is an error, not a success", async (o) => {
+    const { client } = clientWith(async () => json(200, { outcome: o }));
+    await expect(setTowerHidden(client, ID, { kind: "prd", slug: "x" }, true)).rejects.toThrow();
+  });
+
+  it("a database error is thrown with the code and message only", async () => {
+    const { client } = clientWith(async () => json(500, echoingError));
+    const err = await setTowerHidden(client, ID, { kind: "prd", slug: "x" }, true).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(Error);
+    expect(JSON.stringify(err)).not.toContain(HEX);
   });
 });
 

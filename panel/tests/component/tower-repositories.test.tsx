@@ -10,6 +10,8 @@ import { towerLoginLine } from "@/lib/tower/ui";
  * threshold field. The five Server Actions are mocked at the module boundary.
  *
  * Cases (test plan v1.4 §3.8): TC-226-03, -04, -06, -07, -08, -11, -12, -14, -15.
+ * TC-226-11 changed with S-230 (Wave B verifier A-62): the "hierarchy arrives
+ * with the next wave" note is removed now that the hierarchy exists.
  */
 
 const actions = vi.hoisted(() => ({
@@ -187,13 +189,14 @@ describe("RepositoryList (TC-226-03, -04, -14)", () => {
 });
 
 describe("Empty states (TC-226-11, -12)", () => {
-  it("TC-226-11: no repository — the next CLI step and the next-wave note", () => {
+  it("TC-226-11: no repository — the next CLI step, and no next-wave note (A-62)", () => {
     render(<TowerClient repositories={[]} origin="https://panel.example.com" nowMs={NOW} />);
     const empty = screen.getByTestId("tower-empty");
     expect(empty).toHaveTextContent(/register a repository/i);
     expect(empty).toHaveTextContent(towerLoginLine("https://panel.example.com", "<token>"));
     expect(empty).toHaveTextContent("dev-tasks tower sync");
-    expect(screen.getByText(/hierarchy arrives with the next wave/i)).toBeInTheDocument();
+    // A-62 (S-230): the hierarchy has arrived, so Wave A's placeholder note is gone.
+    expect(screen.queryByText(/arrives with the next wave/i)).toBeNull();
   });
 
   it("TC-226-11: a repository that never pushed — the next CLI step in its row", () => {
@@ -217,7 +220,8 @@ describe("Empty states (TC-226-11, -12)", () => {
     expect(within(a).getByText(/no accepted push yet/i)).toBeInTheDocument();
     expect(a).toHaveTextContent(towerLoginLine("https://panel.example.com", "<token>"));
     expect(a).toHaveTextContent("dev-tasks tower sync");
-    expect(screen.getByText(/hierarchy arrives with the next wave/i)).toBeInTheDocument();
+    // A-62 (S-230): the hierarchy has arrived, so Wave A's placeholder note is gone.
+    expect(screen.queryByText(/arrives with the next wave/i)).toBeNull();
   });
 
   it("TC-226-12: a repository with an accepted push has no empty state and is not stale", () => {

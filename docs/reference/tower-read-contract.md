@@ -5,6 +5,7 @@
 | Version | Date       | Summary                                                                                              | Author    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | --------- |
 | 1.0     | 2026-12-01 | First version: the two read endpoints, their shapes and the read-time rules (S-225, #493).           | developer |
+| 1.1     | 2026-12-03 | How an item is hidden and unhidden: the `/tower` hide actions, each item's own flag and the change marker (S-230, #498, D-85). No field changed. | developer |
 
 This document is the contract every reader of Control Tower data builds against: the panel's `/tower` page and any later plugin (D-12, D-27). It describes two HTTP endpoints and the one shape they return. You do not need to read the panel's code to use them.
 
@@ -198,6 +199,13 @@ The scope only decides what is listed. Counts and sums never depend on it.
 ### Hidden items
 
 The owner can hide a PRD, a wave or an issue (Wave B). Hiding a PRD or a wave hides everything under it, and `hidden` is `true` on every item hidden that way. By default hidden items are not listed and are in no count, sum or rollup, the repository's included. With `show_hidden=true` they are listed and counted like any other item. `has_open_work` and `stale` never count hidden work (D-60, D-73).
+
+Hiding is not part of this read contract: the panel's `/tower` page does it with two Server Actions, `hideTowerItem(repositoryId, target)` and `unhideTowerItem(repositoryId, target)`, for the logged-in owner only (D-85). `target` is one of `{ "kind": "prd", "slug" }`, `{ "kind": "wave", "prd_slug", "key" }` or `{ "kind": "issue", "number" }`, and it must belong to that repository: an item of another repository, or of a repository that was removed, is `not_found` and nothing changes. Both call `public.tower_set_hidden`, which runs only as the service role.
+
+- **Each item keeps its own flag.** Hiding sets the item's own `hidden_at` (and keeps the first time when it is hidden again); unhiding clears it. Hiding a PRD does not touch its waves' or issues' own flags, so unhiding the PRD leaves an issue that was hidden on its own still hidden.
+- **Nothing is deleted.** A hidden item keeps receiving pushes: a newer snapshot or event updates its cells and does not unhide it (D-58, D-60).
+- **Other pages refresh.** Hide and unhide each bump the repository's `tower_change_markers.seq` by one, in the same transaction, as an accepted push does.
+- **Hiding and unhiding twice are no-ops** that still answer `ok`.
 
 ### Rollups
 

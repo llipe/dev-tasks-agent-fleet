@@ -1,4 +1,4 @@
-import { useId, type ComponentType } from "react";
+import { useId, type ComponentType, type ReactNode } from "react";
 
 import {
   TrackFailedIcon,
@@ -45,6 +45,13 @@ export interface ResultTrackProps {
   gapLabels?: readonly (string | null | undefined)[];
   /** Merge the last two positions into one node showing the last cell (FR-21, D-69). */
   mergeLast?: boolean;
+  /**
+   * A value shown under a node's result, by key (S-230: sub-tasks on Build,
+   * the drift count on Fidelity audit, the gate value on Coverage gate). It is
+   * also the node's accessible description. The merged node takes the last
+   * position's detail; unknown keys are ignored.
+   */
+  details?: Readonly<Record<string, ReactNode>>;
 }
 
 type State = CellResult | "not_reported";
@@ -88,6 +95,7 @@ interface NodeView {
   key: string;
   label: string;
   cell: TrackCell | null;
+  detail: ReactNode;
 }
 
 export function ResultTrack({
@@ -96,6 +104,7 @@ export function ResultTrack({
   cells,
   gapLabels = [],
   mergeLast = false,
+  details = {},
 }: ResultTrackProps) {
   const baseId = useId();
   const merge = mergeLast && names.length >= 2;
@@ -104,10 +113,16 @@ export function ResultTrack({
     key: n.key,
     label: n.label,
     cell: cells[n.key] ?? null,
+    detail: Object.hasOwn(details, n.key) ? details[n.key] : undefined,
   }));
   if (merge) {
     const [a, b] = views.splice(-2, 2) as [NodeView, NodeView];
-    views.push({ key: `${a.key}+${b.key}`, label: `${a.label} and ${b.label}`, cell: b.cell });
+    views.push({
+      key: `${a.key}+${b.key}`,
+      label: `${a.label} and ${b.label}`,
+      cell: b.cell,
+      detail: b.detail,
+    });
   }
 
   // The connector before node i carries gap i-1 of the full list. When the last
@@ -128,7 +143,12 @@ export function ResultTrack({
           const time = v.cell ? absoluteUtc(v.cell.observed_at) : null;
           const name = [v.label, meta.label, time && `observed ${time}`].filter(Boolean).join(", ");
           const reasonId = `${baseId}-reason-${i}`;
+          const detailId = `${baseId}-detail-${i}`;
           const skipped = v.cell?.result === "skipped";
+          const hasDetail = v.detail !== undefined && v.detail !== null && v.detail !== false;
+          const describedBy =
+            [skipped ? reasonId : null, hasDetail ? detailId : null].filter(Boolean).join(" ") ||
+            undefined;
           const gap = i > 0 ? gapBefore(i) : null;
           return (
             <li key={v.key} className={styles.item}>
@@ -151,7 +171,7 @@ export function ResultTrack({
                 className={styles.node}
                 data-result={state}
                 aria-label={name}
-                aria-describedby={skipped ? reasonId : undefined}
+                aria-describedby={describedBy}
               >
                 <span className={styles.icon} data-icon={meta.iconId} aria-hidden="true">
                   <Icon size={16} weight={meta.weight} />
@@ -161,6 +181,11 @@ export function ResultTrack({
                 {skipped && (
                   <span id={reasonId} className={styles.reason} title={v.cell?.reason ?? undefined}>
                     {v.cell?.reason ? v.cell.reason : <NotReported what="reason" />}
+                  </span>
+                )}
+                {hasDetail && (
+                  <span id={detailId} className={styles.detail} data-detail={v.key}>
+                    {v.detail}
                   </span>
                 )}
               </div>

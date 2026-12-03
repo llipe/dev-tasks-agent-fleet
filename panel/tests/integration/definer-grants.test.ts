@@ -61,6 +61,8 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — #357 SECURITY DEFINER gra
         "tower_record_rejection(uuid,text,uuid,text)",
         // S-225 (#493): the read contract's config and counters.
         "tower_read_context(uuid,timestamp with time zone)",
+        // S-230 (#498): hide and unhide, with the change-marker bump.
+        "tower_set_hidden(uuid,text,text,text,integer,boolean)",
       ]),
     );
     expect(names.some((n) => n.startsWith("scheduler_preview_next_runs("))).toBe(true);

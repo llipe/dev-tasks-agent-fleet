@@ -8,6 +8,7 @@
 | 1.1     | 2026-12-01 | Text and timestamps must be storable: no NUL or unpaired surrogate, years 0001 to 9999, offsets within ±15:59 (verifier DR-1). | developer |
 | 1.2     | 2026-12-01 | The endpoint is live (S-223, #491): 405 carries `Allow: POST`; a refusal after the token check is recorded under its own outcome. | developer |
 | 1.3     | 2026-12-01 | Retention is live (S-224, #492): held events expire after `unplaced_event_days`; raw events of an issue or wave go 90 days after it ships; push records are kept `push_retention_days` + 1 day. | developer |
+| 1.4     | 2026-12-03 | Added the `valid-snapshot-hierarchy.json` example (S-230, #498): the snapshot the panel's hierarchy tests push. No rule changed. | developer |
 
 This document is the contract a sender (the dev-tasks CLI, `dev-tasks tower sync` and `emit`) builds against. It describes one HTTP request, the two kinds of push it carries, and every answer the panel gives. You do not need to read the panel's code to send a push.
 
@@ -377,6 +378,276 @@ An issue with no PRD and no wave, a cell with no evidence, a pull request outsid
     "status": "unreadable",
     "observed_at": "2026-11-26T14:00:00Z"
   }
+}
+```
+
+A fuller hierarchy, the one the panel's end-to-end tests push (S-230): two PRDs, one of them done with a wave whose `ship` passed and no `audit`; an issue with a PRD and no wave; an issue with no PRD; a skipped coverage gate with its reason; a block on the owner; and, because a receiver must treat every pushed string as text, a title holding markup and a pull request whose `url` is not a web address. The contract accepts both; the panel shows the title as text and links a pull request only when its `url` starts with `https://github.com/`:
+
+<!-- fixture: valid-snapshot-hierarchy.json -->
+
+```json
+{
+  "contract_version": 1,
+  "push_id": "6f1c2a9e-4b7d-4c3e-9a51-000000000230",
+  "repository": "llipe/riel",
+  "kind": "snapshot",
+  "branch": "main",
+  "is_default_branch": true,
+  "sent_at": "2026-11-26T14:03:11Z",
+  "sender": {
+    "cli_version": "0.19.0",
+    "platform": "claude-code"
+  },
+  "prds": [
+    {
+      "slug": "ops-console",
+      "title": "Ops console",
+      "roadmap_status": "in_progress",
+      "waves": [
+        {
+          "key": "Wave A",
+          "name": "Wave A — Read-only",
+          "scope": "Read-only views of runs and schedules.",
+          "position": 1,
+          "stages": {
+            "refine": {
+              "result": "passed",
+              "observed_at": "2026-11-20T09:00:00Z",
+              "evidence": {
+                "kind": "file",
+                "ref": "docs/requirements/prd-ops-console.md"
+              }
+            },
+            "spec": {
+              "result": "passed",
+              "observed_at": "2026-11-21T10:30:00Z",
+              "evidence": {
+                "kind": "file",
+                "ref": "workstream/specification-ops-console.md"
+              }
+            },
+            "build": {
+              "result": "in_progress",
+              "observed_at": "2026-11-26T13:50:00Z",
+              "evidence": {
+                "kind": "issue",
+                "ref": "912"
+              }
+            },
+            "ship": {
+              "result": "pending",
+              "observed_at": "2026-11-26T13:50:00Z"
+            }
+          }
+        },
+        {
+          "key": "Wave B",
+          "name": "Wave B — Staff",
+          "scope": "Staff actions.",
+          "position": 2,
+          "stages": {
+            "refine": {
+              "result": "skipped",
+              "observed_at": "2026-11-22T08:00:00Z",
+              "reason": "scope agreed in Wave A refinement"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "slug": "docs-refresh",
+      "title": "Docs refresh",
+      "roadmap_status": "done",
+      "waves": [
+        {
+          "key": "Wave 1",
+          "name": "Wave 1 — Rewrite",
+          "position": 1,
+          "stages": {
+            "refine": {
+              "result": "passed",
+              "observed_at": "2026-11-21T09:00:00Z"
+            },
+            "build": {
+              "result": "passed",
+              "observed_at": "2026-11-24T09:00:00Z"
+            },
+            "ship": {
+              "result": "passed",
+              "observed_at": "2026-11-25T12:00:00Z",
+              "evidence": {
+                "kind": "file",
+                "ref": "docs/roadmap.md"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "number": 912,
+      "title": "Run list with filters",
+      "prd_slug": "ops-console",
+      "wave_key": "Wave A",
+      "steps": {
+        "plan": {
+          "result": "passed",
+          "observed_at": "2026-11-24T09:12:00Z",
+          "evidence": {
+            "kind": "file",
+            "ref": "workstream/tasks-ops-console-plan.md"
+          }
+        },
+        "test_design": {
+          "result": "passed",
+          "observed_at": "2026-11-24T11:40:00Z"
+        },
+        "build": {
+          "result": "passed",
+          "observed_at": "2026-11-25T13:50:00Z",
+          "evidence": {
+            "kind": "pull_request",
+            "ref": "915"
+          }
+        },
+        "quality_gates": {
+          "result": "passed",
+          "observed_at": "2026-11-26T12:15:00Z",
+          "evidence": {
+            "kind": "gate",
+            "ref": "lint"
+          }
+        },
+        "coverage_gate": {
+          "result": "skipped",
+          "observed_at": "2026-11-26T12:20:00Z",
+          "reason": "docs-only change"
+        },
+        "fidelity_audit": {
+          "result": "in_progress",
+          "observed_at": "2026-11-26T13:00:00Z"
+        }
+      },
+      "subtasks": {
+        "done": 3,
+        "total": 7
+      },
+      "coverage_gate": {
+        "value": "SKIPPED",
+        "reason": "docs-only change"
+      },
+      "drift_findings": 2,
+      "pull_requests": [
+        {
+          "number": 915,
+          "url": "https://github.com/llipe/riel/pull/915",
+          "state": "open",
+          "base": "integration/ops-console"
+        }
+      ],
+      "blocked_on_owner": {
+        "since": "2026-11-26T11:20:00Z",
+        "note": "Needs a decision on the default filter."
+      }
+    },
+    {
+      "number": 913,
+      "title": "<img src=x onerror=\"window.__xss=1\"> Schedule detail page",
+      "prd_slug": "ops-console",
+      "wave_key": "Wave A",
+      "steps": {
+        "plan": {
+          "result": "passed",
+          "observed_at": "2026-11-24T09:15:00Z"
+        },
+        "build": {
+          "result": "in_progress",
+          "observed_at": "2026-11-26T10:00:00Z"
+        }
+      },
+      "subtasks": {
+        "done": 0,
+        "total": 4
+      },
+      "coverage_gate": {
+        "value": "PASS",
+        "reason": null
+      },
+      "drift_findings": 0,
+      "pull_requests": [
+        {
+          "number": 916,
+          "url": "javascript:alert(1)",
+          "state": "open",
+          "base": "integration/ops-console"
+        }
+      ],
+      "blocked_on_owner": null
+    },
+    {
+      "number": 917,
+      "title": "Hotfix: timezone in run list",
+      "prd_slug": "ops-console",
+      "wave_key": null,
+      "steps": {
+        "fidelity_audit": {
+          "result": "passed",
+          "observed_at": "2026-11-25T10:00:00Z"
+        },
+        "shipped": {
+          "result": "passed",
+          "observed_at": "2026-11-25T12:00:00Z"
+        }
+      },
+      "pull_requests": []
+    },
+    {
+      "number": 930,
+      "title": "Fix flaky stream test",
+      "prd_slug": null,
+      "wave_key": null,
+      "steps": {
+        "plan": {
+          "result": "passed",
+          "observed_at": "2026-11-26T08:00:00Z"
+        }
+      },
+      "subtasks": {
+        "done": 0,
+        "total": 0
+      },
+      "pull_requests": []
+    },
+    {
+      "number": 940,
+      "title": "Rewrite the install guide",
+      "prd_slug": "docs-refresh",
+      "wave_key": "Wave 1",
+      "steps": {
+        "build": {
+          "result": "passed",
+          "observed_at": "2026-11-24T09:00:00Z"
+        },
+        "merged": {
+          "result": "passed",
+          "observed_at": "2026-11-25T09:00:00Z"
+        },
+        "shipped": {
+          "result": "passed",
+          "observed_at": "2026-11-25T12:00:00Z"
+        }
+      },
+      "coverage_gate": {
+        "value": "PASS",
+        "reason": null
+      },
+      "drift_findings": 0,
+      "pull_requests": []
+    }
+  ]
 }
 ```
 

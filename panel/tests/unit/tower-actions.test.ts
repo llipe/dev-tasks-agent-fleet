@@ -31,31 +31,37 @@ const store = {
   deleteRepository: vi.fn(async () => true),
   setStaleThreshold: vi.fn(async () => true),
 };
+const hideStore = { setHidden: vi.fn(async () => "ok" as const) };
 const fakeClient = { fake: true };
 
 vi.mock("@/lib/supabase/server", () => ({ createServerClient: vi.fn(() => fakeClient) }));
-vi.mock("@/lib/tower/queries", () => ({ towerLifecycleStore: vi.fn(() => store) }));
+vi.mock("@/lib/tower/queries", () => ({
+  towerLifecycleStore: vi.fn(() => store),
+  towerHideStore: vi.fn(() => hideStore),
+}));
 
 const actions = await import("@/app/(panel)/tower/actions");
-const { towerLifecycleStore } = await import("@/lib/tower/queries");
+const { towerLifecycleStore, towerHideStore } = await import("@/lib/tower/queries");
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
 describe("tower Server Actions", () => {
-  it("is a `use server` module exporting exactly the five actions of spec §6.3", () => {
+  it("TC-230-36: a `use server` module exporting the five actions of spec §6.3 plus hide and unhide", () => {
     const src = readFileSync(
       fileURLToPath(new URL("../../app/(panel)/tower/actions.ts", import.meta.url)),
       "utf8",
     );
     expect(src.trimStart().startsWith('"use server";')).toBe(true);
     expect(Object.keys(actions).sort()).toEqual([
+      "hideTowerItem",
       "registerTowerRepository",
       "removeTowerRepository",
       "revokeTowerToken",
       "rotateTowerToken",
       "setTowerStaleThreshold",
+      "unhideTowerItem",
     ]);
     // Nothing in the module logs.
     expect(src).not.toMatch(/console\./);
@@ -191,6 +197,38 @@ describe("tower Server Actions", () => {
     await expect(actions.removeTowerRepository(ID)).resolves.toEqual({ ok: true });
     await expect(actions.setTowerStaleThreshold(ID, 48)).resolves.toEqual({ ok: true });
     expect(store.setStaleThreshold).toHaveBeenCalledWith(ID, 48);
+  });
+
+  it("TC-230-29: hide and unhide set the flag through the service-role hide store", async () => {
+    await expect(actions.hideTowerItem(ID, { kind: "issue", number: 912 })).resolves.toEqual({
+      ok: true,
+    });
+    await expect(
+      actions.unhideTowerItem(ID, { kind: "wave", prd_slug: "ops", key: "Wave A" }),
+    ).resolves.toEqual({ ok: true });
+    expect(towerHideStore).toHaveBeenCalledWith(fakeClient);
+    expect(hideStore.setHidden).toHaveBeenNthCalledWith(
+      1,
+      ID,
+      { kind: "issue", number: 912 },
+      true,
+    );
+    expect(hideStore.setHidden).toHaveBeenNthCalledWith(
+      2,
+      ID,
+      { kind: "wave", prd_slug: "ops", key: "Wave A" },
+      false,
+    );
+  });
+
+  it("TC-230-30: hide and unhide refuse bad input before the store", async () => {
+    await expect(actions.hideTowerItem("x", { kind: "issue", number: 1 })).resolves.toMatchObject({
+      code: "invalid_id",
+    });
+    await expect(actions.unhideTowerItem(ID, { kind: "issue", number: 0 })).resolves.toMatchObject({
+      code: "invalid_target",
+    });
+    expect(hideStore.setHidden).not.toHaveBeenCalled();
   });
 
   it("refuses bad input with a named error and no store call", async () => {
