@@ -42,6 +42,16 @@ import { describe, expect, it } from "vitest";
 // schema or function name (`"cron".schedule(`) is recognised as a cron call
 // and refused, since only the unquoted forms above are allowed (verifier
 // S-224 DR-6).
+//
+// The Realtime publication (S-232, #500, verifier A-48): no tower migration
+// may alter or create a publication, with ONE exception, allowed only in a
+// later tower migration: exactly
+//   alter publication supabase_realtime add table [public.]tower_change_markers;
+// (D-24: the change marker is the only tower table published). The statement
+// is matched whole, up to its semicolon, and removed before the other rules
+// run, so any other table, a second table in the same statement, a column
+// list, a row filter, `drop table`, `set (publish = ...)`, `for all tables`,
+// another publication or a `create publication` is still refused.
 
 const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
 const SCHEMA_FILE = /^\d{14}_tower_schema\.sql$/;
@@ -81,8 +91,9 @@ const OBJECT_KINDS =
  * Every rule a tower migration breaks, as readable strings; empty when clean.
  * `strict` is S-219's rule set.
  */
-function violations(sql: string, strict: boolean): string[] {
+function violations(input: string, strict: boolean): string[] {
   const out: string[] = [];
+  const sql = strict ? input : input.replace(PUBLISH_CHANGE_MARKERS(), " ");
   for (const t of targets(sql, /create\s+(?:unlogged\s+)?table/)) {
     if (!isTowerObject(t)) out.push(`creates non-tower table ${t}`);
   }
@@ -110,6 +121,7 @@ function violations(sql: string, strict: boolean): string[] {
   }
   if (/\bcreate\s+policy\b/.test(sql)) out.push("creates a policy");
   if (/\balter\s+publication\b/.test(sql)) out.push("alters a publication");
+  if (/\bcreate\s+publication\b/.test(sql)) out.push("creates a publication");
   out.push(...reachViolations(sql));
   if (/references\s+(public\.)?repositories\b/.test(sql)) {
     out.push("references the agent-target repositories table (D-19)");
@@ -128,6 +140,13 @@ function violations(sql: string, strict: boolean): string[] {
   }
   return out;
 }
+
+/**
+ * S-232 (#500, A-48): the one publication statement a later tower migration
+ * may hold, whole and up to its semicolon. A fresh RegExp per use (global).
+ */
+const PUBLISH_CHANGE_MARKERS = () =>
+  /\balter\s+publication\s+supabase_realtime\s+add\s+table\s+(?:only\s+)?(?:public\.)?tower_change_markers\s*;/g;
 
 /**
  * Any call of a cron function, schema and function name quoted or not
@@ -522,5 +541,93 @@ describe("the rule sets themselves (probe SQL)", () => {
     ],
   ])("a later migration may not: %s", (sql, expected) => {
     expect(later(sql)).toContain(expected);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// S-232 (#500) TC-232-02 (S-232-AC-1, verifier A-48): the narrow exception for
+// publishing the change marker. Written before the migration.
+// ---------------------------------------------------------------------------
+
+const REALTIME_FILE = /^\d{14}_tower_realtime\.sql$/;
+
+describe("S-232 the Realtime publication exception (TC-232-02, A-48)", () => {
+  const later = (sql: string) => violations(stripComments(sql), false);
+  const strict = (sql: string) => violations(stripComments(sql), true);
+
+  it("the tower_realtime migration exists and passes the later-tower rules", () => {
+    const file = towerFiles.find((f) => REALTIME_FILE.test(f));
+    expect(file, "a <ts>_tower_realtime.sql migration").toBeDefined();
+    const sql = stripComments(readFileSync(join(MIGRATIONS, file!), "utf8"));
+    expect(violations(sql, false)).toEqual([]);
+    // It publishes the change marker and nothing else.
+    expect([...sql.matchAll(PUBLISH_CHANGE_MARKERS())]).toHaveLength(1);
+    expect(sql.replace(PUBLISH_CHANGE_MARKERS(), " ")).not.toMatch(/\bpublication\b/);
+  });
+
+  it("allows exactly the one statement, schema-qualified or not, alone or guarded in a DO block", () => {
+    expect(later("alter publication supabase_realtime add table public.tower_change_markers;")).toEqual(
+      [],
+    );
+    expect(later("ALTER PUBLICATION supabase_realtime ADD TABLE tower_change_markers ;")).toEqual([]);
+    expect(
+      later(`do $$
+             begin
+               if not exists (select 1 from pg_publication_tables
+                               where pubname = 'supabase_realtime'
+                                 and schemaname = 'public'
+                                 and tablename = 'tower_change_markers') then
+                 alter publication supabase_realtime add table public.tower_change_markers;
+               end if;
+             end $$;`),
+    ).toEqual([]);
+  });
+
+  it("S-219's strict files get no exception", () => {
+    expect(
+      strict("alter publication supabase_realtime add table public.tower_change_markers;"),
+    ).toContain("alters a publication");
+  });
+
+  it.each([
+    ["alter publication supabase_realtime add table public.tower_issues;", "alters a publication"],
+    ["alter publication supabase_realtime add table tower_events;", "alters a publication"],
+    ["alter publication supabase_realtime add table public.agents;", "alters a publication"],
+    [
+      "alter publication supabase_realtime add table public.tower_change_markers, public.tower_issues;",
+      "alters a publication",
+    ],
+    [
+      "alter publication supabase_realtime add table public.tower_change_markers (repository_id, seq);",
+      "alters a publication",
+    ],
+    [
+      "alter publication supabase_realtime add table public.tower_change_markers where (seq > 0);",
+      "alters a publication",
+    ],
+    ["alter publication supabase_realtime drop table public.run_events;", "alters a publication"],
+    [
+      "alter publication supabase_realtime drop table public.tower_change_markers;",
+      "alters a publication",
+    ],
+    ["alter publication supabase_realtime set (publish = 'insert');", "alters a publication"],
+    ["alter publication supabase_realtime set table public.tower_change_markers;", "alters a publication"],
+    ["alter publication supabase_realtime add tables in schema public;", "alters a publication"],
+    [
+      "alter publication other_pub add table public.tower_change_markers;",
+      "alters a publication",
+    ],
+    ["create publication tower_all for all tables;", "creates a publication"],
+    ["create publication p for table public.tower_change_markers;", "creates a publication"],
+    ["drop publication supabase_realtime;", "drops non-tower object supabase_realtime"],
+  ])("still refuses: %s", (sql, expected) => {
+    expect(later(sql)).toContain(expected);
+  });
+
+  it("the allowed statement does not hide another publication change beside it", () => {
+    expect(
+      later(`alter publication supabase_realtime add table public.tower_change_markers;
+             alter publication supabase_realtime add table public.tower_issues;`),
+    ).toContain("alters a publication");
   });
 });
