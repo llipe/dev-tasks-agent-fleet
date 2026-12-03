@@ -10,6 +10,7 @@
 | 1.3     | 2026-12-03 | S-229 fix round on PR #551, tests only. qa-engineer gap 1: the DESIGN.md contract test no longer requires the newest changelog row to name S-229 (a later story's row would break it); it checks that some row names S-229 and that the track sections exist. Verifier DR-2: the `components/tower-track/` allowlist now walks subfolders, and the throwaway-tree negative test proves a nested disallowed import, an import escaping the folder and a nested `"use server"` file are flagged. | developer |
 | 1.4     | 2026-12-03 | Task 2.0 (S-230, #498) implemented: 2.1–2.5, 2.7–2.18 and 2.20–2.23 done (unit and component locally; Layer 2.5 and E2E green in CI on PR #552); 2.19's manual walk stays open for the owner. 2.7 changed: hiding needs a migration (`tower_set_hidden`, D-85), not "none". The page's first render calls the read module through `lib/tower/page-data.ts`. The Wave A next-wave note is removed (A-62). Relevant Files updated. PR #552. | developer |
 | 1.5     | 2026-12-03 | Drift write-back from the S-230 audit (DR-2): the infra pass (6.4, 6.6, 6.7, 6.11) also applies S-230's `tower_set_hidden` migration live, with its revert plan recorded first; without it, hide fails in production. S-230 merged via PR #552. | planner |
+| 1.6     | 2026-12-03 | Task 3.0 (S-231, #499) implemented: 3.1–3.12 and 3.14–3.17 done (unit and component locally; E2E SC-15/SC-16 green in CI on PR #553); 3.13's one-minute watch stays open for the owner. The pure time functions live in `panel/lib/tower/metrics.ts` beside `format-duration.ts`; the one page clock (`useTowerClock`, 15 s, `useSyncExternalStore`) lives in `TowerClient`, so rows read `ctx.nowMs` and the S-220 D-4 guard is unchanged. Pull requests and workflow agents moved into the issue metrics list, with "none" for an empty list (TC-231-06). No migration. Relevant Files updated. | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/decisions-control-tower.md` (D-01–D-79). Wave A plan: `workstream/tasks-control-tower-plan.md`.
 
@@ -40,8 +41,8 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - `panel/tests/component/tower-rows.test.tsx`, `panel/tests/e2e/tower-hierarchy.spec.ts`, `panel/tests/e2e/fixtures/tower-seed.ts`
 - `panel/tests/unit/tower-url-state.test.ts`, `tower-links.test.ts`, `tower-hide.test.ts`, `tower-page-data.test.ts`, `tower-hierarchy-source.test.ts`, `tower-actions.test.ts`, `tower-queries.test.ts`
 - `panel/tests/integration/tower-hide.test.ts`, `panel/tests/integration/definer-grants.test.ts`
-- `panel/lib/tower/format-duration.ts`, `panel/components/tower/useTowerClock.ts`, `IssueMetrics.tsx`, `WaveMetrics.tsx`
-- `panel/tests/unit/tower-format-duration.test.ts`, `panel/tests/component/tower-metrics.test.tsx`
+- `panel/lib/tower/format-duration.ts`, `panel/lib/tower/metrics.ts`, `panel/components/tower/useTowerClock.ts`, `IssueMetrics.tsx`, `WaveMetrics.tsx` (and `IssueRow.tsx`, `WaveRow.tsx`, `TowerClient.tsx`, `TowerTree.module.css` changed by S-231)
+- `panel/tests/unit/tower-format-duration.test.ts`, `panel/tests/component/tower-metrics.test.tsx`, `panel/tests/e2e/tower-hierarchy.spec.ts` (SC-15, SC-16), `panel/tests/e2e/fixtures/tower-seed.ts` (`towerEventPush`, `towerTimeAgo`)
 - `supabase/migrations/<ts>_tower_realtime.sql`
 - `panel/app/api/tower/stream/route.ts`, `panel/components/tower/useTowerLive.ts`
 - `panel/tests/unit/tower-live.test.ts`, `panel/tests/e2e/tower-live.spec.ts`
@@ -107,23 +108,23 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want each issue to show how long each step took, how long it has waited on me and how often a gate was repeated, so that I can see where the process loses time.
 
-  - [ ] 3.1 [panel] Write the formatting and clock tests (`tests/unit/tower-format-duration.test.ts`; `tests/component/tower-metrics.test.tsx`, which needs jsdom, verifier A-49) before the code (D-13, D-34, D-43, D-46)
-  - [ ] 3.2 [panel] Implement `panel/lib/tower/format-duration.ts` and `useTowerClock`
-  - [ ] 3.3 [panel] Show the metrics on issue and wave rows: time per step, elapsed, waiting on you, rework, pull requests and events, and the wave rollups. Waiting stops at `shipped_at` (D-87). Empty values render per the null table (D-83)
-  - [ ] 3.4 [panel] Migration: none. UI only
-  - [ ] 3.5 [panel] Verify Acceptance Criterion: Each connector between two steps shows the gap from the contract, formatted (`< 1m`, `16m`, `9h 35m`, `3d 4h`).
-  - [ ] 3.6 [panel] Verify Acceptance Criterion: An issue row shows elapsed, waiting on you, rework, pull requests as links, event count and workflow agents as tags.
-  - [ ] 3.7 [panel] Verify Acceptance Criterion: A wave row shows elapsed, blocked count, the age of its oldest open issue, and its rework and pull-request totals.
-  - [ ] 3.8 [panel] Verify Acceptance Criterion: Elapsed on an open issue, and waiting on an issue currently blocked, advance in the browser without a refetch, at least every 30 seconds.
-  - [ ] 3.9 [panel] Verify Acceptance Criterion: Rework 2 is shown for an issue with one failed gate and one audit with drift (AC-13).
-  - [ ] 3.10 [panel] Verify Acceptance Criterion: Waiting on you reads "not reported" when no block was ever reported, and a duration (which may be `0m`) when one was (AC-14).
-  - [ ] 3.11 [panel] Verify Acceptance Criterion: A shipped issue shows its final elapsed time and does not tick.
-  - [ ] 3.12 [panel] Unit Tests: duration formatting; ticking from an anchor with a fake clock; "not reported" versus zero
-  - [ ] 3.13 [panel] Manual/UI Testing: watch an open issue for a minute
-  - [ ] 3.14 [panel] Edge-Case Matrix: gap of 0 seconds; negative gap arrives as `null`; issue blocked now; 30-day elapsed; tab hidden then shown
-  - [ ] 3.15 [panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-13, AC-14 → component tests and `tower-hierarchy.spec.ts`)
-  - [ ] 3.16 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
-  - [ ] 3.17 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 3.1 [panel] Write the formatting and clock tests (`tests/unit/tower-format-duration.test.ts`; `tests/component/tower-metrics.test.tsx`, which needs jsdom, verifier A-49) before the code (D-13, D-34, D-43, D-46)
+  - [x] 3.2 [panel] Implement `panel/lib/tower/format-duration.ts` and `useTowerClock`
+  - [x] 3.3 [panel] Show the metrics on issue and wave rows: time per step, elapsed, waiting on you, rework, pull requests and events, and the wave rollups. Waiting stops at `shipped_at` (D-87). Empty values render per the null table (D-83)
+  - [x] 3.4 [panel] Migration: none. UI only
+  - [x] 3.5 [panel] Verify Acceptance Criterion: Each connector between two steps shows the gap from the contract, formatted (`< 1m`, `16m`, `9h 35m`, `3d 4h`).
+  - [x] 3.6 [panel] Verify Acceptance Criterion: An issue row shows elapsed, waiting on you, rework, pull requests as links, event count and workflow agents as tags.
+  - [x] 3.7 [panel] Verify Acceptance Criterion: A wave row shows elapsed, blocked count, the age of its oldest open issue, and its rework and pull-request totals.
+  - [x] 3.8 [panel] Verify Acceptance Criterion: Elapsed on an open issue, and waiting on an issue currently blocked, advance in the browser without a refetch, at least every 30 seconds.
+  - [x] 3.9 [panel] Verify Acceptance Criterion: Rework 2 is shown for an issue with one failed gate and one audit with drift (AC-13).
+  - [x] 3.10 [panel] Verify Acceptance Criterion: Waiting on you reads "not reported" when no block was ever reported, and a duration (which may be `0m`) when one was (AC-14).
+  - [x] 3.11 [panel] Verify Acceptance Criterion: A shipped issue shows its final elapsed time and does not tick.
+  - [x] 3.12 [panel] Unit Tests: duration formatting; ticking from an anchor with a fake clock; "not reported" versus zero
+  - [ ] 3.13 [panel] Manual/UI Testing: watch an open issue for a minute — open for the owner: `next dev` does not run in the implementation environment; TC-231-10, -11, -13 cover the ticking with fake timers
+  - [x] 3.14 [panel] Edge-Case Matrix: gap of 0 seconds; negative gap arrives as `null`; issue blocked now; 30-day elapsed; tab hidden then shown
+  - [x] 3.15 [panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-13, AC-14 → component tests and `tower-hierarchy.spec.ts`)
+  - [x] 3.16 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
+  - [x] 3.17 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 4.0 Implement Story S-232: Live updates: change-marker stream, refetch, polling fallback — [#500](https://github.com/llipe/dev-tasks-agent-fleet/issues/500)
 
