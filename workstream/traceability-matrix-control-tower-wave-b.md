@@ -7,6 +7,7 @@
 | 1.0     | 2026-12-02 | Initial matrix for Wave B (S-229–S-234, issues #497–#502), built from test plan v1.0. 41 story criteria plus 4 Wave A carry-forwards, 11 PRD acceptance criteria, 193 cases. Rows of §2 are generated from the plan's case tables, so every id here is defined there with the same criteria. | verifier |
 | 1.1     | 2026-12-02 | Rebuilt from test plan v1.1 after the owner's decisions D-80–D-88 (Q-1–Q-9). 197 cases: TC-230-38 retired (D-80); TC-230-41, TC-230-42, TC-232-25, TC-232-26, TC-232-27 added; 18 cases rewritten to the decided behaviour. S-230-CF-1 is withdrawn (D-80). §5 marks A-50–A-55, A-57, A-59, A-60 resolved and adds the decisions. | verifier |
 | 1.2     | 2026-12-03 | Drift write-back from the S-231 audit (DR-2): S-231-AC-6 reads `< 1m` for a reported zero wait, per D-82. | planner |
+| 1.3     | 2026-12-03 | Audit status (planner, Phase 5): every automated case passed in CI on its story head; the qa PRD-scope rollup found all 168 automated case ids in real tests at their planned layer. Manual and live (MV) cases stay open. | planner |
 
 > Companion to [`test-plan-control-tower-wave-b`](test-plan-control-tower-wave-b.md), which defines every case id used here.
 > Sources: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4,
@@ -14,8 +15,10 @@
 > `workstream/decisions-control-tower.md` D-01–D-88, and the read contract as merged in Wave A
 > (`docs/reference/tower-read-contract.md` v1.0, `panel/lib/tower/read.ts`).
 >
-> **Status:** Design Mode. Nothing has been implemented or run, so every observed result is "pending" and
-> the verdict column is filled by Audit Mode. The chain is
+> **Status:** Audit complete (2026-12-03). Every automated case id in §2 is implemented and passed in CI on its story head
+> (PRs #551–#556); the per-story verdicts are in `workstream/fidelity-report-S-229.md` … `S-234.md` and the rollup in
+> `workstream/fidelity-report-control-tower-wave-b.md`. Row-level "pending" cells are kept from Design Mode; MV-234-xx and
+> the owner's manual checks remain open until the live infra pass. The chain is
 > `story AC → PRD FR/AC → case ids → observed result → pass / fail / drift`.
 
 ## 1. Coverage summary

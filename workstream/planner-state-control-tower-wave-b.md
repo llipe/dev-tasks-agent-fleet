@@ -5,10 +5,10 @@
 - Task source: `workstream/tasks-control-tower-wave-b-plan.md` (v1.1), tasks 1.0–6.0 (S-229–S-234). Task 6.0's infra pass (live migration of S-232's publication change, panel deploy) is excluded: an `infra-engineer` pass after the consolidated PR merges, blocked on S-228 (#496).
 - Integration branch: `integration/control-tower-wave-b` (from `main` at 82d9a3f)
 - Repository: llipe/dev-tasks-agent-fleet
-- Roadmap row: `prd-control-tower` — Wave B — Tower (Not started)
+- Roadmap row: `prd-control-tower` — Wave B — Tower (In progress)
 - Test plan: `workstream/test-plan-control-tower-wave-b.md` (v1.1); matrix `workstream/traceability-matrix-control-tower-wave-b.md` (v1.1); decision log `workstream/decisions-control-tower.md` (D-01–D-88)
 - Started: 2026-12-03
-- Last updated: 2026-12-03 (S-234 coding half merged; Phase 5)
+- Last updated: 2026-12-03 (Phase 5 complete; consolidated PR to main)
 
 ## Story Status
 
@@ -96,3 +96,11 @@
   - Hygiene: a subagent created a detached worktree inside the repo at `origin/story/S-234-wave-b-close/`; it was clean and was removed.
   - Deferred to the infra pass: 6.4, 6.6, 6.7, 6.11, 6.12, 6.15 and `scripts/verify-panel-auth.sh` (MV-234-06). 6.5/6.13 (roadmap) in the consolidated PR.
   - memo: skipped(memo-unavailable).
+- 2026-12-03: Phase 5.
+  - qa-engineer PRD-scope rollup: coverage_gate PASS; all 168 automated case ids in real tests at their planned layer; no Wave A regressions; D-4 guard byte-identical to `main`.
+  - verifier PRD-level rollup: fidelity High, highest drift Minor, no code blocker (`workstream/fidelity-report-control-tower-wave-b.md`). W-1 (tech.md rollout order) fixed by technical-writer; W-2 (task 6.16 note) and W-8 (roadmap) fixed by the planner.
+  - technical-writer: tech.md row 1.66, read contract v1.4 (stream wording only). Its ADR-012 was removed: tech.md's precedent records current-state corrections without an ADR (same call as the Wave A pass). Unfixed, outside Wave B: `docs/README.md` missing (AGENTS.md links to it), runbook `last_verified: never` sentinel vs FR-50 date format, incomplete `docs/runbooks/README.md` index.
+  - Follow-ups filed: #558 (release-gate stream probe, A-61/W-3); `hidden_self` noted on #543 (W-5). #557 (live-tail relay race) stays open; #541 stays open.
+  - Roadmap Wave B row → In progress. Tasks 6.5/6.13 ticked.
+  - CI on 95bdea4 failed in setup (Supabase CLI download rate limit) before any test; re-run.
+  - memo_run_outcome: skipped(memo-unavailable).
