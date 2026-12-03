@@ -184,6 +184,25 @@ describe.skipIf(!probe.available)(
       process.env.SUPABASE_SERVICE_ROLE_KEY ||= serviceKey;
       client = createClient(url, serviceKey, { auth: { persistSession: false } });
       await cleanup();
+      // Self-heal: an interrupted run of tower-rollout-order.test.ts (EC-62)
+      // can leave the marker table out of the publication.
+      const isPublished = () =>
+        withDb((c) =>
+          c
+            .query(
+              `select 1 from pg_publication_tables
+                where pubname = 'supabase_realtime' and schemaname = 'public'
+                  and tablename = 'tower_change_markers'`,
+            )
+            .then((r) => r.rowCount === 1),
+        );
+      if (!(await isPublished())) {
+        await withDb((c) =>
+          c.query(`alter publication supabase_realtime add table public.tower_change_markers`),
+        );
+        console.log("[EC-62] publication was left dropped by an interrupted run; restored");
+      }
+      expect(await isPublished()).toBe(true);
     });
     afterAll(async () => {
       await cleanup();

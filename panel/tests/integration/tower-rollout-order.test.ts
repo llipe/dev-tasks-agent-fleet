@@ -14,23 +14,24 @@ import { generateTowerToken } from "@/lib/tower/token";
 // The panel with the stream route can be deployed before
 // `20261203130000_tower_realtime.sql` is applied live. This suite reproduces
 // that state on the local stack: it takes `tower_change_markers` out of the
-// `supabase_realtime` publication, opens the real stream route, pushes, and
-// records what the route does. Either outcome keeps `/tower` correct:
+// `supabase_realtime` publication, opens the real stream route and records
+// what it does.
 //
-//   - `refused`: the route answers 503 `STREAM_UNAVAILABLE`; the page shows
-//     "Live updates paused" and polls every 30 s (E2E SC-21 covers the page).
-//   - `open-silent`: Realtime accepts the join, so the route answers 200, but
-//     no `changed` frame ever comes; the page reads the list again every 10
-//     minutes (the S-233 re-read) and on reload.
+// History: the first CI run (PR #556) observed `open-silent`. Realtime
+// replies `ok` to the join (realtime-js reports SUBSCRIBED) and reports the
+// failed postgres_changes subscription only later, in a `system` message, so
+// the route answered 200 and never signalled, and the page showed "live"
+// with no banner and no polling (verifier DR-1, Major). The relay now waits
+// for the postgres_changes `system` confirmation (`lib/tower/stream.ts`) and
+// treats a `system` error as CHANNEL_ERROR, so the route REFUSES: 503
+// `{ "error": "STREAM_UNAVAILABLE" }` within its 10 s subscribe timeout. A
+// non-200 answer fails the browser's EventSource for good, which is the
+// fallback the page handles: "Live updates paused", a list read every 30 s,
+// a stream retry at each poll (component test `tower-live.test.tsx`, E2E
+// SC-21). This case pins the refusal against the real Realtime service.
 //
-// Observed on the CI stack (S-234 PR #556, first run): `open-silent`. The
-// join reply is `ok` and realtime-js reports SUBSCRIBED; the server's later
-// "unable to subscribe" system message is not a channel error. The case pins
-// that outcome, so a Realtime upgrade that changes it fails here and the
-// runbook (docs/runbooks/control-tower.md §8, §10) is corrected with it.
-//
-// What must never happen: a `changed` frame without the publication, or a
-// route that hangs past its 10 s subscribe timeout.
+// What must never happen: a 200 stream without the publication, a `changed`
+// frame without it, or a route that hangs past its subscribe timeout.
 //
 // The publication is restored in `afterAll` even when a case fails, and the
 // last case proves a new stream delivers again, so the suites after this one
@@ -91,6 +92,7 @@ async function bump(id: string): Promise<void> {
 async function openStream(): Promise<{
   status: number;
   elapsedMs: number;
+  body: string;
   changed: string[];
   close: () => Promise<void>;
 }> {
@@ -105,8 +107,8 @@ async function openStream(): Promise<{
   const elapsedMs = Date.now() - t0;
   const changed: string[] = [];
   if (res.status !== 200) {
-    await res.text();
-    return { status: res.status, elapsedMs, changed, close: async () => {} };
+    const body = await res.text();
+    return { status: res.status, elapsedMs, body, changed, close: async () => {} };
   }
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
@@ -131,6 +133,7 @@ async function openStream(): Promise<{
   return {
     status: 200,
     elapsedMs,
+    body: "",
     changed,
     close: async () => {
       controller.abort();
@@ -150,6 +153,10 @@ describe.skipIf(!probe.available)(
       process.env.SUPABASE_SERVICE_ROLE_KEY ||= serviceKey;
       client = createClient(url, serviceKey, { auth: { persistSession: false } });
       await cleanup();
+      if (!(await published())) {
+        await setPublished(true);
+        console.log("[EC-62] publication was left dropped by an interrupted run; restored");
+      }
       expect(await published()).toBe(true);
     });
     afterAll(async () => {
@@ -158,24 +165,26 @@ describe.skipIf(!probe.available)(
       await client.removeAllChannels();
     });
 
-    it("EC-62: without the publication the route opens (200) and stays silent; never a changed frame", async () => {
+    it("EC-62 / DR-1: without the publication the route refuses with 503 within its timeout; never a stream", async () => {
       const repo = await register(`s234r/${randomUUID().slice(0, 8)}`);
       await setPublished(false);
       expect(await published()).toBe(false);
 
       const stream = await openStream();
       try {
-        // The route answers within its 10 s subscribe timeout either way.
+        // Within the 10 s subscribe timeout (plus slack for a cold runner).
         expect(stream.elapsedMs).toBeLessThan(15_000);
-        // Pinned to the observed outcome (see the header): open, then silent.
-        expect(stream.status).toBe(200);
-        // Ten marker moves over five seconds: none may reach the stream.
-        for (let i = 0; i < 10; i += 1) {
-          await bump(repo.id);
-          await sleep(500);
-        }
+        // Refused, so the browser's EventSource fails and the page falls
+        // back to "Live updates paused" and 30 s polling.
+        expect(stream.status, stream.body).toBe(503);
+        expect(JSON.parse(stream.body)).toEqual({ error: "STREAM_UNAVAILABLE" });
+        // A marker move still reaches nothing.
+        await bump(repo.id);
+        await sleep(500);
         expect(stream.changed).toEqual([]);
-        console.log(`[EC-62] stream without the publication: open-silent (HTTP ${stream.status})`);
+        console.log(
+          `[EC-62] stream without the publication: refused (HTTP ${stream.status}) after ${stream.elapsedMs} ms`,
+        );
       } finally {
         await stream.close();
         await setPublished(true);
