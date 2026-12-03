@@ -8,7 +8,7 @@
 - Roadmap row: `prd-control-tower` — Wave B — Tower (Not started)
 - Test plan: `workstream/test-plan-control-tower-wave-b.md` (v1.1); matrix `workstream/traceability-matrix-control-tower-wave-b.md` (v1.1); decision log `workstream/decisions-control-tower.md` (D-01–D-88)
 - Started: 2026-12-03
-- Last updated: 2026-12-03 (S-233 merged)
+- Last updated: 2026-12-03 (S-234 coding half merged; Phase 5)
 
 ## Story Status
 
@@ -19,13 +19,13 @@
 | 3 | S-231 | #499 | ✅ Merged | #553 | story/S-231-tower-metrics |
 | 4 | S-232 | #500 | ✅ Merged | #554 | story/S-232-tower-live |
 | 5 | S-233 | #501 | ✅ Merged | #555 | story/S-233-tower-stale-scope |
-| 6 | S-234 | #502 | ⏳ Pending | — | — |
+| 6 | S-234 | #502 | ✅ Merged (coding half) | #556 | story/S-234-wave-b-close |
 
 ## Current Position
 
-- Next story: S-234 (#502), coding half
-- Last merged PR: #555 (merge commit 9001975)
-- Integration branch HEAD: 9001975
+- Next: Phase 5 (rollups, technical-writer, roadmap, consolidated PR)
+- Last merged PR: #556 (merge commit e0df6d4)
+- Integration branch HEAD: e0df6d4
 
 ## Decisions Log
 
@@ -87,3 +87,12 @@
   - Docs (6.3): `docs/tech.md`, `docs/product.md`, runbook — stream, polling fallback, signed-out stop, stale re-read timers (only while live updates are on), scope URL syntax `scope=<owner/name>~all`.
   - Infra pass (not run by the developer): live migrations `20261203120000_tower_set_hidden.sql` and `20261203130000_tower_realtime.sql`, after S-228.
   - Owner: task 5.13 manual stale check.
+- 2026-12-03: S-234 coding half merged via PR #556 at e0df6d4 (head 7a8d2b1).
+  - First round (c1b0a33): CI red only on `live-tail.spec.ts` Scenario 3, a pre-existing race in `panel/lib/sse/relay.ts` on `main` (events between the backlog read and the subscription are lost); filed as #557, one job re-run, not fixed in Wave B scope. coverage_gate PASS; verifier High with one Major drift.
+  - DR-1 (Major) fixed: the tower stream answers 200 only after `SUBSCRIBED` and Realtime's postgres_changes confirmation; otherwise 503, so the page pauses and polls. Covers deploy-before-migration, the publication rollback and later Realtime failures. EC-62 asserts the 503 on the real stack.
+  - Other fixes: runbook (migrations before deploy, Unhide error text, Fly concurrency), `docs/tech.md` corrections, publication self-heal in Layer 2.5, SC-31 scoping and Wave 1 rollup, timing ceiling comment.
+  - Timings (CI p95): event 9.4 ms / 300 ms; snapshot 709 ms / 1 s; tree read 38 ms / 500 ms.
+  - Drift written back: DR-6 and DR-9 (test plan v1.5).
+  - Hygiene: a subagent created a detached worktree inside the repo at `origin/story/S-234-wave-b-close/`; it was clean and was removed.
+  - Deferred to the infra pass: 6.4, 6.6, 6.7, 6.11, 6.12, 6.15 and `scripts/verify-panel-auth.sh` (MV-234-06). 6.5/6.13 (roadmap) in the consolidated PR.
+  - memo: skipped(memo-unavailable).
