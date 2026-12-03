@@ -1,4 +1,13 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,8 +82,82 @@ describe("tower Server Actions", () => {
     const refs = towerReferences(root);
     expect(refs.map((r) => r.from)).toContain("app/(panel)/tower/page.tsx");
     expect(refs.map((r) => r.from)).toContain("components/tower/TowerClient.tsx");
-    const allowed = /^(app\/\(panel\)\/tower\/[^[\]]*|components\/tower\/[^/]+)$/;
-    for (const r of refs) expect(r.from, `${r.from} → ${r.to}`).toMatch(allowed);
+    for (const r of refs) expect(r.from, `${r.from} → ${r.to}`).toMatch(ALLOWED_FROM);
+  });
+
+  it("TC-229-22 / A-47: the guard still flags a gallery, dynamic-segment or lib reference", () => {
+    // Negative self-test on a throwaway tree: the guard above is unchanged by
+    // S-229, and this proves it still catches the references it was built for.
+    const root = mkdtempSync(join(tmpdir(), "tower-guard-"));
+    try {
+      const put = (path: string, body: string) => {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), body);
+      };
+      put(
+        "app/(panel)/tower/page.tsx",
+        'import { TowerClient } from "@/components/tower/TowerClient";',
+      );
+      put("app/(panel)/tower/actions.ts", '"use server";');
+      put(
+        "components/tower/TowerClient.tsx",
+        'import { rotateTowerToken } from "@/app/(panel)/tower/actions";',
+      );
+      put(
+        "app/(panel)/dev/gallery/page.tsx",
+        'import { TowerClient } from "@/components/tower/TowerClient";',
+      );
+      put("app/(panel)/tower/[id]/page.tsx", 'const a = await import("../actions");');
+      put("lib/reexport.ts", 'export * from "../app/(panel)/tower/actions";');
+      put("components/tower/nested/Deep.tsx", 'import "@/components/tower/TowerClient";');
+      put("components/tower-track/ResultTrack.tsx", 'import { x } from "@/lib/tower/names";');
+      const flagged = towerReferences(root)
+        .filter((r) => !ALLOWED_FROM.test(r.from))
+        .map((r) => r.from)
+        .sort();
+      expect(flagged).toEqual([
+        "app/(panel)/dev/gallery/page.tsx",
+        "app/(panel)/tower/[id]/page.tsx",
+        "components/tower/nested/Deep.tsx",
+        "lib/reexport.ts",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("TC-229-22 / A-47: components/tower-track/ is presentational and cannot reach the actions", () => {
+    // The track components sit outside the guarded `components/tower/` set so
+    // the dev gallery may import them (S-229 task 1.4). That is safe only while
+    // they stay presentational: every import is on this allowlist, which has no
+    // route to the actions module, components/tower/, Supabase or the network.
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const dir = join(root, "components", "tower-track");
+    const files = readdirSync(dir).filter((n) => /\.(ts|tsx)$/.test(n));
+    expect(files).toEqual(
+      expect.arrayContaining(["ResultTrack.tsx", "NotReported.tsx", "HierarchyRow.tsx"]),
+    );
+    const allowedImport =
+      /^(react|@\/components\/icons|@\/lib\/tower\/names|@\/lib\/format|\.\/[\w-]+(\.module\.css)?)$/;
+    for (const name of files) {
+      const src = readFileSync(join(dir, name), "utf8");
+      expect(src, `${name} must not be a server module`).not.toMatch(/^\s*["']use server["']/);
+      for (const m of src.matchAll(SPECIFIER)) {
+        expect(m[1], `${name} imports ${m[1]}`).toMatch(allowedImport);
+      }
+    }
+  });
+
+  it("TC-229-22: the dev gallery imports the track components and nothing guarded", () => {
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const dir = join(root, "app", "(panel)", "dev", "gallery");
+    const specs = readdirSync(dir)
+      .filter((n) => /\.(ts|tsx)$/.test(n))
+      .flatMap((n) =>
+        [...readFileSync(join(dir, n), "utf8").matchAll(SPECIFIER)].map((m) => m[1]!),
+      );
+    expect(specs.some((s) => s.startsWith("@/components/tower-track/"))).toBe(true);
+    expect(specs.filter((s) => /components\/tower\/|tower\/actions/.test(s))).toEqual([]);
   });
 
   it("registerTowerRepository returns the plain token once, through the service-role store", async () => {
@@ -116,6 +199,9 @@ describe("tower Server Actions", () => {
     for (const fn of Object.values(store)) expect(fn).not.toHaveBeenCalled();
   });
 });
+
+/** Files allowed to reference the tower actions module or components/tower/ (S-220 D-4). */
+const ALLOWED_FROM = /^(app\/\(panel\)\/tower\/[^[\]]*|components\/tower\/[^/]+)$/;
 
 const SPECIFIER =
   /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'`]([^"'`]+)["'`]/g;
