@@ -9,6 +9,7 @@
 | 1.2     | 2026-12-03 | Task 1.0 (S-229, #497) implemented: 1.1–1.12 and 1.14–1.17 done; 1.13's manual keyboard walk stays open for the owner. The track components live in `panel/components/tower-track/`, not `components/tower/`, so the dev gallery imports them without changing the S-220 D-4 guard (A-47); the guard test gains a negative self-test and a presentational import allowlist for the new directory. Relevant Files updated. PR #551. | developer |
 | 1.3     | 2026-12-03 | S-229 fix round on PR #551, tests only. qa-engineer gap 1: the DESIGN.md contract test no longer requires the newest changelog row to name S-229 (a later story's row would break it); it checks that some row names S-229 and that the track sections exist. Verifier DR-2: the `components/tower-track/` allowlist now walks subfolders, and the throwaway-tree negative test proves a nested disallowed import, an import escaping the folder and a nested `"use server"` file are flagged. | developer |
 | 1.4     | 2026-12-03 | Task 2.0 (S-230, #498) implemented: 2.1–2.5, 2.7–2.18 and 2.20–2.23 done (unit and component locally; Layer 2.5 and E2E green in CI on PR #552); 2.19's manual walk stays open for the owner. 2.7 changed: hiding needs a migration (`tower_set_hidden`, D-85), not "none". The page's first render calls the read module through `lib/tower/page-data.ts`. The Wave A next-wave note is removed (A-62). Relevant Files updated. PR #552. | developer |
+| 1.5     | 2026-12-03 | Drift write-back from the S-230 audit (DR-2): the infra pass (6.4, 6.6, 6.7, 6.11) also applies S-230's `tower_set_hidden` migration live, with its revert plan recorded first; without it, hide fails in production. S-230 merged via PR #552. | planner |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/decisions-control-tower.md` (D-01–D-79). Wave A plan: `workstream/tasks-control-tower-plan.md`.
 
@@ -180,14 +181,14 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [ ] 6.1 [panel, repo root] Write the consolidated E2E scenario across `tower-*.spec.ts` (D-30, D-53)
   - [ ] 6.2 [panel, repo root] Run the timing report on a generated 500-issue fixture (`panel/tests/integration/tower-timing.test.ts`)
   - [ ] 6.3 [panel, repo root] Update `docs/tech.md`, `docs/product.md` and `docs/runbooks/control-tower.md` for Wave B
-  - [ ] 6.4 [panel, repo root] Infra pass with `infra-engineer`, approved per step: apply S-232's publication migration and deploy the panel through a `panel-v*` release that the owner publishes. `developer` does not run it
+  - [ ] 6.4 [panel, repo root] Infra pass with `infra-engineer`, approved per step: apply S-230's `tower_set_hidden` migration and S-232's publication migration, and deploy the panel through a `panel-v*` release that the owner publishes. `developer` does not run it
   - [ ] 6.5 [panel, repo root] Update the Wave B row in `docs/roadmap.md`
-  - [ ] 6.6 [panel, repo root] Migration: request explicit owner confirmation before the live `db push` of S-232's publication migration; record the revert plan first (D-53)
-  - [ ] 6.7 [panel, repo root] Migration: verify the applied state on the live project (`pg_publication_tables`)
+  - [ ] 6.6 [panel, repo root] Migration: request explicit owner confirmation before the live `db push` of S-230's `tower_set_hidden` migration and S-232's publication migration; record the revert plan for both first (D-53; `drop function public.tower_set_hidden(uuid, text, text, text, integer, boolean);`)
+  - [ ] 6.7 [panel, repo root] Migration: verify the applied state on the live project (`pg_publication_tables`; `public.tower_set_hidden` exists and is executable by `service_role` only)
   - [ ] 6.8 [panel, repo root] Verify Acceptance Criterion: The E2E suite covers, in one seeded scenario, AC-9 to AC-12, AC-14 to AC-18 and AC-23, and is green in CI.
   - [ ] 6.9 [panel, repo root] Verify Acceptance Criterion: The integration suite reports the measured ingest and tree-read timings against the targets of spec §11.
   - [ ] 6.10 [panel, repo root] Verify Acceptance Criterion: `docs/tech.md`, `docs/product.md` and `docs/runbooks/control-tower.md` describe the hierarchy page, the stream and the fallback.
-  - [ ] 6.11 [panel, repo root] Verify Acceptance Criterion: The publication migration is applied live after owner confirmation, the panel is deployed and the release gate passes.
+  - [ ] 6.11 [panel, repo root] Verify Acceptance Criterion: The `tower_set_hidden` and publication migrations are applied live after owner confirmation, the panel is deployed and the release gate passes.
   - [ ] 6.12 [panel, repo root] Verify Acceptance Criterion: On the live panel, a hand-made snapshot renders as a hierarchy and a following event changes it without a reload.
   - [ ] 6.13 [panel, repo root] Verify Acceptance Criterion: `docs/roadmap.md` Wave B row is updated in the consolidated PR.
   - [ ] 6.14 [panel, repo root] Integration Tests: the timing report on a generated 500-issue fixture

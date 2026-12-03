@@ -8,14 +8,14 @@
 - Roadmap row: `prd-control-tower` — Wave B — Tower (Not started)
 - Test plan: `workstream/test-plan-control-tower-wave-b.md` (v1.1); matrix `workstream/traceability-matrix-control-tower-wave-b.md` (v1.1); decision log `workstream/decisions-control-tower.md` (D-01–D-88)
 - Started: 2026-12-03
-- Last updated: 2026-12-03 (S-229 merged)
+- Last updated: 2026-12-03 (S-230 merged)
 
 ## Story Status
 
 | Sequence | Story ID | Issue # | Status | PR | Branch |
 | --- | --- | --- | --- | --- | --- |
 | 1 | S-229 | #497 | ✅ Merged | #551 | story/S-229-track-components |
-| 2 | S-230 | #498 | ⏳ Pending | — | — |
+| 2 | S-230 | #498 | ✅ Merged | #552 | story/S-230-tower-hierarchy |
 | 3 | S-231 | #499 | ⏳ Pending | — | — |
 | 4 | S-232 | #500 | ⏳ Pending | — | — |
 | 5 | S-233 | #501 | ⏳ Pending | — | — |
@@ -23,9 +23,9 @@
 
 ## Current Position
 
-- Next story: S-230 (#498)
-- Last merged PR: #551 (merge commit f175741)
-- Integration branch HEAD: f175741
+- Next story: S-231 (#499)
+- Last merged PR: #552 (merge commit d205e1e)
+- Integration branch HEAD: d205e1e
 
 ## Decisions Log
 
@@ -45,4 +45,15 @@
   - To S-230/S-231/S-233: import the track components from `@/components/tower-track/`. `ResultTrack` takes preformatted gap labels; S-231's `format-duration.ts` must produce the DESIGN §7.2 form (D-82). Stale dimming recolours text to `--muted`, never `opacity` (DESIGN §3.14).
   - To product-engineer (#543): DR-1, the story file list names `components/tower/`; DR-3, TC-229-02's changelog-order wording.
   - Owner: TC-229-19 keyboard walk in `/dev/gallery`.
-
+- 2026-12-03: S-230 merged via PR #552 at d205e1e (head e441e95).
+  - First round (f303318): coverage_gate PASS; verifier High / Minor, 10/10 acceptance criteria.
+  - One fix round (e441e95): DR-6, a hide that raced an in-flight tree read lost its refetch; fixed with a reproducing component test. Test-only adds from qa: cross-repository wave hide, other repository's marker unchanged, direct `tower_set_hidden` invalid_target, RT-17 rewritten without the copied oracle.
+  - Accepted deviations: new migration `public.tower_set_hidden` (DR-1, applied locally and in CI only); first render through `lib/tower/page-data.ts` (DR-3); a parent-hidden child shows the tag without Unhide (DR-5).
+  - Drift written back on the integration branch: DR-2, the task 6.0 infra pass now also applies `tower_set_hidden` live with its revert plan (task list v1.5); DR-3, TC-230-27 wording (test plan v1.2).
+  - CI 11/11. memo: skipped(memo-unavailable).
+- 2026-12-03: Carry-forward from S-230:
+  - To S-231: elapsed/waiting times, the "no open issue" rollup (S-231 part of TC-230-20) and gap labels into `ResultTrack` are yours; the tree rows already exist in `components/tower/`.
+  - To S-232: TC-230-42's "one changed frame follows" needs the stream; hide/unhide already bump the marker. The live migration set is now two: `tower_set_hidden` and the publication migration.
+  - To S-233: scope is fixed to "recent"; the toggle must keep the `open=`/`show_hidden=` URL state.
+  - To product-engineer (#543): DR-5, an optional `hidden_self` field in read contract v2.
+  - Owner: task 2.19 manual walk of `/tower` (DR-7).
