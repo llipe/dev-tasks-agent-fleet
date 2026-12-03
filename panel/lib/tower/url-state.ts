@@ -59,8 +59,14 @@ const KIND_OF: Record<string, { kind: TowerRowRef["kind"]; keys: number }> = {
   v: { kind: "no_wave", keys: 1 },
 };
 
+/** A stable, locale-independent order, so one state always serializes to one URL. */
+const byCodeUnit = (a: string, b: string): number => {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+};
+
 /** `encodeURIComponent` leaves `~` alone; it is the separator, so escape it too. */
-const escape = (s: string) => encodeURIComponent(s).replace(/~/g, "%7E");
+const escape = (s: string) => encodeURIComponent(s).replaceAll("~", "%7E");
 
 function keysOf(ref: TowerRowRef): string[] {
   switch (ref.kind) {
@@ -130,8 +136,9 @@ export function serializeTowerUrlState(
   for (const [k, v] of base) {
     if (k !== TOWER_OPEN_PARAM && k !== TOWER_SHOW_HIDDEN_PARAM) out.append(k, v);
   }
-  for (const id of [...state.open].sort()) out.append(TOWER_OPEN_PARAM, id);
-  for (const name of [...state.showHidden].sort()) out.append(TOWER_SHOW_HIDDEN_PARAM, name);
+  for (const id of [...state.open].sort(byCodeUnit)) out.append(TOWER_OPEN_PARAM, id);
+  for (const name of [...state.showHidden].sort(byCodeUnit))
+    out.append(TOWER_SHOW_HIDDEN_PARAM, name);
   return out.toString();
 }
 

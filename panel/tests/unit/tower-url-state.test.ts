@@ -203,7 +203,7 @@ describe("RT-15: random URL states round-trip (seed 230015)", () => {
     const seed = testSeed(230015);
     const rand = mulberry32(seed);
     const int = (n: number) => Math.floor(rand() * n);
-    const alphabet = [..."abc /&#%~+=?;:,'\"<>éü波🙂-_.", "‮", "​"];
+    const alphabet = [..."abc /&#%~+=?;:,'\"<>éü波🙂-_.", "\u202E", "\u200B"];
     const key = () => {
       const len = 1 + int(20);
       let s = "";
