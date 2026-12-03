@@ -1,13 +1,18 @@
 import { act, render, screen, within } from "@testing-library/react";
-import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import readList from "../fixtures/tower/read-list.json";
 import readTree from "../fixtures/tower/read-tree.json";
-import { ISSUE_STEP_KEYS, WAVE_STAGE_KEYS } from "@/lib/tower/names";
-import type { Issue, Prd, RepositorySummary, RepositoryTree, Wave } from "@/lib/tower/read";
-import { serializeTowerUrlState, towerRowId } from "@/lib/tower/url-state";
+import { renderHydrated } from "../helpers/hydrate";
+import {
+  towerAllOpen as allOpen,
+  towerIssue as issue,
+  towerPrd as prd,
+  towerWave,
+} from "../helpers/tower-tree";
+import type { Issue, RepositorySummary, RepositoryTree, Wave } from "@/lib/tower/read";
+import { serializeTowerUrlState } from "@/lib/tower/url-state";
 
 /**
  * Layer 2 (jsdom) — S-231 (#499): times and counts on the `/tower` issue and
@@ -51,65 +56,8 @@ const ID1 = "22500000-0000-4000-8000-000000000001";
 const clone = <T,>(v: T): T => structuredClone(v);
 const ago = (seconds: number, from = NOW) => new Date(from - seconds * 1000).toISOString();
 
-function issue(over: Partial<Issue> = {}): Issue {
-  return {
-    number: 1,
-    title: "An issue",
-    in_wave: true,
-    hidden: false,
-    steps: Object.fromEntries(ISSUE_STEP_KEYS.map((k) => [k, null])) as Issue["steps"],
-    step_gaps_seconds: [null, null, null, null, null, null, null],
-    subtasks: null,
-    coverage_gate: null,
-    drift_findings: null,
-    first_observed_at: null,
-    shipped_at: null,
-    waiting_seconds: null,
-    waiting_since: null,
-    rework_count: 0,
-    pull_requests: [],
-    event_count: 0,
-    workflow_agents: [],
-    ...over,
-  };
-}
-
-function wave(over: Partial<Wave> = {}): Wave {
-  return {
-    key: "W",
-    name: "Wave W",
-    scope: null,
-    hidden: false,
-    stages: Object.fromEntries(WAVE_STAGE_KEYS.map((k) => [k, null])) as Wave["stages"],
-    issues_shipped: 0,
-    issues_total: 0,
-    blocked_count: 0,
-    first_observed_at: null,
-    shipped_at: null,
-    oldest_open_issue_since: null,
-    rework_total: 0,
-    pull_request_total: 0,
-    issues: [],
-    ...over,
-  };
-}
-
-function prd(over: Partial<Prd> = {}): Prd {
-  return {
-    slug: "p",
-    title: "A PRD",
-    status: "in_progress",
-    hidden: false,
-    waves_shipped: 0,
-    waves_total: 0,
-    issues_shipped: 0,
-    issues_total: 0,
-    last_activity_at: null,
-    waves: [],
-    no_wave_issues: [],
-    ...over,
-  };
-}
+/** A wave keyed `W` unless the case names another key. */
+const wave = (over: Partial<Wave> = {}) => towerWave({ key: "W", name: "Wave W", ...over });
 
 const fixtureTree = () => clone(TREE_BODY.repository);
 const treeWith = (over: Partial<RepositoryTree>): RepositoryTree => ({
@@ -121,22 +69,6 @@ const treeWith = (over: Partial<RepositoryTree>): RepositoryTree => ({
 /** One PRD `p` with one wave `W` holding `issues`. */
 const waveTree = (issues: Issue[], w: Partial<Wave> = {}) =>
   treeWith({ prds: [prd({ waves: [wave({ issues, ...w })] })] });
-
-/** Every row id of a tree, so the whole tree renders open. */
-function allOpen(t: RepositoryTree): Set<string> {
-  const repository = t.full_name;
-  const ids = [
-    towerRowId({ kind: "repository", repository }),
-    towerRowId({ kind: "no_prd", repository }),
-  ];
-  for (const p of t.prds) {
-    ids.push(towerRowId({ kind: "prd", repository, prd: p.slug }));
-    ids.push(towerRowId({ kind: "no_wave", repository, prd: p.slug }));
-    for (const w of p.waves)
-      ids.push(towerRowId({ kind: "wave", repository, prd: p.slug, wave: w.key }));
-  }
-  return new Set(ids);
-}
 
 /** The tree at a fixed clock (no ticking), as the rows draw it. */
 function renderTree(t: RepositoryTree, nowMs = NOW) {
@@ -455,27 +387,20 @@ describe("S-231-AC-4: elapsed and waiting advance in the browser", () => {
     expect(elapsed()).toBe("2h 10m");
   });
 
-  it("TC-231-14 / EC-47: the server's clock 90 s behind hydrates cleanly, then shows client time", () => {
+  it("TC-231-14 / EC-47: the server's clock 90 s behind hydrates cleanly, then shows client time", async () => {
     const one = issue({ first_observed_at: ago(7_200) });
     const serverNow = NOW - 90_000;
     function Clocked() {
       const now = useTowerClock(serverNow);
       return <IssueMetrics issue={one} nowMs={now} />;
     }
-    const html = renderToString(<Clocked />);
-    expect(html).toContain("1h 58m");
-    const container = document.createElement("div");
-    container.innerHTML = html;
-    document.body.appendChild(container);
+    expect(renderToString(<Clocked />)).toContain("1h 58m");
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    let root: ReturnType<typeof hydrateRoot> | undefined;
-    act(() => {
-      root = hydrateRoot(container, <Clocked />);
-    });
+    const { container, recoverable, cleanup } = await renderHydrated(<Clocked />);
+    expect(recoverable).toEqual([]);
     expect(errors).not.toHaveBeenCalled();
     expect(container.querySelector('[data-metric="elapsed"] dd')!.textContent).toBe("2h 0m");
-    act(() => root!.unmount());
-    container.remove();
+    cleanup();
   });
 });
 

@@ -5,20 +5,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import readList from "../fixtures/tower/read-list.json";
 import readTree from "../fixtures/tower/read-tree.json";
 import { mulberry32, testSeed } from "../helpers/prng";
+import {
+  towerAllOpen as allOpen,
+  towerIssue as issue,
+  towerPrd as prd,
+  towerWave as wave,
+} from "../helpers/tower-tree";
 import type { TowerHideTarget } from "@/lib/domain/tower-hide";
 import { formatRelative } from "@/lib/format";
 import { ISSUE_STEP_KEYS, WAVE_STAGE_KEYS } from "@/lib/tower/names";
 import {
   buildRepositoryTree,
-  type Issue,
-  type Prd,
   type RepositorySummary,
   type RepositoryTree,
   type TowerIssueRow,
   type TowerPrdRow,
   type TowerReadRows,
   type TowerWaveRow,
-  type Wave,
 } from "@/lib/tower/read";
 import { serializeTowerUrlState, towerRowId } from "@/lib/tower/url-state";
 import type { TowerTreeView } from "@/lib/tower/page-data";
@@ -70,20 +73,6 @@ const prdOf = (t: RepositoryTree, slug: string) => t.prds.find((p) => p.slug ===
 const waveOf = (t: RepositoryTree, slug: string, key: string) =>
   prdOf(t, slug).waves.find((w) => w.key === key)!;
 
-/** Every row id of a tree, so the whole tree renders open. */
-function allOpen(t: RepositoryTree): Set<string> {
-  const repository = t.full_name;
-  const ids = [towerRowId({ kind: "repository", repository })];
-  ids.push(towerRowId({ kind: "no_prd", repository }));
-  for (const p of t.prds) {
-    ids.push(towerRowId({ kind: "prd", repository, prd: p.slug }));
-    ids.push(towerRowId({ kind: "no_wave", repository, prd: p.slug }));
-    for (const w of p.waves)
-      ids.push(towerRowId({ kind: "wave", repository, prd: p.slug, wave: w.key }));
-  }
-  return new Set(ids);
-}
-
 /** The tree with controlled, toggleable open state. */
 function Tree({
   t,
@@ -130,66 +119,6 @@ const blockProps = {
   onRemove: noop,
   onSaveThreshold: async () => ({ ok: true as const }),
 };
-
-function issue(over: Partial<Issue> = {}): Issue {
-  return {
-    number: 1,
-    title: "An issue",
-    in_wave: true,
-    hidden: false,
-    steps: Object.fromEntries(ISSUE_STEP_KEYS.map((k) => [k, null])) as Issue["steps"],
-    step_gaps_seconds: [null, null, null, null, null, null, null],
-    subtasks: null,
-    coverage_gate: null,
-    drift_findings: null,
-    first_observed_at: null,
-    shipped_at: null,
-    waiting_seconds: null,
-    waiting_since: null,
-    rework_count: 0,
-    pull_requests: [],
-    event_count: 0,
-    workflow_agents: [],
-    ...over,
-  };
-}
-
-function wave(over: Partial<Wave> = {}): Wave {
-  return {
-    key: "Wave X",
-    name: "Wave X — name",
-    scope: null,
-    hidden: false,
-    stages: Object.fromEntries(WAVE_STAGE_KEYS.map((k) => [k, null])) as Wave["stages"],
-    issues_shipped: 0,
-    issues_total: 0,
-    blocked_count: 0,
-    first_observed_at: null,
-    shipped_at: null,
-    oldest_open_issue_since: null,
-    rework_total: 0,
-    pull_request_total: 0,
-    issues: [],
-    ...over,
-  };
-}
-
-function prd(over: Partial<Prd> = {}): Prd {
-  return {
-    slug: "p",
-    title: "A PRD",
-    status: "in_progress",
-    hidden: false,
-    waves_shipped: 0,
-    waves_total: 0,
-    issues_shipped: 0,
-    issues_total: 0,
-    last_activity_at: null,
-    waves: [],
-    no_wave_issues: [],
-    ...over,
-  };
-}
 
 function treeWith(over: Partial<RepositoryTree>): RepositoryTree {
   return { ...tree(), prds: [], no_prd_issues: [], ...over };
