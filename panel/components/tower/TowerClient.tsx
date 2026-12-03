@@ -39,6 +39,7 @@ import type { TowerTreeState } from "./RepositoryBlock";
 import { RepositoryList } from "./RepositoryList";
 import { TokenReveal } from "./TokenReveal";
 import { useModalFocus } from "./useModalFocus";
+import { useTowerClock } from "./useTowerClock";
 import styles from "./Tower.module.css";
 
 /**
@@ -64,6 +65,10 @@ import styles from "./Tower.module.css";
  *    hidden" changes, after a hide, or on Retry;
  *  - hide and unhide (D-85): no confirmation; the action runs once, then the
  *    repository's tree is read again. A failure shows the alert banner.
+ *
+ * S-231 (issue 499): one clock for the page (`useTowerClock`), starting at the
+ * server's `nowMs` so the first render hydrates, then following the browser's
+ * time. Elapsed and waiting tick from it with no refetch (FR-30).
  *
  * Imported only by the static `app/(panel)/tower/page.tsx` (S-220 verifier
  * D-4): the tower actions must never sit in the shared layout's or a
@@ -127,6 +132,8 @@ export function TowerClient({
   trees = NO_TREES,
 }: TowerClientProps) {
   const router = useRouter();
+  // S-231: the page's one clock; every time on the page reads from it (FR-30).
+  const clockMs = useTowerClock(nowMs);
   const [url, setUrl] = useState<TowerUrlState>(() => initialUrlState(urlState));
   const [entries, setEntries] = useState<Record<string, Entry>>(() =>
     Object.fromEntries(Object.entries(trees).map(([name, view]) => [name, { view }])),
@@ -353,7 +360,7 @@ export function TowerClient({
         <RepositoryList
           repositories={repositories}
           origin={origin}
-          nowMs={nowMs}
+          nowMs={clockMs}
           open={url.open}
           onToggle={toggleRow}
           trees={treeStates}

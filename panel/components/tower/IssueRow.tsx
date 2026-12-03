@@ -2,11 +2,12 @@ import { HierarchyRow } from "@/components/tower-track/HierarchyRow";
 import { NotReported } from "@/components/tower-track/NotReported";
 import { ResultTrack } from "@/components/tower-track/ResultTrack";
 import { ISSUE_STEP_NAMES } from "@/components/tower-track/track-names";
-import { towerPullRequestHref } from "@/lib/tower/links";
+import { formatTowerDuration } from "@/lib/tower/format-duration";
 import type { Issue } from "@/lib/tower/read";
 import { towerCount } from "@/lib/tower/ui";
 
 import { HideControl } from "./HideControl";
+import { IssueMetrics } from "./IssueMetrics";
 import type { TowerTreeContext } from "./tree-context";
 import styles from "./TowerTree.module.css";
 
@@ -18,9 +19,11 @@ import styles from "./TowerTree.module.css";
  * reason (AC-11). Every `null` reads as the D-83 table says: a missing title,
  * sub-tasks, drift count or gate is "not reported"; a reported `0` is `0`.
  *
- * Pull requests: a link only for an `https://github.com/` URL, otherwise the
- * number as text (S-230-AC-8). Every pushed string is rendered as text.
- * Times and counts (elapsed, waiting, rework, events) are S-231's.
+ * S-231 (issue 499): each connector shows its gap from `step_gaps_seconds` in
+ * the D-82 form (none for a `null` gap, FR-23), and `IssueMetrics` shows
+ * elapsed, waiting on you, rework, pull requests (a link only for an
+ * `https://github.com/` URL, S-230-AC-8), events and workflow agents, ticking
+ * from the page's one clock (`ctx.nowMs`). Every pushed string is text.
  */
 export function IssueRow({
   issue,
@@ -83,44 +86,10 @@ export function IssueRow({
               names={ISSUE_STEP_NAMES}
               cells={issue.steps}
               mergeLast={!issue.in_wave}
+              gapLabels={issue.step_gaps_seconds.map(formatTowerDuration)}
               details={details}
             />
-            {issue.pull_requests.length > 0 && (
-              <span className={styles.meta}>
-                <span className={styles.metaLabel}>Pull requests</span>
-                {issue.pull_requests.map((pr) => {
-                  const href = towerPullRequestHref(pr.url);
-                  return (
-                    <span key={pr.number} className={styles.pr}>
-                      {href ? (
-                        <a
-                          href={href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={styles.link}
-                        >
-                          #{pr.number}
-                        </a>
-                      ) : (
-                        <span>#{pr.number}</span>
-                      )}
-                      {pr.state !== null && <span className={styles.prText}>{pr.state}</span>}
-                      {pr.base !== null && <span className={styles.prText}>→ {pr.base}</span>}
-                    </span>
-                  );
-                })}
-              </span>
-            )}
-            {issue.workflow_agents.length > 0 && (
-              <span className={styles.meta}>
-                <span className={styles.metaLabel}>Workflow agents</span>
-                {issue.workflow_agents.map((a, i) => (
-                  <span key={`${i}-${a}`} className={styles.agent}>
-                    {a}
-                  </span>
-                ))}
-              </span>
-            )}
+            <IssueMetrics issue={issue} nowMs={ctx.nowMs} />
             <HideControl
               hidden={issue.hidden}
               parentHidden={parentHidden}

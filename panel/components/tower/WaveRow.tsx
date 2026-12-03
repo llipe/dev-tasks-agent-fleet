@@ -7,6 +7,7 @@ import { towerRowId } from "@/lib/tower/url-state";
 
 import { HideControl } from "./HideControl";
 import { IssueRow } from "./IssueRow";
+import { WaveMetrics } from "./WaveMetrics";
 import type { TowerTreeContext } from "./tree-context";
 import styles from "./TowerTree.module.css";
 
@@ -15,8 +16,9 @@ import styles from "./TowerTree.module.css";
  * its name, the eight-stage track with "n of m issues shipped" on Build, its
  * scope when reported, and, expanded, its issues in number order. Stages the
  * sender did not report are "not reported" nodes; nothing is inferred from
- * the issues (D-20, D-57). Wave rollups (elapsed, blocked, oldest open,
- * rework and pull-request totals) are S-231's.
+ * the issues (D-20, D-57). S-231 (issue 499): `WaveMetrics` adds its
+ * rollups: elapsed, blocked, the oldest open issue's age, and the rework and
+ * pull-request totals (FR-18).
  */
 export function WaveRow({ wave, prd, ctx }: { wave: Wave; prd: Prd; ctx: TowerTreeContext }) {
   const id = towerRowId({
@@ -49,6 +51,7 @@ export function WaveRow({ wave, prd, ctx }: { wave: Wave; prd: Prd; ctx: TowerTr
               cells={wave.stages}
               details={{ build: `${wave.issues_shipped} of ${wave.issues_total} issues shipped` }}
             />
+            <WaveMetrics wave={wave} nowMs={ctx.nowMs} />
             {wave.scope !== null && (
               <span className={styles.scope} data-testid="wave-scope">
                 {wave.scope}

@@ -15,8 +15,13 @@ import styles from "./Tower.module.css";
  * without them renders the Wave A blocks collapsed.
  *
  * Everything shown comes from the summary or the tree as text: no field is
- * rendered as markup. Times are relative to the server's clock (`nowMs`), with
- * the exact instant in `title`, so the first render hydrates without a mismatch.
+ * rendered as markup. Times are relative to `nowMs`, with the exact instant in
+ * `title`. Since S-231 (issue 499) `nowMs` is the page's client clock
+ * (`useTowerClock` in `TowerClient`): it starts at the server's time, so the
+ * first render hydrates without a mismatch, then ticks, so relative times and
+ * the tree's elapsed and waiting values advance with no refetch. The `stale`
+ * pill does not tick: it is the server's verdict from the summary and changes
+ * only when the summary is read again.
  */
 export type RepositoryListProps = {
   repositories: TowerRepositoryView[];

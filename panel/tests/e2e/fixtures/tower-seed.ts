@@ -132,3 +132,37 @@ export function retimedPush(
     sent_at: new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z"),
   };
 }
+
+// ---------------------------------------------------------------------------
+// S-231 (#499) — event pushes for the times and counts cases
+// ---------------------------------------------------------------------------
+
+const EVENT = JSON.parse(
+  readFileSync(
+    fileURLToPath(new URL("../../fixtures/tower/valid-event-step-result.json", import.meta.url)),
+    "utf8",
+  ),
+) as Record<string, unknown>;
+
+/** A UTC instant `agoMs` before now, in the contract's second-precision form. */
+export function towerTimeAgo(agoMs: number): string {
+  return new Date(Date.now() - agoMs).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/**
+ * An `event` push for `repository` carrying `event`, with a fresh `push_id`
+ * and `sent_at` = now (verifier A-58: never a fixture's literal date). The
+ * envelope is `valid-event-step-result.json`'s; only the event is replaced.
+ */
+export function towerEventPush(
+  repository: string,
+  event: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    ...EVENT,
+    repository,
+    push_id: randomUUID(),
+    sent_at: towerTimeAgo(0),
+    event,
+  };
+}
