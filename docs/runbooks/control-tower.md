@@ -186,7 +186,11 @@ effect. A repository that never had an accepted push is never stale. Check, in
 order:
 
 1. **Last reported.** How old is the last accepted push? If it is recent, reload
-   the page: the flag is computed on the server's clock at read time.
+   the page: the flag is computed on the server's clock at read time. With live
+   updates running, an accepted push clears the pill, the dimmed body and the
+   header's `M stale` count without a reload; a repository that just crossed
+   its threshold with no push turns stale only on the next read of the list
+   (a push to any repository, a 30-second poll while paused, or a reload).
 2. **Pushes rejected since / Last push.** If rejections followed the last
    accepted push, the sender is reaching the panel and being refused:
    - `rejected_payload` (422): the CLI sends a push the contract refuses (an
@@ -211,6 +215,12 @@ order:
 5. **Open work.** If an issue is finished but never reported as shipped, the
    repository keeps open work and stays stale. That is a sender-side fix: the
    next snapshot that reports the issue shipped clears it.
+
+An issue missing from an expanded repository is usually out of scope, not
+lost: **Recent** (the default) lists open work and anything shipped in the last
+14 days (`default_window_days`). Choose **Everything** in the repository's
+toolbar; the choice is kept in the page URL (`scope=<owner/name>~all`). The
+counts in the card never depend on the scope.
 
 ### 6. First live run of the retention job
 
