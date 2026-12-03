@@ -1,4 +1,4 @@
-/* /tower page — the §5.9 header and stat line (S-226). */
+/* /tower page — the §5.9 header (S-226). The stat line is drawn by TowerClient since S-233. */
 .page {
   padding: var(--space-6);
   display: flex;
@@ -14,11 +14,4 @@
   font-size: 21px;
   line-height: 1.2;
   color: var(--color-text);
-}
-
-.stat {
-  margin: 0 0 10px;
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--faint);
 }

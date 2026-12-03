@@ -33,6 +33,7 @@ import {
   formatStatusLegendCompact,
 } from "@/lib/format";
 import { ToggleDemo } from "./ToggleDemo";
+import { TowerTrackDemo } from "./TowerTrackDemo";
 
 export const dynamic = "force-dynamic";
 
@@ -182,6 +183,10 @@ export default function GalleryPage() {
             message={`tests failed after ${formatDuration(184000)} (${formatRelative(now - 60000, now)})`}
           />
         </div>
+      </Section>
+
+      <Section title="Control Tower track (S-229)">
+        <TowerTrackDemo />
       </Section>
     </main>
   );

@@ -39,6 +39,12 @@ import {
   SkipForward,
   LockSimple,
   Broadcast,
+  CheckCircle,
+  XCircle,
+  SkipForwardCircle,
+  CircleHalf,
+  Circle,
+  CircleDashed,
 } from "@phosphor-icons/react/ssr";
 import type { IconProps } from "@phosphor-icons/react";
 
@@ -74,3 +80,11 @@ export const WebhooksIcon = WebhooksLogo; // Webhooks nav (S-176)
 export const CopyIcon = Copy; // copy URL / secret
 export const RotateIcon = ArrowsClockwise; // rotate signing secret / tower token
 export const ControlTowerIcon = Broadcast; // Control Tower nav (S-226)
+
+// §10 Control Tower track results (S-229, DESIGN §3.11).
+export const TrackPassedIcon = CheckCircle; // passed (fill)
+export const TrackFailedIcon = XCircle; // failed (fill)
+export const TrackSkippedIcon = SkipForwardCircle; // skipped
+export const TrackInProgressIcon = CircleHalf; // in progress (fill)
+export const TrackPendingIcon = Circle; // pending
+export const TrackNotReportedIcon = CircleDashed; // missing cell: not reported

@@ -26,6 +26,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DatabaseError } from "@/lib/supabase/errors";
 import type { TowerPush } from "@/lib/tower/contract";
 import type { TowerLifecycleStore } from "@/lib/domain/tower-repository-save";
+import type { TowerHideStore, TowerHideTarget } from "@/lib/domain/tower-hide";
 import type { TowerIngestContext, TowerIngestStore, TowerRejection } from "@/lib/tower/ingest";
 import type { TowerReadSource } from "@/lib/tower/read-handlers";
 import type {
@@ -166,6 +167,28 @@ export async function towerRepositoryExists(
     .maybeSingle();
   if (r.error) throw dbError("towerRepositoryExists", r.error);
   return r.data !== null;
+}
+
+/**
+ * S-232 (#500): a tower repository's `full_name` by id, or null when it is
+ * gone. The stream relay names a change marker's repository with it; a uuid
+ * that is not one is null too (D-86, EC-53).
+ */
+export async function getTowerRepositoryName(
+  client: SupabaseClient,
+  repositoryId: string,
+): Promise<string | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(repositoryId)) {
+    return null;
+  }
+  const r = await client
+    .from("tower_repositories")
+    .select("full_name")
+    .eq("id", repositoryId)
+    .maybeSingle();
+  if (r.error) throw dbError("getTowerRepositoryName", r.error);
+  const name = (r.data as { full_name?: unknown } | null)?.full_name;
+  return typeof name === "string" ? name : null;
 }
 
 /** Everything under the repository cascades (spec §5.1). */
@@ -594,4 +617,39 @@ export function towerReadSource(client: SupabaseClient | (() => SupabaseClient))
     listRows: (now) => getTowerListRows(db(), now),
     repositoryRows: (fullName, now) => getTowerRepositoryRows(db(), fullName, now),
   };
+}
+
+// ---------------------------------------------------------------------------
+// S-230 (#498) — hide and unhide (spec §6.2 hidden items, D-60, D-85)
+// ---------------------------------------------------------------------------
+
+/**
+ * Set or clear one item's own `hidden_at` and bump the repository's change
+ * marker in one transaction (`public.tower_set_hidden`). The item is matched
+ * inside `repositoryId` only, so another repository's item is `not_found`.
+ */
+export async function setTowerHidden(
+  client: SupabaseClient,
+  repositoryId: string,
+  target: TowerHideTarget,
+  hidden: boolean,
+): Promise<"ok" | "not_found"> {
+  const r = await client.rpc("tower_set_hidden", {
+    p_repository_id: repositoryId,
+    p_kind: target.kind,
+    p_prd_slug:
+      target.kind === "prd" ? target.slug : target.kind === "wave" ? target.prd_slug : null,
+    p_wave_key: target.kind === "wave" ? target.key : null,
+    p_issue_number: target.kind === "issue" ? target.number : null,
+    p_hidden: hidden,
+  });
+  if (r.error) throw dbError("setTowerHidden", r.error);
+  const outcome = (r.data as { outcome?: unknown } | null)?.outcome;
+  if (outcome === "ok" || outcome === "not_found") return outcome;
+  throw dbError("setTowerHidden", { message: "unexpected outcome" });
+}
+
+/** The store the hide and unhide Server Actions use. */
+export function towerHideStore(client: SupabaseClient): TowerHideStore {
+  return { setHidden: (id, target, hidden) => setTowerHidden(client, id, target, hidden) };
 }

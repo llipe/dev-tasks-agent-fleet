@@ -16,6 +16,19 @@
   color: var(--color-text);
   font-size: 12.5px;
 }
+/* S-232: the stream is down; the page polls (DESIGN §5.10 "Live updates"). */
+.paused {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--st-timeout) 10%, transparent);
+  color: var(--color-text);
+  font-size: 12.5px;
+}
+.bannerLink {
+  color: var(--color-accent-300);
+  text-decoration: underline;
+}
 .notice {
   margin: 0 0 12px;
   padding: 8px 12px;
@@ -23,12 +36,6 @@
   background: color-mix(in srgb, var(--st-ok) 10%, transparent);
   color: var(--color-text);
   font-size: 12.5px;
-}
-
-.note {
-  margin: 0 0 14px;
-  font-size: 12.5px;
-  color: var(--muted);
 }
 
 /* list */
@@ -84,6 +91,30 @@
   border-radius: 50%;
   background: var(--st-color);
   flex: none;
+}
+
+/*
+ * S-233: the stale treatment (/DESIGN.md §3.14, control-tower D-88). The body
+ * of the card (stats, empty state, tree) sits in `.body`, which does not take
+ * part in layout. On a stale repository it redefines the two text tokens it
+ * dims as --muted, so every text color written with them, `.metricValue`
+ * included (S-231 DR-4), becomes --muted: 5.19:1 on --color-bg. Never
+ * `opacity` or `filter`. Status and accent hues keep their color.
+ */
+.body {
+  display: contents;
+}
+.body[data-stale] {
+  --color-text: var(--muted);
+  --faint: var(--muted);
+}
+
+/* S-233: the page header's "N repositories · M stale", drawn from the live list (S-232 DR-4). */
+.pageStat {
+  margin: 0 0 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--faint);
 }
 
 .stats {
@@ -307,4 +338,15 @@
   font-family: var(--mono);
   font-size: 11px;
   color: var(--st-ok);
+}
+
+/* S-232: a failed live read; the block keeps its last good data. */
+.refreshError {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--st-fail);
+}
+.refreshTime {
+  font-family: var(--mono);
+  color: var(--muted);
 }
