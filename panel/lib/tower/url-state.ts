@@ -53,7 +53,7 @@ export const TOWER_SCOPE_PARAM = "scope";
 /** Separates the repository from its scope in a `scope` value: `owner/name~all`. */
 const SCOPE_SEPARATOR = "~";
 
-/** At most this many open rows are read from a URL; the rest are ignored. */
+/** At most this many open rows (and, since S-233, scoped repositories) are read from a URL; the rest are ignored. */
 export const TOWER_URL_MAX_OPEN = 500;
 /** The contract's cap on a PRD slug and a wave key (spec §6.1.1, `shortName`). */
 const KEY_MAX = 100;
@@ -142,6 +142,7 @@ export function parseTowerUrlState(params: URLSearchParams): TowerUrlState {
 function parseScopes(values: readonly string[]): Set<string> {
   const seen = new Map<string, TowerScope | null>();
   for (const raw of values) {
+    if (seen.size >= TOWER_URL_MAX_OPEN) break;
     const at = raw.lastIndexOf(SCOPE_SEPARATOR);
     if (at <= 0) continue;
     const name = raw.slice(0, at);

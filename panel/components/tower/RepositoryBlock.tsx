@@ -12,6 +12,7 @@ import {
   TOKEN_PLACEHOLDER,
   towerCount,
   towerLoginLine,
+  towerShowsStale,
   type TowerRepositoryView,
 } from "@/lib/tower/ui";
 import { towerRowId } from "@/lib/tower/url-state";
@@ -111,7 +112,7 @@ export function RepositoryBlock({
   const expandable = s.last_accepted_at !== null;
   // The empty state wins over stale (FR-32): a repository with no accepted push
   // is never stale in the contract, and is not drawn stale if it ever said so.
-  const stale = s.stale && expandable;
+  const stale = towerShowsStale(s);
   const counts = state?.status === "ready" ? state.view.tree : s;
   const bodyId = `${uid}-body`;
 

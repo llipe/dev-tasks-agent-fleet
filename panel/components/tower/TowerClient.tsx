@@ -31,6 +31,7 @@ import {
   towerHideErrorMessage,
   towerLoginLine,
   towerRefreshErrorMessage,
+  towerShowsStale,
   towerTreeErrorMessage,
   type TowerRepositoryView,
 } from "@/lib/tower/ui";
@@ -42,6 +43,8 @@ import {
   towerTreeUrl,
   type TowerUrlState,
 } from "@/lib/tower/url-state";
+
+import { TOWER_LIST_REREAD_MS, towerStaleCheckDelayMs } from "@/lib/tower/live";
 
 import { RegisterRepositoryDialog } from "./RegisterRepositoryDialog";
 import type { TowerRefreshError, TowerTreeState } from "./RepositoryBlock";
@@ -83,7 +86,18 @@ import styles from "./Tower.module.css";
  * again (a collapsed one waits until it is expanded), and every read, live
  * reads included, uses the repository's current scope (S-233-AC-5). The
  * header's "N repositories · M stale" is drawn here from the page's list, so a
- * live read that changes a summary changes it too (S-232 DR-4).
+ * live read that changes a summary changes it too (S-232 DR-4), counted with
+ * the pill's rule (`towerShowsStale`). After a scope change the tree read
+ * with the previous scope is not shown: the block shows the loading state,
+ * or the error, until the new scope's tree arrives.
+ *
+ * S-233 fix round, DR-1: a quiet page still sees a repository go stale. The
+ * page never decides staleness; it reads the list again (`catchUp`) one
+ * second after the earliest threshold crossing the summaries allow
+ * (`towerStaleCheckDelayMs`), rescheduled whenever the list changes, and
+ * every 10 minutes whatever happens, so a threshold edited elsewhere shows.
+ * Both timers stop on unmount and once the page is signed out, and do not
+ * run in a browser with no EventSource.
  *
  * S-231 (issue 499): one clock for the page (`useTowerClock`), starting at the
  * server's `nowMs` so the first render hydrates, then following the browser's
@@ -475,6 +489,31 @@ export function TowerClient({
   );
   const liveView = sessionEnded ? "signed-out" : liveState;
 
+  // DR-1: the timers call the latest catch-up through a ref, so a re-render
+  // (the page clock ticks every 15 s) never restarts them.
+  const catchUpRef = useRef(catchUp);
+  useEffect(() => {
+    catchUpRef.current = catchUp;
+  });
+  // Like the stream and the poll, they run only where live updates do: a
+  // browser with no EventSource keeps the page as it was before S-232.
+  const liveOn = liveState !== "off";
+  useEffect(() => {
+    if (sessionEnded || !liveOn) return;
+    const id = setInterval(() => catchUpRef.current(), TOWER_LIST_REREAD_MS);
+    return () => clearInterval(id);
+  }, [sessionEnded, liveOn]);
+  useEffect(() => {
+    if (sessionEnded || !liveOn) return;
+    const delay = towerStaleCheckDelayMs(
+      views.map((v) => v.summary),
+      Date.now(),
+    );
+    if (delay === null) return;
+    const id = setTimeout(() => catchUpRef.current(), delay);
+    return () => clearTimeout(id);
+  }, [views, sessionEnded, liveOn]);
+
   function updateUrl(next: TowerUrlState) {
     setUrl(next);
     writeUrl(next);
@@ -495,9 +534,14 @@ export function TowerClient({
   }
 
   function setScope(r: TowerRepositoryView, scope: TowerScope) {
+    const name = r.summary.full_name;
     const names = new Set(url.scopeAll ?? []);
-    if (scope === "all") names.add(r.summary.full_name);
-    else names.delete(r.summary.full_name);
+    if (scope === "all") names.add(name);
+    else names.delete(name);
+    // A failure under the previous scope says nothing about this one: read again.
+    setEntries((prev) =>
+      prev[name]?.error === undefined ? prev : { ...prev, [name]: { view: prev[name]?.view } },
+    );
     updateUrl({ ...url, scopeAll: names });
   }
 
@@ -526,7 +570,12 @@ export function TowerClient({
   for (const r of views) {
     const name = r.summary.full_name;
     const e = entries[name];
-    if (e?.view) treeStates[name] = { status: "ready", view: e.view, error: e.error };
+    // DR-2: a tree read with another scope is never shown under this one.
+    const view =
+      e?.view !== undefined && (e.view.scope ?? "recent") === towerScopeOf(url, name)
+        ? e.view
+        : undefined;
+    if (view) treeStates[name] = { status: "ready", view, error: e?.error };
     else if (e?.error !== undefined) treeStates[name] = { status: "error", message: e.error };
     else treeStates[name] = { status: "loading" };
   }
@@ -581,7 +630,7 @@ export function TowerClient({
     </Button>
   );
 
-  const staleCount = views.filter((r) => r.summary.stale).length;
+  const staleCount = views.filter((r) => towerShowsStale(r.summary)).length;
 
   return (
     <>
