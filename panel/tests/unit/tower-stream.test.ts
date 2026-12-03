@@ -27,6 +27,8 @@ const ROUTE_FILE = fileURLToPath(new URL("../../app/api/tower/stream/route.ts", 
 
 type Handlers = Parameters<TowerStreamDeps["subscribe"]>[0];
 
+const OPEN = ": open\n\n";
+
 function fakeRealtime() {
   const state = {
     handlers: null as Handlers | null,
@@ -83,7 +85,9 @@ function collector(res: Response) {
     done = true;
   })();
   return {
-    text: () => text,
+    /** Everything after the leading `: open` comment (asserted on its own). */
+    text: () => (text.startsWith(OPEN) ? text.slice(OPEN.length) : text),
+    raw: () => text,
     done: () => done,
     pump,
   };
@@ -153,6 +157,13 @@ describe("TC-232-05: one changed frame per marker change (S-232-AC-2)", () => {
     expect(res.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
     expect(res.headers.get("cache-control")).toMatch(/no-store/);
     expect(s.logs).toEqual([{ event: "tower_stream_open" }]);
+    s.controller.abort();
+  });
+
+  it("the body starts with an `: open` comment, so the headers are flushed at once", async () => {
+    const s = await opened();
+    expect(s.body.raw()).toBe(OPEN);
+    expect(parseEventStream(s.body.raw())).toEqual([]);
     s.controller.abort();
   });
 

@@ -6,10 +6,11 @@
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | --------- |
 | 1.0     | 2026-12-01 | First version: the two read endpoints, their shapes and the read-time rules (S-225, #493).           | developer |
 | 1.1     | 2026-12-03 | How an item is hidden and unhidden: the `/tower` hide actions, each item's own flag and the change marker (S-230, #498, D-85). No field changed. | developer |
+| 1.2     | 2026-12-03 | The **Stream** section: `GET /api/tower/stream`, its `changed` event with `{ repository, seq }`, the opening comment and the 25-second heartbeat, 401 without a session, 503 when Realtime is unavailable, and how a reader uses it (refetch through the two endpoints; poll every 30 s when it is down). Closes verifier A-56 (S-232, #500, D-24, D-81, D-84, D-86). No body field changed; `read_contract_version` stays `1`. | developer |
 
-This document is the contract every reader of Control Tower data builds against: the panel's `/tower` page and any later plugin (D-12, D-27). It describes two HTTP endpoints and the one shape they return. You do not need to read the panel's code to use them.
+This document is the contract every reader of Control Tower data builds against: the panel's `/tower` page and any later plugin (D-12, D-27). It describes two HTTP endpoints and the one shape they return, and the stream that says when to read them again. You do not need to read the panel's code to use them.
 
-- **Source of truth.** Spec §6.2, §8.3 (read-time rules) and §11 of `workstream/specification-control-tower.md`, and decisions D-12, D-14, D-27, D-29, D-35, D-39, D-44, D-45, D-50, D-57, D-60, D-69 and D-73 in `workstream/decisions-control-tower.md`.
+- **Source of truth.** Spec §6.2, §8.3 (read-time rules) and §11 of `workstream/specification-control-tower.md`, and decisions D-12, D-14, D-27, D-29, D-35, D-39, D-44, D-45, D-50, D-57, D-60, D-69 and D-73 in `workstream/decisions-control-tower.md`; for the stream, D-24, D-81, D-84 and D-86.
 - **Module.** `panel/lib/tower/read.ts` (`buildRepositorySummaries`, `buildRepositoryTree`) computes every value below. The page's first render and both endpoints call it, so they always agree.
 - **Examples.** The two JSON examples are files in `panel/tests/fixtures/tower/` (`read-list.json`, `read-tree.json`), reproduced verbatim and built from the rows in `read-rows.json`. `panel/tests/unit/tower-read.test.ts` fails if an example and its file differ, if a field of the types below is missing from this document, or if the fixture and the types disagree in either direction. `panel/tests/integration/tower-read.test.ts` asserts that both endpoints return the same bodies over those rows loaded into the database.
 - **Versioning.** `read_contract_version` is `1`. A field may be added in a later minor change; a reader ignores fields it does not know. Removing or retyping a field is a new version.
@@ -36,6 +37,28 @@ GET /api/tower/repositories/{owner}/{name}?scope=recent|all&show_hidden=true|fal
 | 401 | `{ "error": "UNAUTHORIZED" }` | No valid panel session (answered before the handler runs) |
 | 404 | `{ "error": "NOT_FOUND" }` | No tower repository has that name |
 | 500 | `{ "error": "INTERNAL_ERROR" }` | The database could not be read; retry |
+
+## Stream
+
+```text
+GET /api/tower/stream
+```
+
+A `text/event-stream` that says which repository changed, and nothing else (D-24). It is a signal to read again, not a copy of the data.
+
+- **Session.** Like the two endpoints, it needs a logged-in panel session; without one it answers 401 `{ "error": "UNAUTHORIZED" }` as JSON, never a stream or a redirect. A tower token is refused here too.
+- **When it opens.** The response starts only once the panel's Realtime subscription is ready, so a change made after the stream opens is never missed. If Realtime is unavailable it answers 503 `{ "error": "STREAM_UNAVAILABLE" }` instead.
+- **`changed`.** One event each time a repository's change marker moves: an accepted push, a hide or an unhide. A rejected or duplicate push does not move it (D-81), so rejection counters and `rejected_since` reach a reader on its next read.
+
+  ```text
+  event: changed
+  data: {"repository":"acme/console","seq":42}
+  ```
+
+  `repository` is the `full_name`; `seq` is the marker's counter, a whole number that only grows. The data has exactly these two keys. A marker whose repository has been removed emits nothing.
+- **Comments.** The body starts with `: open`, and a `: heartbeat` comment follows every 25 seconds. SSE comments dispatch no event.
+- **End.** The stream ends when the Realtime channel fails or closes. Nothing missed is replayed: after a reconnect, read again whatever is on screen.
+- **How `/tower` uses it.** Signals inside one second are one read per repository: the list once, and the tree of each named repository that is expanded. A repository name the page does not show is checked against the list, never fetched directly. While the stream is down the page shows "live updates paused", reads the list every 30 seconds and reads again the expanded trees whose summary changed (D-84). A collapsed repository updates its summary only; a 404 shows it as removed; a 401 asks the user to sign in again (D-86).
 
 ## Bodies
 

@@ -14,8 +14,11 @@
  *    `event: changed` / `data: {"repository":"owner/name","seq":n}`. Nothing
  *    else from the row is read (S-232-AC-7): no tower content ever passes
  *    here. A marker whose repository is gone emits nothing.
- *  - A heartbeat, an SSE comment line, every 25 s keeps intermediaries from
- *    idling the connection out; it dispatches no event in the browser.
+ *  - The body starts with an SSE comment (`: open`), so the server flushes
+ *    the headers at once and the browser's `open` fires without waiting for
+ *    a change or the first heartbeat (a response with no body chunk is not
+ *    sent). A heartbeat comment every 25 s keeps intermediaries from idling
+ *    the connection out. Comments dispatch no event in the browser.
  *  - A channel error after the start ends the stream at a frame boundary, so
  *    the browser falls back. A client abort or a cancelled reader removes the
  *    channel and clears the heartbeat, once.
@@ -82,6 +85,7 @@ export function changedFrame(repository: string, seq: number): string {
 }
 
 const HEARTBEAT_FRAME = ": heartbeat\n\n";
+const OPEN_FRAME = ": open\n\n";
 
 function unavailable(): Response {
   return new Response(JSON.stringify({ error: "STREAM_UNAVAILABLE" }), {
@@ -194,6 +198,7 @@ export async function openTowerStream(
     start(c) {
       controller = c;
       deps.log({ event: "tower_stream_open" });
+      c.enqueue(encoder.encode(OPEN_FRAME));
       for (const text of early) c.enqueue(encoder.encode(text));
       early = [];
       heartbeat = setInterval(() => emit(HEARTBEAT_FRAME), heartbeatMs);
