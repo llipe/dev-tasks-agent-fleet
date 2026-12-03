@@ -8,7 +8,7 @@
 - Roadmap row: `prd-control-tower` — Wave B — Tower (Not started)
 - Test plan: `workstream/test-plan-control-tower-wave-b.md` (v1.1); matrix `workstream/traceability-matrix-control-tower-wave-b.md` (v1.1); decision log `workstream/decisions-control-tower.md` (D-01–D-88)
 - Started: 2026-12-03
-- Last updated: 2026-12-03 (S-230 merged)
+- Last updated: 2026-12-03 (S-231 merged)
 
 ## Story Status
 
@@ -16,16 +16,16 @@
 | --- | --- | --- | --- | --- | --- |
 | 1 | S-229 | #497 | ✅ Merged | #551 | story/S-229-track-components |
 | 2 | S-230 | #498 | ✅ Merged | #552 | story/S-230-tower-hierarchy |
-| 3 | S-231 | #499 | ⏳ Pending | — | — |
+| 3 | S-231 | #499 | ✅ Merged | #553 | story/S-231-tower-metrics |
 | 4 | S-232 | #500 | ⏳ Pending | — | — |
 | 5 | S-233 | #501 | ⏳ Pending | — | — |
 | 6 | S-234 | #502 | ⏳ Pending | — | — |
 
 ## Current Position
 
-- Next story: S-231 (#499)
-- Last merged PR: #552 (merge commit d205e1e)
-- Integration branch HEAD: d205e1e
+- Next story: S-232 (#500)
+- Last merged PR: #553 (merge commit 9ec868b)
+- Integration branch HEAD: 9ec868b
 
 ## Decisions Log
 
@@ -57,3 +57,13 @@
   - To S-233: scope is fixed to "recent"; the toggle must keep the `open=`/`show_hidden=` URL state.
   - To product-engineer (#543): DR-5, an optional `hidden_self` field in read contract v2.
   - Owner: task 2.19 manual walk of `/tower` (DR-7).
+- 2026-12-03: S-231 merged via PR #553 at 9ec868b (head c01cbed).
+  - First round (5b3bb7e): coverage_gate PASS; verifier High / Minor, 7/7 acceptance criteria.
+  - One fix round: an unparsable `shipped_at` now renders "not reported" and does not tick (test-first); TC-231-10 asserts no `router.refresh` or action call while ticking; TC-231-08b shows wave times ticking; DR-3 comment, DR-5 SC-16 regex. CI 11/11 after one re-run of the panel job (Playwright `EADDRINUSE` port collision, no code change).
+  - Accepted deviations: `lib/tower/metrics.ts` and `tests/helpers/tower-tree.ts`; PRs and agents in the metrics list with "none"; 15 s clock that also drives "Last reported".
+  - Drift written back: DR-2, `0m` → `< 1m` in task 3.10, the matrix and the test plan.
+  - memo: skipped(memo-unavailable).
+- 2026-12-03: Carry-forward from S-231:
+  - To S-232: the page clock lives in `TowerClient` (`useTowerClock`); a refetch triggered by the stream must not reset it. The "Last reported" time ticks client-side, but the `stale` pill is server-computed until the summary is read again.
+  - To S-233: DR-4, `.metricValue` (`TowerTree.module.css`) sets `color: var(--color-text)`, so the stale body's `--muted` recolour (DESIGN §3.14) must reach the metric values explicitly.
+  - Owner: task 3.13 one-minute watch (DR-6).

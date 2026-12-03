@@ -7,6 +7,7 @@
 | 1.0     | 2026-12-02 | Initial plan for Wave B (S-229–S-234, issues #497–#502) from stories v1.5, spec v1.4, PRD v1.6, decisions D-01–D-79 and task list `tasks-control-tower-wave-b-plan.md` v1.0. Designed against the read contract as merged in Wave A (`docs/reference/tower-read-contract.md` v1.0, `panel/lib/tower/read.ts`). 41 story criteria and 4 Wave A carry-forwards are numbered; 11 PRD acceptance criteria are in scope. Case ids continue Wave A's sequences (SC-09, SN-14, EC-34, RT-11); findings continue at A-47. | verifier |
 | 1.1     | 2026-12-02 | The owner accepted all nine recommendations (Q-1–Q-9) as D-80–D-88. Every conditional or proposed expected result now states the decided behaviour and cites its decision. **Retired:** TC-230-38 (D-80; carry-forward 2.6 dropped). **Rewritten:** TC-229-02, TC-229-03, TC-230-33, TC-230-35, SC-14, TC-231-02, TC-231-19, TC-231-22, TC-232-11, TC-232-21, SC-19, TC-232-17, SC-23, EC-42, EC-50, EC-51, EC-53, EC-54. **Added:** TC-230-41, TC-230-42, TC-232-25, TC-232-26, TC-232-27. The §1 null table is confirmed (D-83). §8: A-50–A-55, A-57, A-59 and A-60 resolved; A-56 and A-58 stay open (no decision needed, owners named); §8.3 is a resolution table. 197 cases. | verifier |
 | 1.2     | 2026-12-03 | Drift write-back from the S-230 audit (DR-3): TC-230-27 accepts the read module reached through a server-only module (`lib/tower/page-data.ts`); still no HTTP call. | planner |
+| 1.3     | 2026-12-03 | Drift write-back from the S-231 audit (DR-2): S-231-AC-6 reads `< 1m` for a reported zero wait, per D-82. | planner |
 
 > A test-first plan, written before the implementation. Companion:
 > [`traceability-matrix-control-tower-wave-b`](traceability-matrix-control-tower-wave-b.md).
@@ -167,7 +168,7 @@ attaches them to.
 | S-231-AC-3 | A wave row shows elapsed, blocked count, oldest open issue age, rework and pull-request totals | FR-18 |
 | S-231-AC-4 | Elapsed on an open issue and waiting on a blocked issue advance without a refetch, at least every 30 s | FR-30 |
 | S-231-AC-5 | Rework 2 for one failed gate and one audit with drift | FR-25, AC-13 |
-| S-231-AC-6 | Waiting reads "not reported" with no block ever reported, a duration (may be `0m`) when one was | FR-26, AC-14 |
+| S-231-AC-6 | Waiting reads "not reported" with no block ever reported, a duration (may be `< 1m`, D-82) when one was | FR-26, AC-14 |
 | S-231-AC-7 | A shipped issue shows its final elapsed time and does not tick | FR-24, FR-30 |
 | S-232-AC-1 | `tower_change_markers` is in the Realtime publication; no other tower table is | FR-29, D-24 |
 | S-232-AC-2 | `GET /api/tower/stream` is `text/event-stream`, emits `changed` `{ repository, seq }` after an accepted push and a heartbeat every 25 s; unauthenticated 401 | FR-29, AC-23 |

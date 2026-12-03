@@ -11,6 +11,7 @@
 | 1.4     | 2026-12-03 | Task 2.0 (S-230, #498) implemented: 2.1–2.5, 2.7–2.18 and 2.20–2.23 done (unit and component locally; Layer 2.5 and E2E green in CI on PR #552); 2.19's manual walk stays open for the owner. 2.7 changed: hiding needs a migration (`tower_set_hidden`, D-85), not "none". The page's first render calls the read module through `lib/tower/page-data.ts`. The Wave A next-wave note is removed (A-62). Relevant Files updated. PR #552. | developer |
 | 1.5     | 2026-12-03 | Drift write-back from the S-230 audit (DR-2): the infra pass (6.4, 6.6, 6.7, 6.11) also applies S-230's `tower_set_hidden` migration live, with its revert plan recorded first; without it, hide fails in production. S-230 merged via PR #552. | planner |
 | 1.6     | 2026-12-03 | Task 3.0 (S-231, #499) implemented: 3.1–3.12 and 3.14–3.17 done (unit and component locally; E2E SC-15/SC-16 green in CI on PR #553); 3.13's one-minute watch stays open for the owner. The pure time functions live in `panel/lib/tower/metrics.ts` beside `format-duration.ts`; the one page clock (`useTowerClock`, 15 s, `useSyncExternalStore`) lives in `TowerClient`, so rows read `ctx.nowMs` and the S-220 D-4 guard is unchanged. Pull requests and workflow agents moved into the issue metrics list, with "none" for an empty list (TC-231-06). No migration. Relevant Files updated. | developer |
+| 1.7     | 2026-12-03 | Drift write-back from the S-231 audit: 3.10 reads `< 1m` for a reported zero wait, per D-82, not `0m` (DR-2). S-231 merged via PR #553. | planner |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/decisions-control-tower.md` (D-01–D-79). Wave A plan: `workstream/tasks-control-tower-plan.md`.
 
@@ -117,7 +118,7 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
   - [x] 3.7 [panel] Verify Acceptance Criterion: A wave row shows elapsed, blocked count, the age of its oldest open issue, and its rework and pull-request totals.
   - [x] 3.8 [panel] Verify Acceptance Criterion: Elapsed on an open issue, and waiting on an issue currently blocked, advance in the browser without a refetch, at least every 30 seconds.
   - [x] 3.9 [panel] Verify Acceptance Criterion: Rework 2 is shown for an issue with one failed gate and one audit with drift (AC-13).
-  - [x] 3.10 [panel] Verify Acceptance Criterion: Waiting on you reads "not reported" when no block was ever reported, and a duration (which may be `0m`) when one was (AC-14).
+  - [x] 3.10 [panel] Verify Acceptance Criterion: Waiting on you reads "not reported" when no block was ever reported, and a duration (which may be `< 1m`, D-82) when one was (AC-14).
   - [x] 3.11 [panel] Verify Acceptance Criterion: A shipped issue shows its final elapsed time and does not tick.
   - [x] 3.12 [panel] Unit Tests: duration formatting; ticking from an anchor with a fake clock; "not reported" versus zero
   - [ ] 3.13 [panel] Manual/UI Testing: watch an open issue for a minute — open for the owner: `next dev` does not run in the implementation environment; TC-231-10, -11, -13 cover the ticking with fake timers
