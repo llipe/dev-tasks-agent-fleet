@@ -8,7 +8,7 @@
 - Roadmap row: `prd-control-tower` — Wave B — Tower (Not started)
 - Test plan: `workstream/test-plan-control-tower-wave-b.md` (v1.1); matrix `workstream/traceability-matrix-control-tower-wave-b.md` (v1.1); decision log `workstream/decisions-control-tower.md` (D-01–D-88)
 - Started: 2026-12-03
-- Last updated: 2026-12-03 (S-231 merged)
+- Last updated: 2026-12-03 (S-232 merged)
 
 ## Story Status
 
@@ -17,15 +17,15 @@
 | 1 | S-229 | #497 | ✅ Merged | #551 | story/S-229-track-components |
 | 2 | S-230 | #498 | ✅ Merged | #552 | story/S-230-tower-hierarchy |
 | 3 | S-231 | #499 | ✅ Merged | #553 | story/S-231-tower-metrics |
-| 4 | S-232 | #500 | ⏳ Pending | — | — |
+| 4 | S-232 | #500 | ✅ Merged | #554 | story/S-232-tower-live |
 | 5 | S-233 | #501 | ⏳ Pending | — | — |
 | 6 | S-234 | #502 | ⏳ Pending | — | — |
 
 ## Current Position
 
-- Next story: S-232 (#500)
-- Last merged PR: #553 (merge commit 9ec868b)
-- Integration branch HEAD: 9ec868b
+- Next story: S-233 (#501)
+- Last merged PR: #554 (merge commit 402cb96)
+- Integration branch HEAD: 402cb96
 
 ## Decisions Log
 
@@ -67,3 +67,13 @@
   - To S-232: the page clock lives in `TowerClient` (`useTowerClock`); a refetch triggered by the stream must not reset it. The "Last reported" time ticks client-side, but the `stale` pill is server-computed until the summary is read again.
   - To S-233: DR-4, `.metricValue` (`TowerTree.module.css`) sets `color: var(--color-text)`, so the stale body's `--muted` recolour (DESIGN §3.14) must reach the metric values explicitly.
   - Owner: task 3.13 one-minute watch (DR-6).
+- 2026-12-03: S-232 merged via PR #554 at 402cb96 (head ec081bf).
+  - First round (62f9fc2): coverage_gate PASS; verifier High / Minor, 7/7 acceptance criteria. CI runs the full local Supabase stack, so Layer 2.5 and E2E exercise real Realtime.
+  - One fix round: DR-1 first-open catch-up; DR-5 5 s bounded name lookup, logged without names; DR-6 a 401 stops polling and retries (signed-out state); CT-B-06 contract test; SC-22 deterministic wait; SN-17 subscribed assertion; unmount cleanup test; DR-7 runbook §8. Read contract v1.3 (Stream section; no field change). CI 11/11, no re-run.
+  - Accepted deviations: 503 when Realtime cannot subscribe and an initial `: open` comment; `role="status"` refresh error; `networkidle` waits replaced by `[data-tower-live]`; S-219 publication check now expects exactly `tower_change_markers`.
+  - Migration `20261203130000_tower_realtime.sql` applied in CI only.
+  - memo: skipped(memo-unavailable).
+- 2026-12-03: Carry-forward from S-232:
+  - To S-233: the page header "N repositories · M stale" is server-rendered and not live (DR-4); S-233 owns stale, so make it follow the live list or record why not. DR-4 from S-231 (`.metricValue` colour under stale dimming) still applies. Waits in E2E use `[data-tower-live]`, never `networkidle`.
+  - To S-234 (infra pass): live migrations are `20261203120000_tower_set_hidden.sql` and `20261203130000_tower_realtime.sql`; revert notes are in each file and in runbook §8. Fly concurrency: one request per open tab (DR-6 note).
+  - Owner: task 4.18 two-tab manual test.
