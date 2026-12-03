@@ -1771,3 +1771,37 @@ describe("RT-08 read-module properties", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// S-232 — the Stream section of the read contract (CT-B-06)
+// ---------------------------------------------------------------------------
+
+describe("CT-B-06: the read contract's Stream section", () => {
+  const doc = readFileSync(DOC_PATH, "utf8");
+  const section = /^## Stream\n([\s\S]*?)^## /m.exec(doc)?.[1] ?? "";
+
+  it("exists between Requests and Bodies", () => {
+    expect(section.length).toBeGreaterThan(0);
+    const at = (h: string) => doc.search(new RegExp(`^## ${h}$`, "m"));
+    expect(at("Requests")).toBeGreaterThanOrEqual(0);
+    expect(at("Requests")).toBeLessThan(at("Stream"));
+    expect(at("Stream")).toBeLessThan(at("Bodies"));
+  });
+
+  it("names the endpoint, the changed event and its two data keys, and nothing more in the data", () => {
+    expect(section).toContain("GET /api/tower/stream");
+    expect(section).toContain("event: changed");
+    const data = [...section.matchAll(/^\s*data: (.+)$/gm)].map((m) => JSON.parse(m[1]!) as Json);
+    expect(data.length).toBeGreaterThan(0);
+    for (const d of data) expect(Object.keys(d).sort()).toEqual(["repository", "seq"]);
+    expect(section).toContain("`repository`");
+    expect(section).toContain("`seq`");
+    expect(section).toMatch(/exactly these two keys/);
+  });
+
+  it("states the 25-second heartbeat, 401 without a session, and that no tower content is carried", () => {
+    expect(section).toMatch(/`: heartbeat` comment follows every 25 seconds/);
+    expect(section).toMatch(/401 `\{ "error": "UNAUTHORIZED" \}`/);
+    expect(section).toMatch(/carries no tower content/);
+  });
+});
