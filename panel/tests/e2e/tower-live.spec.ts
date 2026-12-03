@@ -194,7 +194,7 @@ test.describe("tower — live updates (S-232)", () => {
     });
     await expect(block(page).getByTestId("prd-count")).toHaveText("2 PRDs");
     await expect(toggle(page, NAME)).toHaveAttribute("aria-expanded", "false");
-    expect(trees).toEqual([]);
+    expect(trees).toHaveLength(0);
   });
 
   test("SC-20: a failed refetch keeps the data and shows the error and its time; the next push clears it", async ({

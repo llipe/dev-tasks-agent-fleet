@@ -159,16 +159,13 @@ export async function openTowerStream(
       };
       const timer = setTimeout(() => settle(null, "LOOKUP_TIMEOUT"), lookupTimeoutMs);
       lookupTimers.add(timer);
-      let pending: Promise<string | null>;
-      try {
-        pending = Promise.resolve(deps.repositoryName(id));
-      } catch {
-        pending = Promise.reject(new Error("lookup"));
-      }
-      pending.then(
-        (name) => settle(name, null),
-        () => settle(null, "LOOKUP_ERROR"),
-      );
+      // Started inside `then`, so a lookup that throws synchronously rejects too.
+      Promise.resolve()
+        .then(() => deps.repositoryName(id))
+        .then(
+          (name) => settle(name, null),
+          () => settle(null, "LOOKUP_ERROR"),
+        );
     });
 
   const relay = (row: unknown) => {

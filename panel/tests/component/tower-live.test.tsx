@@ -645,8 +645,8 @@ describe("DR-6: a signed-out page stops polling and retrying", () => {
     const calls = f.calls.length;
     const streams = FakeEventSource.all.length;
     await advance(5 * 60_000);
-    expect(f.calls.length).toBe(calls);
-    expect(FakeEventSource.all.length).toBe(streams);
+    expect(f.calls).toHaveLength(calls);
+    expect(FakeEventSource.all).toHaveLength(streams);
     expect(FakeEventSource.all.every((e) => e.closed)).toBe(true);
     expect(screen.queryByText(/live updates paused/i)).toBeNull();
     expect(document.querySelector("[data-tower-live]")).toHaveAttribute(
@@ -669,7 +669,7 @@ describe("DR-6: a signed-out page stops polling and retrying", () => {
     expect(es.closed).toBe(true);
     const calls = f.calls.length;
     await advance(5 * 60_000);
-    expect(f.calls.length).toBe(calls);
+    expect(f.calls).toHaveLength(calls);
   });
 });
 
