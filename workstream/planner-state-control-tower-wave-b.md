@@ -8,7 +8,7 @@
 - Roadmap row: `prd-control-tower` — Wave B — Tower (Not started)
 - Test plan: `workstream/test-plan-control-tower-wave-b.md` (v1.1); matrix `workstream/traceability-matrix-control-tower-wave-b.md` (v1.1); decision log `workstream/decisions-control-tower.md` (D-01–D-88)
 - Started: 2026-12-03
-- Last updated: 2026-12-03 (S-232 merged)
+- Last updated: 2026-12-03 (S-233 merged)
 
 ## Story Status
 
@@ -18,14 +18,14 @@
 | 2 | S-230 | #498 | ✅ Merged | #552 | story/S-230-tower-hierarchy |
 | 3 | S-231 | #499 | ✅ Merged | #553 | story/S-231-tower-metrics |
 | 4 | S-232 | #500 | ✅ Merged | #554 | story/S-232-tower-live |
-| 5 | S-233 | #501 | ⏳ Pending | — | — |
+| 5 | S-233 | #501 | ✅ Merged | #555 | story/S-233-tower-stale-scope |
 | 6 | S-234 | #502 | ⏳ Pending | — | — |
 
 ## Current Position
 
-- Next story: S-233 (#501)
-- Last merged PR: #554 (merge commit 402cb96)
-- Integration branch HEAD: 402cb96
+- Next story: S-234 (#502), coding half
+- Last merged PR: #555 (merge commit 9001975)
+- Integration branch HEAD: 9001975
 
 ## Decisions Log
 
@@ -77,3 +77,13 @@
   - To S-233: the page header "N repositories · M stale" is server-rendered and not live (DR-4); S-233 owns stale, so make it follow the live list or record why not. DR-4 from S-231 (`.metricValue` colour under stale dimming) still applies. Waits in E2E use `[data-tower-live]`, never `networkidle`.
   - To S-234 (infra pass): live migrations are `20261203120000_tower_set_hidden.sql` and `20261203130000_tower_realtime.sql`; revert notes are in each file and in runbook §8. Fly concurrency: one request per open tab (DR-6 note).
   - Owner: task 4.18 two-tab manual test.
+- 2026-12-03: S-233 merged via PR #555 at 9001975 (head be1ef16).
+  - First round (a43a924): coverage_gate PASS (rests on mapping + CI; the qa local re-run was denied by the permission system); verifier High with one Major drift (DR-1: an open page never turned a quiet repository stale).
+  - One fix round: DR-1 list re-read scheduled at the earliest threshold crossing (+1 s, clamped 1 s–24 h; 30 s if already past) and every 10 minutes, stale decision stays on the server; DR-2 no old-scope tree after a scope change; DR-3 header count uses the pill's rule; `scope` capped at 500; SC-27 deterministic; two-repository and in-flight scope tests; SC-23 covers `rejected_since` contrast; hide/retry with Everything. CI 11/11, no re-run.
+  - Closed carry-forwards: S-231 DR-4 (metric values dim) and S-232 DR-4 (header count live). #541's fallback has named tests; the issue stays open.
+  - Drift written back: DR-4, SC-27 wording (test plan v1.4).
+  - memo: skipped(memo-unavailable).
+- 2026-12-03: Carry-forward to S-234:
+  - Docs (6.3): `docs/tech.md`, `docs/product.md`, runbook — stream, polling fallback, signed-out stop, stale re-read timers (only while live updates are on), scope URL syntax `scope=<owner/name>~all`.
+  - Infra pass (not run by the developer): live migrations `20261203120000_tower_set_hidden.sql` and `20261203130000_tower_realtime.sql`, after S-228.
+  - Owner: task 5.13 manual stale check.
