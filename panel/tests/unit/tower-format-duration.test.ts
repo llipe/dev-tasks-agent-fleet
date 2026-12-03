@@ -193,6 +193,31 @@ const wave = (over: Partial<TowerWaveTimes> = {}): TowerWaveTimes => ({
   ...over,
 });
 
+describe("an unparsable shipped_at: the end is unknown (D-83)", () => {
+  it("elapsed and an open block's waiting are `null`, not measured to now; nothing ticks", () => {
+    const bad = issue({
+      first_observed_at: ago(7_200),
+      shipped_at: "garbage",
+      waiting_seconds: 120,
+      waiting_since: ago(600),
+    });
+    expect(towerIssueElapsedSeconds(bad, NOW)).toBeNull();
+    expect(towerIssueElapsedSeconds(bad, NOW + 600_000)).toBeNull();
+    expect(towerIssueWaitingSeconds(bad, NOW)).toBeNull();
+    expect(towerIssueTicks(bad)).toBe(false);
+  });
+
+  it("with no open block, waiting is still the closed total", () => {
+    const bad = issue({ shipped_at: "garbage", waiting_seconds: 120 });
+    expect(towerIssueWaitingSeconds(bad, NOW)).toBe(120);
+  });
+
+  it("a wave's elapsed is `null`", () => {
+    const w = wave({ first_observed_at: ago(7_200), shipped_at: "garbage" });
+    expect(towerWaveElapsedSeconds(w, NOW)).toBeNull();
+  });
+});
+
 describe("wave times (FR-18)", () => {
   it("TC-231-08 (pure): elapsed to now while open; the oldest open issue's age", () => {
     const w = wave({
