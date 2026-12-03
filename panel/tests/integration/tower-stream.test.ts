@@ -315,7 +315,8 @@ describe.skipIf(!probe.available)(
         });
       try {
         expect(await subscribed(service, "service")).toBe("SUBSCRIBED");
-        await subscribed(anon, "anon");
+        // The anon channel must really be listening, or zero frames proves nothing.
+        expect(await subscribed(anon, "anon")).toBe("SUBSCRIBED");
         const deadline = Date.now() + 20_000;
         while (got.service === 0 && Date.now() < deadline) {
           expect(await post(pushOf("valid-snapshot-empty", repo.name), repo.token)).toBe(202);

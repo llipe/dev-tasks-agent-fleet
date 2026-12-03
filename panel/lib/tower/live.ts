@@ -21,7 +21,9 @@
  *    the page polls once and the stream is tried again, never faster and
  *    never with two streams open. When a retry opens, the state is `live`
  *    again, the poll timer is cleared and the page catches up once
- *    (`onReopen`), since nothing missed while paused is replayed.
+ *    (`onReopen`), since nothing missed while paused is replayed. The first
+ *    open catches up too (`onFirstOpen`, verifier DR-1): a push between the
+ *    server render and the subscription would otherwise be missed.
  *
  * Client-safe: no Supabase, no Server Action, no `fetch`.
  */
@@ -99,6 +101,8 @@ export interface TowerLiveOptions {
   onPoll: () => void;
   /** The stream opened again after a drop: catch up once. */
   onReopen: () => void;
+  /** The stream opened for the first time: catch up on what changed since the render. */
+  onFirstOpen?: () => void;
   url?: string;
   pollMs?: number;
   windowMs?: number;
@@ -162,6 +166,7 @@ export function createTowerLive(options: TowerLiveOptions): TowerLive {
       opened = true;
       setState("live");
       if (reopened) options.onReopen();
+      else options.onFirstOpen?.();
     });
     es.addEventListener("error", () => {
       if (source !== es || stopped) return;

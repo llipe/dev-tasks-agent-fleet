@@ -75,14 +75,16 @@ function harness() {
   const signals: string[][] = [];
   const polls: number[] = [];
   const reopens: number[] = [];
+  const firstOpens: number[] = [];
   const live = createTowerLive({
     createEventSource: (url) => new FakeEventSource(url),
     onState: (s) => states.push(s),
     onSignals: (names) => signals.push(names),
     onPoll: () => polls.push(Date.now()),
     onReopen: () => reopens.push(Date.now()),
+    onFirstOpen: () => firstOpens.push(Date.now()),
   });
-  return { live, states, signals, polls, reopens };
+  return { live, states, signals, polls, reopens, firstOpens };
 }
 
 beforeEach(() => {
@@ -334,6 +336,21 @@ describe("createTowerLive — the polling fallback (S-232-AC-6)", () => {
     FakeEventSource.latest().fail();
     vi.advanceTimersByTime(TOWER_POLL_INTERVAL_MS);
     FakeEventSource.latest().open();
+    expect(h.reopens).toHaveLength(1);
+  });
+
+  it("TC-232-24b (DR-1): the first open asks for one catch-up of its own, never again", () => {
+    const h = harness();
+    h.live.start();
+    expect(h.firstOpens).toEqual([]);
+    FakeEventSource.latest().open();
+    expect(h.firstOpens).toHaveLength(1);
+    expect(h.reopens).toEqual([]);
+    expect(h.polls).toEqual([]);
+    FakeEventSource.latest().fail();
+    vi.advanceTimersByTime(TOWER_POLL_INTERVAL_MS);
+    FakeEventSource.latest().open();
+    expect(h.firstOpens).toHaveLength(1);
     expect(h.reopens).toHaveLength(1);
   });
 

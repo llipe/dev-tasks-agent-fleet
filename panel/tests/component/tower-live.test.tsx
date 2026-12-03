@@ -105,8 +105,12 @@ interface Routes {
   tree?: (name: string, url: string) => Answer;
 }
 
+/** The calls of the latest stubbed fetch, so `liveStream` can drop the first-open read. */
+let recorded: string[] = [];
+
 function stubFetch(routes: Routes) {
   const calls: string[] = [];
+  recorded = calls;
   const spy = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     calls.push(url);
@@ -196,10 +200,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/**
+ * Open the stream and let the first-open catch-up (DR-1: one list read, trees
+ * only where a summary moved) finish, then forget its requests, so each case
+ * counts only what follows. The catch-up itself has its own cases below.
+ */
 async function liveStream() {
   const es = FakeEventSource.latest();
   expect(es.url).toBe("/api/tower/stream");
   await fire(es, "open");
+  await advance();
+  recorded.splice(0);
+  refresh.mockClear();
   return es;
 }
 
@@ -433,13 +445,16 @@ describe("S-232-AC-6: the polling fallback", () => {
     const B = "acme/b";
     const C = "acme/c";
     const later = new Date(NOW - 60_000).toISOString();
+    let moved = false;
     const f = stubFetch({
       list: () =>
-        listBody([
-          summary(A, { issue_count: 9 }),
-          summary(B, { issue_count: 4, last_accepted_at: later }),
-          summary(C),
-        ]),
+        !moved
+          ? listBody([summary(A), summary(B), summary(C)])
+          : listBody([
+              summary(A, { issue_count: 9 }),
+              summary(B, { issue_count: 4, last_accepted_at: later }),
+              summary(C),
+            ]),
       tree: (name) => treeBody(treeOf(name, "Ops console v2")),
     });
     renderPage(
@@ -449,6 +464,7 @@ describe("S-232-AC-6: the polling fallback", () => {
     );
     const es = await liveStream();
     await fire(es, "error");
+    moved = true;
     await advance(30_000);
     expect(f.lists()).toBe(1);
     expect(f.trees(A)).toBe(1);
@@ -494,11 +510,15 @@ describe("S-232-AC-6: the polling fallback", () => {
   });
 
   it("TC-232-26 / EC-54: a poll answered 401 shows a sign-in message; the last good data stays", async () => {
-    stubFetch({ list: () => json({ error: "UNAUTHORIZED" }, 401) });
+    let signedOut = false;
+    stubFetch({
+      list: () => (signedOut ? json({ error: "UNAUTHORIZED" }, 401) : listBody([summary()])),
+    });
     renderPage([view("1", summary())], [repoRow(CONSOLE)], {
       [CONSOLE]: { tree: treeOf(), showHidden: false },
     });
     const es = await liveStream();
+    signedOut = true;
     await fire(es, "error");
     await advance(30_000);
     const alert = screen.getByRole("alert");
@@ -559,14 +579,110 @@ describe("D-81: rejections reach the page on the next read, not live", () => {
       last_push_outcome: "rejected",
       pushes_last_day: { accepted: 1, rejected: 1 },
     });
-    const f = stubFetch({ list: () => listBody([rejected]) });
+    let pushedAfter = false;
+    const f = stubFetch({ list: () => listBody([pushedAfter ? rejected : quiet]) });
     renderPage([view("1", quiet)]);
     await liveStream();
+    pushedAfter = true;
     await advance(60_000);
     expect(f.calls).toEqual([]);
     expect(within(block(CONSOLE)).queryByTestId("rejected-since")).toBeNull();
     await signal(CONSOLE);
     expect(within(block(CONSOLE)).getByText("Pushes rejected since")).toBeInTheDocument();
     expect(within(block(CONSOLE)).getByTestId("last-outcome")).toHaveTextContent("rejected");
+  });
+});
+
+describe("DR-1: the first stream open catches up once (TC-232-24b)", () => {
+  it("a push between the server render and the first open is read: one list read, the moved tree only", async () => {
+    const B = "acme/b";
+    const moved = summary(CONSOLE, {
+      issue_count: 9,
+      last_accepted_at: new Date(NOW - 5_000).toISOString(),
+    });
+    const f = stubFetch({
+      list: () => listBody([moved, summary(B)]),
+      tree: (name) => treeBody(treeOf(name, "Ops console v2")),
+    });
+    renderPage([view("1", summary()), view("2", summary(B))], [repoRow(CONSOLE), repoRow(B)], {
+      [CONSOLE]: { tree: treeOf(), showHidden: false },
+      [B]: { tree: treeOf(B), showHidden: false },
+    });
+    expect(f.calls).toEqual([]);
+    await fire(FakeEventSource.latest(), "open");
+    await advance();
+    expect(f.lists()).toBe(1);
+    expect(f.trees(CONSOLE)).toBe(1);
+    expect(f.trees(B)).toBe(0);
+    expect(within(block(CONSOLE)).getByText("Ops console v2")).toBeInTheDocument();
+    expect(within(block(CONSOLE)).getByTestId("last-reported")).toHaveTextContent("just now");
+  });
+
+  it("SC-13 stays true: nothing changed since the render, so the catch-up reads no tree", async () => {
+    const f = stubFetch({ list: () => listBody([summary()]), tree: () => treeBody(treeOf()) });
+    renderPage([view("1", summary())], [repoRow(CONSOLE)], {
+      [CONSOLE]: { tree: treeOf(), showHidden: false },
+    });
+    await fire(FakeEventSource.latest(), "open");
+    await advance(5_000);
+    expect(f.lists()).toBe(1);
+    expect(f.trees()).toBe(0);
+  });
+});
+
+describe("DR-6: a signed-out page stops polling and retrying", () => {
+  it("after a poll answered 401 there is no further request and no new stream", async () => {
+    let signedOut = false;
+    const f = stubFetch({
+      list: () => (signedOut ? json({ error: "UNAUTHORIZED" }, 401) : listBody([summary()])),
+    });
+    renderPage([view("1", summary())]);
+    const es = await liveStream();
+    signedOut = true;
+    await fire(es, "error");
+    await advance(30_000);
+    expect(screen.getByRole("alert")).toHaveTextContent(/session has ended/i);
+    const calls = f.calls.length;
+    const streams = FakeEventSource.all.length;
+    await advance(5 * 60_000);
+    expect(f.calls.length).toBe(calls);
+    expect(FakeEventSource.all.length).toBe(streams);
+    expect(FakeEventSource.all.every((e) => e.closed)).toBe(true);
+    expect(screen.queryByText(/live updates paused/i)).toBeNull();
+    expect(document.querySelector("[data-tower-live]")).toHaveAttribute(
+      "data-tower-live",
+      "signed-out",
+    );
+  });
+
+  it("a live tree read answered 401 stops the stream too", async () => {
+    const f = stubFetch({
+      list: () => listBody([summary()]),
+      tree: () => json({ error: "UNAUTHORIZED" }, 401),
+    });
+    renderPage([view("1", summary())], [repoRow(CONSOLE)], {
+      [CONSOLE]: { tree: treeOf(), showHidden: false },
+    });
+    const es = await liveStream();
+    await signal(CONSOLE);
+    expect(screen.getByRole("alert")).toHaveTextContent(/session has ended/i);
+    expect(es.closed).toBe(true);
+    const calls = f.calls.length;
+    await advance(5 * 60_000);
+    expect(f.calls.length).toBe(calls);
+  });
+});
+
+describe("unmount", () => {
+  it("leaves no open stream and no timer behind", async () => {
+    stubFetch({ list: () => listBody([summary()]) });
+    const page = renderPage([view("1", summary())]);
+    const es = await liveStream();
+    await fire(es, "changed", { repository: CONSOLE, seq: 1 });
+    await fire(es, "error");
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    page.unmount();
+    expect(FakeEventSource.all.every((e) => e.closed)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -8,6 +8,7 @@ import {
   towerSnapshot,
   towerTimeAgo,
 } from "./fixtures/tower-seed";
+import { withDb } from "./fixtures/seed";
 
 /**
  * E2E — `/tower` live updates (S-232, #500) against the production build, the
@@ -88,12 +89,58 @@ const gateEvent = (result: "passed" | "failed", agoMs = 0) =>
   });
 
 /** Every tree request the page makes for `e2e/live`. */
-function recordTreeRequests(page: Page): string[] {
-  const urls: string[] = [];
-  page.on("request", (r) => {
-    if (new URL(r.url()).pathname === `/api/tower/repositories/${NAME}`) urls.push(r.url());
+/**
+ * Record the highest `seq` of the `changed` events the page's EventSource
+ * received, as `window.__towerSeq`. Test-only instrumentation, installed
+ * before the page script runs; the page itself is unchanged.
+ */
+async function recordDeliveredSeq(page: Page): Promise<() => Promise<number>> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __towerSeq: number; EventSource: typeof EventSource };
+    w.__towerSeq = -1;
+    const Native = w.EventSource;
+    w.EventSource = class extends Native {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        this.addEventListener("changed", (e) => {
+          const seq = (JSON.parse((e as MessageEvent<string>).data) as { seq: number }).seq;
+          w.__towerSeq = Math.max(w.__towerSeq, seq);
+        });
+      }
+    };
   });
-  return urls;
+  return () => page.evaluate(() => (window as unknown as { __towerSeq: number }).__towerSeq);
+}
+
+/** The repository's change-marker counter, read straight from the database. */
+async function markerSeq(fullName: string): Promise<number> {
+  return withDb(async (c) => {
+    const r = await c.query<{ seq: string }>(
+      `select m.seq from tower_change_markers m
+         join tower_repositories r on r.id = m.repository_id
+        where r.full_name = $1`,
+      [fullName],
+    );
+    return Number(r.rows[0]!.seq);
+  });
+}
+
+/** Tree requests sent, and how many of them have not finished yet. */
+function recordTreeRequests(page: Page): string[] & { inFlight: () => number } {
+  const urls: string[] = [];
+  let open = 0;
+  const isTree = (u: string) => new URL(u).pathname === `/api/tower/repositories/${NAME}`;
+  page.on("request", (r) => {
+    if (!isTree(r.url())) return;
+    urls.push(r.url());
+    open += 1;
+  });
+  const done = (r: { url(): string }) => {
+    if (isTree(r.url())) open -= 1;
+  };
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  return Object.assign(urls, { inFlight: () => open });
 }
 
 test.describe("tower — live updates (S-232)", () => {
@@ -216,6 +263,7 @@ test.describe("tower — live updates (S-232)", () => {
   }) => {
     const { token } = await seedTowerToken(NAME);
     await push(request, token, retimedPush(FIXTURE, NAME));
+    const deliveredSeq = await recordDeliveredSeq(page);
     await page.goto("/tower");
     await openToWaveA(page);
     await expect(page.locator(LIVE)).toBeAttached();
@@ -229,9 +277,24 @@ test.describe("tower — live updates (S-232)", () => {
     pushes.push(gateEvent("passed", 0));
     await Promise.all(pushes.map((p) => push(request, token, p)));
 
-    await expect(qualityGates(page, 913, "passed")).toBeVisible({ timeout: 10_000 });
-    // Let any batch window still open close and its read finish (window: 1 s).
-    await page.waitForTimeout(2_500);
+    // Every push has answered 202, so the marker holds the last push's seq.
+    // Wait until the page received that seq, then until the tree reads stop:
+    // no read in flight and the count unchanged across a sample interval
+    // longer than the 1 s batch window.
+    const lastSeq = await markerSeq(NAME);
+    await expect.poll(deliveredSeq, { timeout: 15_000 }).toBe(lastSeq);
+    let previous = -1;
+    await expect
+      .poll(
+        () => {
+          const stable = trees.inFlight() === 0 && trees.length === previous;
+          previous = trees.length;
+          return stable;
+        },
+        { intervals: [1_500], timeout: 15_000 },
+      )
+      .toBe(true);
+    await expect(qualityGates(page, 913, "passed")).toBeVisible();
     expect(trees.length).toBeGreaterThanOrEqual(1);
     expect(trees.length).toBeLessThanOrEqual(3);
   });

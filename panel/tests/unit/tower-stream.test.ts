@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { classifyRoute } from "@/lib/auth/route-policy";
 import {
   TOWER_STREAM_HEARTBEAT_MS,
+  TOWER_STREAM_LOOKUP_TIMEOUT_MS,
   TOWER_STREAM_SUBSCRIBE_TIMEOUT_MS,
   openTowerStream,
   type TowerStreamDeps,
@@ -95,7 +96,7 @@ function collector(res: Response) {
 
 /** Let queued promise callbacks (the lookup chain, the reader) run. */
 const settle = async () => {
-  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  for (let i = 0; i < 50; i += 1) await Promise.resolve();
 };
 
 /**
@@ -279,6 +280,51 @@ describe("TC-232-07: repositories registered after the start, or gone", () => {
       { repository: "acme/console", seq: 2 },
     ]);
     expect(JSON.stringify(s.logs)).not.toContain("acme");
+    s.controller.abort();
+  });
+
+  it("DR-5: a hung lookup times out, is logged by name only, and does not stall later frames", async () => {
+    const s = await opened({
+      repositoryName: (id) =>
+        id === "id-hung"
+          ? new Promise<string | null>(() => {})
+          : Promise.resolve(NAMES[id] ?? null),
+    });
+    s.rt.state.handlers!.onMarker({ repository_id: "id-hung", seq: 1 });
+    s.rt.state.handlers!.onMarker({ repository_id: "id-console", seq: 2 });
+    await settle();
+    expect(s.body.text()).toBe("");
+    vi.advanceTimersByTime(TOWER_STREAM_LOOKUP_TIMEOUT_MS - 1);
+    await settle();
+    expect(s.body.text()).toBe("");
+    vi.advanceTimersByTime(1);
+    await settle();
+    expect(parseEventStream(s.body.text()).map((e) => JSON.parse(e.data))).toEqual([
+      { repository: "acme/console", seq: 2 },
+    ]);
+    expect(s.logs).toEqual([
+      { event: "tower_stream_open" },
+      { event: "tower_stream_lookup_failed", error: "LOOKUP_TIMEOUT" },
+    ]);
+    expect(TOWER_STREAM_LOOKUP_TIMEOUT_MS).toBeLessThanOrEqual(5_000);
+    s.controller.abort();
+    await settle();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("DR-5: a lookup that throws is logged as LOOKUP_ERROR, never with its message", async () => {
+    const s = await opened({
+      repositoryName: async () => {
+        throw new Error("boom acme/secret");
+      },
+    });
+    s.rt.state.handlers!.onMarker({ repository_id: "id-console", seq: 1 });
+    await settle();
+    expect(s.logs).toEqual([
+      { event: "tower_stream_open" },
+      { event: "tower_stream_lookup_failed", error: "LOOKUP_ERROR" },
+    ]);
+    expect(vi.getTimerCount()).toBe(1);
     s.controller.abort();
   });
 

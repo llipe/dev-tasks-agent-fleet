@@ -213,6 +213,9 @@ export function TowerClient({
     [repositories, overrides],
   );
   const [refreshErrors, setRefreshErrors] = useState<Record<string, RefreshError>>({});
+  // Sticky: once a read answers 401 the page is signed out until it is
+  // reloaded after signing in (DR-6); a read already in flight that answers
+  // 200 does not undo it.
   const [sessionEnded, setSessionEnded] = useState(false);
   const inflight = useRef(new Map<string, Promise<void>>());
   const followUp = useRef(new Map<string, Promise<void>>());
@@ -275,7 +278,6 @@ export function TowerClient({
       }
       if (latest.current.get(name) !== n) return;
       if (next.view) {
-        setSessionEnded(false);
         setEntries((prev) => ({ ...prev, [name]: next }));
         setRefreshErrors((prev) => without(prev, [name]));
         return;
@@ -359,7 +361,6 @@ export function TowerClient({
       return null;
     }
     if (!isListBody(body)) return null;
-    setSessionEnded(false);
     return body.repositories;
   }, []);
 
@@ -389,47 +390,62 @@ export function TowerClient({
     [router],
   );
 
-  const liveState = useTowerLive({
-    onSignals: (names) => {
-      const known = new Set(current.current.views.map((v) => v.summary.full_name));
-      for (const name of names) if (expandedWithTree(name)) void refetchLive(name);
-      void readList().then((list) => {
-        if (Array.isArray(list)) {
-          applyList(list);
-          return;
-        }
-        if (list === "unauthorized") return;
-        const at = Date.now();
-        const marked = names.filter((name) => known.has(name) && !expandedWithTree(name));
-        if (marked.length === 0) return;
-        const message = towerRefreshErrorMessage(0);
-        setRefreshErrors((prev) => {
-          const next = { ...prev };
-          for (const name of marked) next[name] = { message, at, kind: "list" };
-          return next;
-        });
-      });
-    },
-    onPoll: () => {
-      void readList().then((list) => {
-        if (!Array.isArray(list)) return;
-        const before = applyList(list);
-        for (const s of list) {
-          const was = before.get(s.full_name);
-          if (was === undefined || JSON.stringify(was) === JSON.stringify(s)) continue;
-          if (expandedWithTree(s.full_name)) void refetchLive(s.full_name);
-        }
-      });
-    },
-    onReopen: () => {
-      for (const v of current.current.views) {
-        if (expandedWithTree(v.summary.full_name)) void refetchLive(v.summary.full_name);
+  /**
+   * D-84: read the list once and refetch the expanded trees whose summary
+   * changed. Each poll while paused, and once when the stream first opens
+   * (DR-1), so a push between the server render and the subscription shows.
+   * Nothing changed means no tree read (SC-13).
+   */
+  const catchUp = useCallback(() => {
+    void readList().then((list) => {
+      if (!Array.isArray(list)) return;
+      const before = applyList(list);
+      for (const s of list) {
+        const was = before.get(s.full_name);
+        if (was === undefined || JSON.stringify(was) === JSON.stringify(s)) continue;
+        if (expandedWithTree(s.full_name)) void refetchLive(s.full_name);
       }
-      void readList().then((list) => {
-        if (Array.isArray(list)) applyList(list);
-      });
+    });
+  }, [readList, applyList, expandedWithTree, refetchLive]);
+
+  // DR-6: once a read answers 401 the stream is closed and nothing polls or
+  // retries; the page asks the user to sign in again.
+  const liveState = useTowerLive(
+    {
+      onSignals: (names) => {
+        const known = new Set(current.current.views.map((v) => v.summary.full_name));
+        for (const name of names) if (expandedWithTree(name)) void refetchLive(name);
+        void readList().then((list) => {
+          if (Array.isArray(list)) {
+            applyList(list);
+            return;
+          }
+          if (list === "unauthorized") return;
+          const at = Date.now();
+          const marked = names.filter((name) => known.has(name) && !expandedWithTree(name));
+          if (marked.length === 0) return;
+          const message = towerRefreshErrorMessage(0);
+          setRefreshErrors((prev) => {
+            const next = { ...prev };
+            for (const name of marked) next[name] = { message, at, kind: "list" };
+            return next;
+          });
+        });
+      },
+      onPoll: () => catchUp(),
+      onFirstOpen: () => catchUp(),
+      onReopen: () => {
+        for (const v of current.current.views) {
+          if (expandedWithTree(v.summary.full_name)) void refetchLive(v.summary.full_name);
+        }
+        void readList().then((list) => {
+          if (Array.isArray(list)) applyList(list);
+        });
+      },
     },
-  });
+    !sessionEnded,
+  );
+  const liveView = sessionEnded ? "signed-out" : liveState;
 
   function updateUrl(next: TowerUrlState) {
     setUrl(next);
@@ -532,7 +548,7 @@ export function TowerClient({
 
   return (
     <>
-      <div className={styles.actionsBar} data-tower-live={liveState}>
+      <div className={styles.actionsBar} data-tower-live={liveView}>
         {registerButton}
       </div>
       {sessionEnded && (
