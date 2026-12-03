@@ -9,7 +9,7 @@ import type { ArtifactStateProps } from "@/lib/knowledge/artifact-state";
 import styles from "./ArtifactState.module.css";
 
 /**
- * ArtifactState — /DESIGN.md §3.12 (S-225 / issue 519; FR-10, spec §8.4).
+ * ArtifactState — /DESIGN.md §3.16 (S-225 / issue 519; FR-10, spec §8.4).
  *
  * The one empty/error state for the Field guide and Dependency graph tabs.
  * `not-present` is an expected, actionable state (`role="status"`, no Retry):

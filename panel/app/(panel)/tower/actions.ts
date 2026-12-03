@@ -1,7 +1,8 @@
 "use server";
 
 import { createServerClient } from "@/lib/supabase/server";
-import { towerLifecycleStore } from "@/lib/tower/queries";
+import { resolveSetTowerHidden, type TowerHideResult } from "@/lib/domain/tower-hide";
+import { towerHideStore, towerLifecycleStore } from "@/lib/tower/queries";
 import { generateTowerToken } from "@/lib/tower/token";
 import {
   resolveRegisterTowerRepository,
@@ -24,6 +25,13 @@ import {
  *
  * Register and rotate return the plain token ONCE, for the show-once reveal
  * (S-226). Nothing else ever returns it, and nothing here logs.
+ *
+ * S-230 (#498) adds hide and unhide (D-60, D-85): they set or clear one PRD's,
+ * wave's or issue's own `hidden_at` and bump the repository's change marker,
+ * never deleting anything. The repository id and the target's keys are
+ * validated by the pure core, and the item is matched inside that repository
+ * only (`public.tower_set_hidden`). Like the five above, they live only on
+ * this static route (S-220 D-4).
  */
 
 function deps() {
@@ -53,4 +61,22 @@ export async function setTowerStaleThreshold(
   hours: unknown,
 ): Promise<TowerActionResult> {
   return resolveSetTowerStaleThreshold(repositoryId, hours, deps());
+}
+
+export async function hideTowerItem(
+  repositoryId: unknown,
+  target: unknown,
+): Promise<TowerHideResult> {
+  return resolveSetTowerHidden(repositoryId, target, true, {
+    store: towerHideStore(createServerClient()),
+  });
+}
+
+export async function unhideTowerItem(
+  repositoryId: unknown,
+  target: unknown,
+): Promise<TowerHideResult> {
+  return resolveSetTowerHidden(repositoryId, target, false, {
+    store: towerHideStore(createServerClient()),
+  });
 }

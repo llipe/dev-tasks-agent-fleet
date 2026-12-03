@@ -3,6 +3,9 @@ import { expect, test, type APIRequestContext, type Page, type Response } from "
 import { withDb } from "./fixtures/seed";
 import { resetTowerRepositories, towerRepositoryNames, towerSnapshot } from "./fixtures/tower-seed";
 
+/** The `/tower` live connection has settled (S-232). */
+const LIVE_SETTLED = '[data-tower-live="live"], [data-tower-live="paused"]';
+
 /**
  * E2E — the minimal `/tower` page (S-226, #494), against the real local
  * Supabase stack and the real ingest route. Asserts on the page and the
@@ -208,7 +211,10 @@ test.describe("tower — repositories, registration and the show-once token", ()
       JSON.stringify({ ...window.localStorage, ...window.sessionStorage }),
     );
     expect(storage).not.toContain(secret);
-    await page.waitForLoadState("networkidle");
+    // S-232: an open EventSource keeps a request in flight, so "networkidle"
+    // never comes. The page has hydrated and run its effects once its live
+    // connection has settled (`live`, or `paused` if Realtime is down).
+    await expect(page.locator(LIVE_SETTLED)).toBeAttached();
     const responses = await Promise.all(captured);
     const after = responses.filter((r) => r.afterClose);
     // The capture saw the reloaded document too.

@@ -562,6 +562,45 @@ describe.skipIf(!probe.available)(
       expect([after.stale, after.rejected_since]).toEqual([false, null]);
     });
 
+    // ---- S-233 (#501) carry-forward from #541 (S-225 D-5): rejected_since with
+    // no accepted push at all. Test plan v1.x §3.5 TC-233-13, TC-233-14, EC-61.
+
+    it("TC-233-13 / #541: never accepted, two rejections — rejected_since is the first rejection's received time; not stale (D-35)", async () => {
+      const a = await register("s225/s233-rejected");
+      expect(await post(pushOf("valid-snapshot", "s225/someone-else"), a.token)).toBe(403);
+      expect(await post(pushOf("invalid-result", a.name), a.token)).toBe(422);
+      const times = await withDb((c) =>
+        c
+          .query<{
+            outcome: string;
+            received_at: Date;
+          }>(`select outcome, received_at from tower_pushes where repository_id = $1 order by id`, [
+            a.id,
+          ])
+          .then((r) => r.rows),
+      );
+      expect(times.map((t) => t.outcome)).toEqual(["rejected_repository", "rejected_payload"]);
+      const s = summaryOf(await getList(), a.name);
+      expect(s.last_accepted_at).toBeNull();
+      expect(s.rejected_since).toBe(times[0]!.received_at.toISOString());
+      expect(s.last_received_at).toBe(times[1]!.received_at.toISOString());
+      expect(s.last_push_outcome).toBe("rejected");
+      expect(s.pushes_last_day).toEqual({ accepted: 0, rejected: 2 });
+      expect(s.stale).toBe(false);
+    });
+
+    it("TC-233-14: a registered repository that never pushed has rejected_since null and is not stale", async () => {
+      const a = await register("s225/s233-silent");
+      const s = summaryOf(await getList(), a.name);
+      expect(s).toMatchObject({
+        last_accepted_at: null,
+        last_received_at: null,
+        last_push_outcome: null,
+        rejected_since: null,
+        stale: false,
+      });
+    });
+
     it("EC-05: stale with the default 24, not stale after tower.config is set to 48 — no migration", async () => {
       await openRepo("s225/ec05");
       expect(summaryOf(await getList(), "s225/ec05")).toMatchObject({

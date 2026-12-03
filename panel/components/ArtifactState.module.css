@@ -1,4 +1,4 @@
-/* ArtifactState — /DESIGN.md §3.12. A dashed panel (the §5.9 empty-state shape)
+/* ArtifactState — /DESIGN.md §3.16. A dashed panel (the §5.9 empty-state shape)
    with a 500 13.5px heading, muted body copy and mono paths. The error variant
    swaps the dashed --rule border for a solid --st-fail tint and adds Retry plus
    the code in --faint mono small print. Dark tokens only (D-21). */

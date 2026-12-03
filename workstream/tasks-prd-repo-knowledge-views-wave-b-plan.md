@@ -80,7 +80,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.2 · spec `workstream/spe
 - `panel/tests/unit/knowledge/artifact-state.test.ts`, `panel/tests/unit/pages/repository-page-static.test.ts` - CT-04 and TC-225-16
 - `panel/tests/integration/filtered-runs.test.ts` - TC-225-09 (L2.5)
 - `panel/tests/e2e/repository-wave-b.spec.ts` - Wave B E2E: E2E-B-03, -05…-09 and F-08
-- `DESIGN.md` - §3.11 Tabs, §3.12 ArtifactState, §5.6.1 repository page (S-225)
+- `DESIGN.md` - §3.15 Tabs, §3.16 ArtifactState (§3.11, §3.12 before the second main merge), §5.6.1 repository page (S-225)
 - `panel/scripts/panel-auth-check.mjs` - `checkFieldGuideUnauthorized`, `FIELD_GUIDE_PROBE_PATHS`; check 7 active, no pending mechanism (planner refinement of D-30) (S-222)
 - `panel/tests/unit/panel-auth-check.test.ts`, `panel-auth-check-cli.test.ts` - TC-222-06…08 (S-222)
 - `docs/runbooks/panel-deployment.md` - Gate check 7 documented (S-222, FR-49a); capability exemption, key derivation and rotation (S-223)

@@ -15,6 +15,8 @@ import {
   TOWER_STALE_THRESHOLD_MIN,
   type TowerErrorCode,
 } from "@/lib/domain/tower-repository-save";
+import type { TowerHideErrorCode } from "@/lib/domain/tower-hide";
+import type { RoadmapStatus } from "@/lib/tower/names";
 import type { RepositorySummary } from "@/lib/tower/read";
 
 /** A repository on the page: its read-contract summary plus the id the actions take. */
@@ -95,4 +97,70 @@ export const TOKEN_PLACEHOLDER = "<token>";
 export function towerLoginLine(origin: string, token: string): string {
   const url = origin.replace(/\/+$/, "") || "<panel-url>";
   return `dev-tasks tower login --url ${url} --token ${token}`;
+}
+
+// ---------------------------------------------------------------------------
+// S-230 (#498) — the hierarchy's text
+// ---------------------------------------------------------------------------
+
+/** `1 PRD`, `2 PRDs`, `0 issues`: a reported count is always a number. */
+export function towerCount(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** A PRD's roadmap status as the page shows it (spec §5.2 `roadmap_status`). */
+export const TOWER_PRD_STATUS_LABEL: Record<RoadmapStatus, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  done: "Done",
+};
+
+const HIDE_MESSAGES: Record<TowerHideErrorCode, (hidden: boolean) => string> = {
+  invalid_id: () => MESSAGES.invalid_id,
+  invalid_target: () => "Unknown item. Reload the page and try again.",
+  not_found: () => "This item is no longer reported for this repository. Reload the page.",
+  database_error: (hidden) => `Could not ${hidden ? "hide" : "unhide"} the item. Try again.`,
+};
+
+/** The message for a failed hide or unhide. Never the server's raw text. */
+export function towerHideErrorMessage(code: TowerHideErrorCode, hidden: boolean): string {
+  return (HIDE_MESSAGES[code] ?? HIDE_MESSAGES.database_error)(hidden);
+}
+
+/** The message for a tree request that failed, by HTTP status (0: no response). */
+export function towerTreeErrorMessage(status: number): string {
+  if (status === 401) return "Your session has ended. Sign in again to load the hierarchy.";
+  if (status === 404) return "This repository is no longer registered. Reload the page.";
+  return "Could not load the hierarchy. Try again.";
+}
+
+// ---------------------------------------------------------------------------
+// S-232 (#500) — live updates
+// ---------------------------------------------------------------------------
+
+/** The banner while the stream is down (S-232-AC-6, D-24). */
+export const TOWER_LIVE_PAUSED =
+  "Live updates paused. Checking for changes every 30 seconds; the page reconnects when it can.";
+
+/** The page-level message when a read answers 401 (D-86, EC-54). */
+export const TOWER_SESSION_ENDED = "Your session has ended, so this page has stopped updating.";
+
+/**
+ * The message for a live refetch that failed while the block keeps its last
+ * good data (S-232-AC-5), by HTTP status (0: no response or an unreadable
+ * body). A 404 shows the repository as removed (D-86, EC-53).
+ */
+export function towerRefreshErrorMessage(status: number): string {
+  if (status === 404) return "This repository is no longer registered. Reload the page.";
+  if (status === 401) return "Your session has ended. Sign in again to refresh.";
+  return "Could not refresh this repository. Showing the last data received.";
+}
+
+/**
+ * S-233 (#501): a repository is drawn stale, and counted stale in the page
+ * header, when the contract says `stale` and it has an accepted push: the
+ * never-pushed empty state wins over stale (FR-32). One rule for both (DR-3).
+ */
+export function towerShowsStale(s: { stale: boolean; last_accepted_at: string | null }): boolean {
+  return s.stale && s.last_accepted_at !== null;
 }

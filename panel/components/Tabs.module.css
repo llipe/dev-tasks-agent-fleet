@@ -1,4 +1,4 @@
-/* Tabs — /DESIGN.md §3.11. Underline tabs on the --rule baseline; the active tab
+/* Tabs — /DESIGN.md §3.15. Underline tabs on the --rule baseline; the active tab
    takes --color-text and a 2px --color-accent underline. The scroller owns
    horizontal overflow so a narrow content column scrolls the tabs, never the
    page (D-35). Dark tokens only (D-21). */

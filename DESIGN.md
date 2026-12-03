@@ -21,7 +21,14 @@
 | 1.13    | 2026-10-20 | Added **§5.9.4 Endpoint page** (`/webhooks/[id]`) and **§5.9.5 Rule dialog** (Story S-177 / issue #322, D-W7/D-W13): the numbered rule list in match order with the first-match note, the default rule in its own section, per-row text summary (events, conditions, agent, repository source) with ↑/↓ reorder, enable/disable, edit and delete; and the rule dialog's When / Run / Guardrails groups (event checkboxes from the endpoint allowlist, AND-ed condition rows, agent select, repository from a payload path or fixed, the reused `FieldRow` param grid, "fill from the payload" rows, threshold and toggles). Validation runs on the server before anything is stored; errors render inline and a summary sits next to Save. Endpoint names in the §5.9 list now link to the endpoint page. No new token or component variant. | developer |
 | 1.14    | 2026-10-20 | Added **§5.9.6 Delivery log** (Story S-178 / issue #323, D-W11/D-W13, FR23) on the endpoint page: a newest-first semantic table (Received relative + absolute UTC · Event · Delivery ID · Signature · Rule · Outcome pill + plain-language reason + `Open run ▸` for `fired`), keyset-paged with **Older ▸ / ◂ Newest** links, the configured retention stated in the header, and the dashed empty state. Untrusted header and reason values render as text only. No new token or component variant: the §5.7 table grid, the §3.4 pill mechanism and the §5.8 muted reason line. | developer |
 | 1.15    | 2026-12-01 | Added **§5.10 Control Tower (`/tower`), Wave A** (Story S-226 / issue #494, control-tower D-30): the header and stat line, the next-wave note, a wrapping card per tower repository (last reported, last push, pushes rejected since, last-day counts, held events, a `stale` §3.4 pill), the empty states with the next CLI step, the Register dialog, the **show-once tower token** (the §5.9.2 pattern with a **CLI line** and a **Token** field), the rotate/revoke/remove `alertdialog`s, and the per-repository stale-threshold field. **§4.1** nav-state note: **Control Tower** is live after Notifications (seven of nine items live). **§10** gains `Broadcast` for the Control Tower nav item. No new visual token or component contract: every surface reuses the §5.9 primitives. Wave B (S-229) adds the track and hierarchy components. | developer |
-| 1.16    | 2026-12-02 | Added the **repository page** (Story S-225 / issue #519, PRD `repo-knowledge-views`; D-05, D-21, D-28, D-35, DF-17, DF-24). New **§3.11 Tabs** (underline tabs on the `--rule` baseline; the active tab takes `--color-text` and a 2px `--color-accent` underline; arrow keys, Home/End and a roving `tabindex`; the tablist scrolls inside its own container) and **§3.12 ArtifactState** (the dashed panel for `not-present`, `too-large`, `unsupported`, `malformed` and the Wave B `pending` placeholder; a solid `--st-fail` tint with Retry and the code in `--faint` mono for `error`). New **§5.6.1 Repository page (`/repositories/[id]`)**: mono breadcrumb, `h1`, stat line, the three tabs with the tab in `?tab=`, the Agent activity run table with the agent column and the unlinked telemetry card, and the 1,024 px width rule. **§5.6**: the repository name now links to the page. **§4.1**: Repositories is active on `/repositories/*`. **§11.2** lists `Tabs` and `ArtifactState`. No new token: dark values only, every colour an existing token or a `color-mix()` of one (D-21). Renumbered from 1.15 when `main` (Control Tower 1.15) was merged in. | developer |
+| 1.16    | 2026-12-03 | Added the **Control Tower Wave B building blocks** (Story S-229 / issue #497, spec §10.4, control-tower D-08, D-09, D-20, D-31, D-82, D-83, D-88). New **§3.11 Result Track**: the eight-stage wave track and the eight-step issue track (seven with no wave, Merged and Shipped as one node showing `shipped`, D-69), the node, the connector with its gap label (none when the gap is `null`), the five results plus `not reported` each with a distinct Phosphor icon and text label, the skipped reason line, horizontal overflow scroll inside the container, and the node's accessible name (`<name>, <result>, observed <UTC instant>`). New **§3.12 Hierarchy Row** (disclosure button beside, never around, the header content), **§3.13 Not Reported Value** (mono italic `--muted`; qualified `reason not reported`), and **§3.14 Stale Treatment** (body recolored to `--muted`, never `opacity`; dimmed text meets **WCAG 2.1 AA, 4.5:1**, D-88). **§7.1** gains the absolute UTC row; **§7.2** gains the Control Tower duration form (`< 1m`, `16m`, `1h 0m`, `1d 0h`, floored, D-82). **§2.4** records that the tower results reuse the existing tokens; **§10** gains the six result icons; **§11.2** the three components. **No new color token:** §2.4 and §2.5 express every state. The components live in `panel/components/tower-track/`, outside the S-220 D-4 actions guard (verifier A-47). | developer |
+| 1.17    | 2026-12-03 | **§5.10 Control Tower, Wave B hierarchy** (Story S-230 / issue #498, spec §10.3, control-tower D-09, D-44, D-58, D-60, D-73, D-83, D-85). The repository card becomes a §3.12 disclosure (the name is the button; only a repository with an accepted push can open) holding the PRD → wave → issue tree: PRD rows (status pill, waves and issues shipped, a progress bar, last activity), wave rows (the §3.11 stage track with `n of m issues shipped` on Build, the scope line), issue rows (the §3.11 step track with sub-tasks on Build, drift findings on Fidelity audit, the coverage value and reason on Coverage gate; pull requests as text, a link only to `https://github.com/`; workflow agents), the **No wave** group inside each PRD and the **No PRD** group after the PRDs. Per-item **Hide** / **Unhide** (ghost, no confirmation, a `hidden` text tag) and a per-repository **Show hidden** toggle (`aria-pressed`). Open rows and Show hidden live in the URL. The Wave A next-wave note is removed (verifier A-62). No new token or component: §3.4, §3.11–§3.14 and the §5.9 primitives. | developer |
+| 1.18    | 2026-12-03 | **§5.10 Control Tower, Wave B times and counts** (Story S-231 / issue #499, spec §10.3, FR-18, FR-23–FR-26, FR-30; control-tower D-13, D-82, D-83, D-87). Issue rows draw each connector's gap label (§3.11, §7.2 form) and gain a **Metrics** description list: Elapsed, Waiting on you (`not reported` with no block ever reported; frozen at shipped, D-87), Rework, Pull requests (moved into the list; `none` when empty), Events (`12 ev`, §7.3) and Workflow agents (`none` when empty). Wave rows gain Elapsed, Blocked, Oldest open issue (`no open issue`), Rework and Pull requests. A **Ticking** rule: one page clock, every 15 s, from the server's time for hydration; a hidden tab skips ticks; shipped items never tick. No new token or component: §3.13, §7.2, §7.3 and the existing `metaLabel` and tag styles. | developer |
+| 1.19    | 2026-12-03 | **§5.10 Control Tower, Wave B live updates** (Story S-232 / issue #500, spec §9, §10.3; control-tower D-24, D-84, D-86). A pushed change reaches an open `/tower` page without a reload, so the section gains a **Live updates** paragraph: while the stream is down, a `role="status"` banner under the header, *Live updates paused. Checking for changes every 30 seconds; the page reconnects when it can.*, on a 10% `--st-timeout` tint (the §5.9 banner shape); it goes when the stream resumes. A live read that fails keeps the block's last data and adds a `role="status"` line under the card stats in `--st-fail` 12px, the message (*Could not refresh this repository. Showing the last data received.*, or *This repository is no longer registered. Reload the page.* after a 404) and *Failed at* the browser-local `HH:MM:SS` (§7.1) in mono `--muted` inside a `<time>`. An ended session is the §5.9 alert banner with a *Sign in again* link (`--color-accent-300`, underlined) to `/login`. A collapsed card updates its stats only; a repository registered after load arrives collapsed. **No new token or component.** | developer |
+| 1.20    | 2026-12-03 | **§3.14 Stale Treatment implemented and §5.10 scope** (Story S-233 / issue #501, spec §10.3, FR-28, FR-31; control-tower D-14, D-15, D-35, D-44, D-88). §3.14 now says what is dimmed: the card's stats and tree, through a `data-stale` wrapper with `display: contents` that redefines `--color-text` and `--faint` as `--muted`, so the metric values and stat labels follow (S-231 DR-4); the head and the settings row are not dimmed; the lowest dimmed pair is 4.58:1. The contract decides staleness, and the never-pushed empty state wins over it. §5.10 gains the per-repository **Recent / Everything** scope, the §5.9 segmented control as a radio group in the expanded card's toolbar, kept in the URL as `scope=<owner/name>~all`; the header's `N repositories · M stale` now follows the live list (S-232 DR-4). **No new token or component**: §2.5 tokens and the §5.9 `.seg` pattern. | developer |
+| 1.21    | 2026-12-03 | S-233 fix round (issue #501, verifier DR-1, DR-2). §5.10 *Live updates*: a quiet page re-reads the list one second after the earliest stale-threshold crossing the summaries allow, and every 10 minutes; the server's `stale` flag still decides. §5.10 *Scope*: after a scope change the block shows the loading line or the error, never the previous scope's tree. No new token or component. | developer |
+| 1.22    | 2026-12-03 | Added the **repository page** (Story S-225 / issue #519, PRD `repo-knowledge-views`; D-05, D-21, D-28, D-35, DF-17, DF-24). New **§3.15 Tabs** (underline tabs on the `--rule` baseline; the active tab takes `--color-text` and a 2px `--color-accent` underline; arrow keys, Home/End and a roving `tabindex`; the tablist scrolls inside its own container) and **§3.16 ArtifactState** (the dashed panel for `not-present`, `too-large`, `unsupported`, `malformed` and the Wave B `pending` placeholder; a solid `--st-fail` tint with Retry and the code in `--faint` mono for `error`). New **§5.6.1 Repository page (`/repositories/[id]`)**: mono breadcrumb, `h1`, stat line, the three tabs with the tab in `?tab=`, the Agent activity run table with the agent column and the unlinked telemetry card, and the 1,024 px width rule. **§5.6**: the repository name now links to the page. **§4.1**: Repositories is active on `/repositories/*`. **§11.2** lists `Tabs` and `ArtifactState`. No new token: dark values only, every colour an existing token or a `color-mix()` of one (D-21). Renumbered from 1.15 when `main` (Control Tower 1.15) was merged in. | developer |
+| 1.23    | 2026-12-03 | Merged `main` (Control Tower Wave B, DESIGN 1.16–1.21) into the repo-knowledge Wave B branch (PR #549). The repository-page row, first numbered 1.16, is now 1.22; its sections moved from §3.11 Tabs and §3.12 Artifact State to **§3.15 Tabs** and **§3.16 Artifact State**, after main's §3.11–§3.14. Point-in-time fidelity reports keep the old numbers. |
 
 ---
 
@@ -101,6 +108,8 @@ These are NOT in the Nocturne DS stylesheet — defined per-page in the prototyp
 | `--st-timeout` | `#d1a45e` | `timed_out` |
 | (accent) | `#9184d9` | `running` |
 | (muted) | 38% text | `failed_to_start` |
+
+**Control Tower results reuse these tokens (S-229, spec §10.4).** The five results of a tower step or stage, plus a missing cell, need no new color: `passed` → `--st-ok`, `failed` → `--st-fail`, `in progress` → `--color-accent`, and `skipped`, `pending` and `not reported` → `--muted` (§2.5), told apart by icon and text (§3.11), never by color. No status token was added for the tower.
 
 ### 2.5 Colors — Utility Aliases
 
@@ -364,7 +373,65 @@ border-radius: 50%;
 /* On: accent color */
 ```
 
-### 3.11 Tabs
+### 3.11 Result Track (Control Tower)
+
+The track draws one wave's stages or one issue's steps as a row of nodes joined by connectors, so a gap or a failure reads at a glance (S-229, spec §10.3–§10.4, FR-17, FR-19, FR-21, FR-23, FR-27). Stage and step tracks share the component `ResultTrack` (`panel/components/tower-track/`); only the names list differs:
+
+- **Wave stages (8):** Refine, Spec, Stories, Publish, Plan, Build, Audit, Ship.
+- **Issue steps (8):** Plan, Test design, Build, Quality gates, Coverage gate, Fidelity audit, Merged, Shipped.
+- **Issue with no wave (7):** the last two merge into one node, **Merged and Shipped**, which shows the `shipped` cell (FR-21). Its connector carries the seventh gap (Fidelity audit → Shipped); the sixth gap, which is always `null` for such an issue, is not drawn (control-tower D-69).
+
+The names come from `panel/lib/tower/names.ts` (the contract's keys, D-20); the track draws them in list order and ignores a cell whose key is not in the list.
+
+**Results.** Each node shows an icon **and** a text label; color only repeats what the icon and the text already say, so no two states differ by color alone (WCAG 1.4.1). Icons are Phosphor on `currentColor` (§10), 16px.
+
+| Result | Cell value | Icon | Text label | Color |
+|--------|-----------|------|------------|-------|
+| `passed` | `passed` | `CheckCircle` (fill) | passed | `--st-ok` |
+| `failed` | `failed` | `XCircle` (fill) | failed | `--st-fail` |
+| `skipped` | `skipped` | `SkipForwardCircle` | skipped, then the reason line | `--muted` |
+| `in progress` | `in_progress` | `CircleHalf` (fill) | in progress | `--color-accent` |
+| `pending` | `pending` | `Circle` (regular) | pending | `--muted` |
+| `not reported` | missing cell (`null`) | `CircleDashed` | not reported | `--muted`, dashed node border |
+
+`pending` and `not reported` are different states: the contract's `null` means the sender has not reported the step, not that it is pending (control-tower D-83).
+
+**Node.** A column: icon, then the step or stage name (`500 11.5px heading`, `--color-text`, one line), then the result label (mono 10.5px, the result color), then, for `skipped`, the reason line. Width 84–136px, padding `var(--space-2)`, `--radius-sm`, a 1px transparent border (dashed `--rule` for `not reported`). The whole node is one tab stop (`tabindex="0"`) with the §6.4 focus ring; it is not a button and does nothing on Enter.
+
+- **Reason line (`skipped`).** The sender's reason as text, never markup, mono 10.5px `--muted`, single-line ellipsis (§7.5) with the full text in `title`. A `null` reason reads `reason not reported` in the §3.13 style, never empty quotes or `null`. A long reason (the contract caps it at 1,000 characters) is truncated only visually: the full text is the node's accessible description.
+
+**Connector.** A 1px `--rule` line between two nodes, at least 28px wide, vertically centered on the icons. The **gap label** (the time from the previous step's observed time to this one's, FR-23) sits centered above the line in mono 10.5px `--muted`, in the §7.2 Control Tower duration form (`< 1m`, `16m`, `1h 0m`, `3d 4h`). A visually hidden prefix (`Plan to Test design:`) gives it context for assistive technology. When the gap is `null` (not computable: either end is missing or not `passed`/`skipped`, or the difference is negative; `panel/lib/tower/read.ts`) the connector is the line alone: no `0`, `—` or "not reported".
+
+**Overflow.** The track sits in a container with `overflow-x: auto`; the list itself is `width: max-content`, so on a narrow viewport the track scrolls inside its container and the page never scrolls horizontally. A focused node is scrolled into view by the browser.
+
+**Accessibility.** The track is an ordered list (`<ol>`) named by its owner (`Issue #42 steps`, `Wave B stages`). Each node's accessible name is `<name>, <result label>, observed <YYYY-MM-DD HH:MM:SS UTC>` (§7.1 absolute form); a missing cell is `<name>, not reported`, with no time. A `skipped` node's accessible description is its reason (or `reason not reported`). The icon is `aria-hidden`.
+
+### 3.12 Hierarchy Row (Control Tower)
+
+One row of the repository → PRD → wave → issue tree (S-229, used by S-230), component `HierarchyRow` (`panel/components/tower-track/`).
+
+- **Header.** A disclosure button holding a `CaretRight` (rotated 90° when open, 0.14s ease) and the row's name, with `aria-expanded` and `aria-controls` pointing at the body. The rest of the header (pills, the §3.11 track, metrics) sits **beside** the button, never inside it, so the track's nodes stay separate tab stops and no interactive content nests in a button.
+- **Body.** Rendered only when open; indented one step (`var(--space-6)`) with a 1px `--rule` left border so the levels read as a tree.
+- **Leaf rows** (issues) have no body and no button: a 16px spacer keeps their name aligned with their siblings'.
+- **State.** Collapsed by default. A caller may control it (`open` + `onOpenChange`), which S-230 uses to keep expansion in the URL query so a refetch or reload does not collapse the tree.
+- **Density.** Header padding `var(--space-2) var(--space-3)`, `--rule` bottom border, the §6.3 4% hover tint on the header only.
+
+### 3.13 Not Reported Value
+
+A value the sender has not reported is shown as the text `not reported`, never as `0`, `—` or an empty cell (FR-27, control-tower D-83): `var(--mono)`, italic, `--muted` (5.19:1 on `--color-bg`, so it passes the §3.14 contrast level on its own). Qualified forms name what is missing: `reason not reported`, `title not reported`. A reported `0` always renders as `0`. Component `NotReported` (`panel/components/tower-track/`). A missing track cell is the §3.11 `not reported` node, not this text.
+
+### 3.14 Stale Treatment (Control Tower)
+
+A repository whose last accepted push is older than its threshold is **stale** (FR-15, FR-31; implemented on `/tower` by S-233).
+
+- **Head.** The §3.4 `stale` pill on `--st-timeout` beside the name (unchanged from §5.10, Wave A).
+- **Dimmed body.** Body text is recolored from `--color-text` to `--muted`. The block is never dimmed with `opacity` or a `filter`: opacity multiplies with every color under it, and `--muted` at 60% opacity falls to 2.70:1. `--faint` is never used for dimmed text.
+- **Contrast level.** Dimmed text meets **WCAG 2.1 AA, 4.5:1** against its effective background (control-tower D-88): `--muted` is 5.19:1 on `--color-bg` and 4.83:1 on `--color-surface`; `--faint` (3.16:1) would fail. Result icons and status colors keep their hue (non-text contrast, 3:1).
+- **Behavior.** A stale block still expands and its tracks stay focusable; stale is a reading cue, not a disabled state.
+- **What is dimmed (S-233).** The card's body: its stats and its tree (`data-stale` on a `display: contents` wrapper, so layout is unchanged). The head (the name and the pill) and the settings row are not dimmed. The wrapper redefines the two text tokens it dims, `--color-text` and `--faint`, as `--muted`, so every text color written with them follows, the metric values (`.metricValue`) and the stat labels included; nothing is listed selector by selector. Status and accent hues (`Pushes rejected since` in `--st-fail`, links, result nodes, the chosen scope option) keep their color. The lowest dimmed pair is `--muted` on a 14% status-pill tint, 4.58:1.
+- **Who decides.** The read contract's `stale` flag, never the browser (D-35). A repository with no accepted push shows the §5.10 empty state, which wins over stale.
+
+### 3.15 Tabs
 
 `components/Tabs.tsx` (S-225). The `CadencePicker` tablist pattern (`role="tablist"`,
 `role="tab"`, `aria-selected`) extracted into one shared, controlled component.
@@ -388,7 +455,7 @@ border-radius: 50%;
 `CadencePicker`'s segmented control (§5.7.2) keeps its own look; it is a choice
 control without panels, not a tab set.
 
-### 3.12 Artifact State
+### 3.16 Artifact State
 
 `components/ArtifactState.tsx` (S-225, FR-10). The one empty/error state for an
 artifact tab (Field guide, Dependency graph). Every variant is a column with a
@@ -603,11 +670,11 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
   `h1` (`500 21px/1.2 var(--font-heading)`, wrapping anywhere for long names) and a
   `12px --faint` mono stat line `default branch {branch} · enabled|disabled`. A
   disabled repository renders like an enabled one.
-- **Tabs (§3.11):** Field guide, Dependency graph, Agent activity, labelled
+- **Tabs (§3.15):** Field guide, Dependency graph, Agent activity, labelled
   "Repository views". The selection is in `?tab=guide|graph|activity` (default
   `guide`; any other value falls back to `guide`); a switch rewrites the URL without
   adding history, and a reload keeps it.
-- **Field guide and Dependency graph:** an `ArtifactState` (§3.12). In Wave B this is
+- **Field guide and Dependency graph:** an `ArtifactState` (§3.16). In Wave B this is
   `pending` once the default branch's HEAD resolves, `not-present` for a guide folder
   with no commit, and `error` with its code when GitHub or the credentials fail. The
   viewers (S-226, S-227) add their own sections here.
@@ -947,17 +1014,19 @@ carries an opaque `?before=` cursor, and `◂ Newest` returns to the first page.
 malformed cursor silently shows the first page. Empty state: the dashed panel, "No
 deliveries yet. Every request to this endpoint lands here, including rejected ones."
 
-### 5.10 Control Tower (`/tower`) — Wave A
+### 5.10 Control Tower (`/tower`) — Waves A and B
 
 Control Tower Wave A (S-226, control-tower D-30, spec §10.2). First-pass layout with
 no dedicated prototype; it reuses the §5.9 primitives, and no token or component
-contract is new. Wave B (S-229, S-230) replaces the list body with the PRD → wave →
-issue hierarchy; the settings stay.
+contract is new. Wave B (S-230) puts the PRD → wave → issue hierarchy inside each
+repository card; the settings stay. The Wave B building blocks are §3.11 (result
+track), §3.12 (hierarchy row), §3.13 ("not reported" value) and §3.14 (stale
+treatment).
 
 **Page header.** `h1` "Control Tower" (the §5.7 heading), the mono/`--faint` stat line
-`N repositories · M stale`, a right-aligned primary **Register repository** button
-(`Plus`), and a `--muted` note: the PRD, wave and issue hierarchy arrives with the
-next wave.
+`N repositories · M stale` (drawn from the page's live list since S-233, so a live
+read that changes a summary changes it without a reload), a right-aligned primary
+**Register repository** button (`Plus`). (The Wave A `--muted` next-wave note is gone since Wave B, verifier A-62.)
 
 **List (`<ul aria-label="Tower repositories">`).** One bordered card per repository
 (`<article>` named by the repository), not a wide table, so the page fits a narrow
@@ -975,6 +1044,87 @@ wraps) and, when `stale`, a §3.4 pill `stale` on `--st-timeout`. Below, a wrapp
 A repository with no accepted push shows a dashed §5.9 empty panel instead of a
 time: "No accepted push yet", then `dev-tasks tower login --url <origin> --token
 <token>` and `dev-tasks tower sync` in mono `--color-accent-300`.
+
+**Hierarchy (Wave B, S-230).** A repository with an accepted push has a §3.12
+disclosure: the name in the card head is the button (`aria-expanded`), and the
+card stats gain **Reported** (`N PRDs · M issues`). Expanded, the card shows a
+toolbar with the **scope** control and a ghost **Show hidden** toggle
+(`aria-pressed`), then the tree, in this order: the PRDs, then a **No PRD** group. While a collapsed card's tree loads, a
+`role="status"` line reads "Loading the hierarchy…"; a failure is the §5.9 alert
+banner with **Retry**.
+
+- **PRD row**: the title (or the slug and §3.13 `title not reported`), a §3.4
+  status pill (`Not started`, `In progress`, `Done`), `x of y waves shipped`,
+  `x of y issues shipped` with a 6px `--st-ok` progress bar on a `--rule`
+  track (`role="progressbar"`), and the last activity (§7.1
+  relative, exact instant in `title`). Inside: its waves in position order, then a
+  **No wave** group.
+- **Wave row**: the name (or the key and `title not reported`), the §3.11 stage
+  track with `x of y issues shipped` under the Build node, the wave metrics
+  (below), and the scope in `--muted`. Inside: its issues in number order.
+- **Issue row** (a leaf): `#n` and the title, the §3.11 step track (seven steps
+  with no wave) with `done/total` under Build, `N drift findings` under Fidelity
+  audit, and the coverage value with its reason (or `reason not reported`) under
+  Coverage gate, and each connector's gap label (§3.11, §7.2); then the issue
+  metrics (below). Every pushed string renders as text. Any value the sender did
+  not report is a §3.13 value; a reported `0` is `0`.
+- **Metrics (S-231)**: a wrapping `<dl>` after the track, one label/value pair per
+  metric: the label in the small-caps `metaLabel` style (`--muted`), the value in
+  mono 12px `--color-text`, `var(--space-4)` between pairs. Durations use the
+  §7.2 Control Tower form. **Issue**: *Elapsed* (first seen to now, or to
+  shipped, then final), *Waiting on you* (closed total plus an open block,
+  frozen at shipped, control-tower D-87; `not reported` when no block was ever
+  reported, `< 1m` for a reported 0), *Rework* (a number), *Pull requests*
+  (`#n`, state, base; linked only when the URL starts with `https://github.com/`,
+  new tab, `rel="noopener noreferrer"`; `none` for an empty list), *Events*
+  (`12 ev`, §7.3) and *Workflow agents* (`--rule`-bordered mono tags; `none`
+  for an empty list). **Wave**: *Elapsed*, *Blocked* (a count), *Oldest open
+  issue* (its age, or `no open issue`), *Rework* and *Pull requests* (totals).
+  No tokens, models or cost in Wave B (D-80).
+- **Ticking**: elapsed, waiting on a blocked issue and the oldest open issue's
+  age advance in the browser from the contract's anchors, with no refetch: one
+  clock for the page, every 15 s (at most 30 s, FR-30), starting from the
+  server's time so the first render hydrates. A hidden tab skips ticks and is
+  re-synced when shown. A shipped issue or wave never ticks.
+- **Hide**: each PRD, wave and issue row has a ghost **Hide** button (accessible
+  name `Hide PRD <slug>`, `Hide wave <key> of PRD <slug>`, `Hide issue #<n>`). No
+  confirmation; hiding deletes nothing. A hidden item shown through **Show
+  hidden** carries a mono `--muted` `hidden` tag (bordered with `--rule`) and, when hidden on its own,
+  **Unhide**. A failed hide is the §5.9 alert banner.
+- **Scope (S-233)**: per repository, **Recent** (the default: open work and
+  anything shipped inside the 14-day window) or **Everything**. The §5.9
+  segmented control (`.seg`/`.segOpt`, mono 11.5px) as a WAI-ARIA radio group
+  named `Scope of <owner/name>`: the chosen option in `--color-accent` on a 12%
+  accent tint (4.63:1), the other `--muted`; one tab stop, the arrow keys move
+  and choose, Space chooses. Changing it reads that repository's tree once and
+  keeps the open rows; until that tree arrives the block shows the loading
+  line (or the error), never the previous scope's tree. Counts never change
+  with the scope (D-44).
+- **Stale (S-233)**: the head's `stale` pill and the §3.14 dimmed body.
+- **URL state**: the open rows (`open=`), the repositories showing hidden items
+  (`show_hidden=`) and the repositories on Everything (`scope=<owner/name>~all`;
+  Recent is never written, and an unknown value reads as Recent) are query
+  parameters, so a reload, history move or shared link restores the view.
+- **Live updates (S-232)**: a push changes the page without a reload. Signals
+  inside one second are one read per repository; a collapsed card updates its
+  stats only, an expanded one its tree too, and a repository registered after
+  load arrives collapsed. Nothing moves the page clock or the open rows.
+  A quiet page still sees a repository go stale (S-233): it reads the list
+  again a second after the earliest threshold crossing the summaries allow,
+  and every 10 minutes; the server's `stale` flag decides.
+  - *Paused*: while the stream is down, a `role="status"` banner under the
+    header on a 10% `--st-timeout` tint, in the §5.9 banner shape: "Live
+    updates paused. Checking for changes every 30 seconds; the page
+    reconnects when it can." It goes when the stream resumes.
+  - *Refresh failed*: the card keeps its last data and shows, under its stats,
+    a `role="status"` line in `--st-fail` 12px: the message ("Could not
+    refresh this repository. Showing the last data received.", or after a
+    404 "This repository is no longer registered. Reload the page.") then
+    "Failed at" and the browser-local `HH:MM:SS` (§7.1) in mono `--muted`
+    inside a `<time datetime>`. The next good read removes it.
+  - *Session ended*: the §5.9 alert banner, "Your session has ended, so this
+    page has stopped updating.", with a **Sign in again** link
+    (`--color-accent-300`, underlined) to `/login`. The data stays.
 
 **Settings row** (under a `--rule` top border): **Stale after (hours)** input
 (mono, 90px, placeholder = the value in effect), **Save threshold** (secondary),
@@ -1078,6 +1228,7 @@ Never use browser default focus ring.
 |---------|--------|---------|
 | Log viewer | `HH:MM:SS` (24h, monospace) | `14:02:13` |
 | Run metadata | `HH:MM:SS` (24h, monospace) | `14:02:07` |
+| Absolute UTC instant (delivery log, Control Tower node names) | `YYYY-MM-DD HH:MM:SS UTC` (24h, monospace) | `2026-12-02 14:02:13 UTC` |
 | Relative time — **one form**, used by both the run history table and the dashboard "last run" | `just now` under a minute, `N min ago` under an hour, `Nh ago` under a day, `yesterday` at one day, `Nd ago` beyond | `just now`, `14 min ago`, `6h ago`, `yesterday`, `23d ago` |
 
 **There is one relative-time form, not two** (v1.1 correction). Earlier revisions listed a separate "Dashboard last run — short relative" row with a compact `14m ago`, which produced two forms for the same value and was never implemented. The single form above is what `panel/lib/format.ts` `formatRelative` emits, and both screens use it. If a compact form is ever wanted, it belongs here first as a second named formatter — a screen must never format a relative time itself.
@@ -1090,6 +1241,9 @@ Never use browser default focus ring.
 | Step list | Short | `4s`, `1m 12s` |
 | Run history | `Xm XXs` | `1m 48s` |
 | Running in-progress | `running · Xm` | `running · 2m` |
+| Control Tower gaps, elapsed and waiting (D-82) | `< 1m` for 0–59 s; `Nm` under an hour; `Nh Mm` under a day; `Nd Hh` from one day. Two components at most, the second kept when zero. Always **floored**, never rounded | `< 1m`, `16m`, `1h 0m`, `9h 35m`, `1d 0h`, `3d 4h` |
+
+**Control Tower duration form (D-82).** `59s` is `< 1m`, `60s` is `1m`, `3599s` is `59m`, `3600s` is `1h 0m`, `86399s` is `23h 59m`, `86400s` is `1d 0h`. Every unit is floored, so a value never reads as more time than has passed. A reported `0` is `< 1m`, never "not reported"; a `null` gap shows no label at all (§3.11). The run durations above keep their own forms.
 
 ### 7.3 Counts and IDs
 
@@ -1192,6 +1346,12 @@ Use **Phosphor Icons** (https://phosphoricons.com) throughout, rendered as inlin
 | ⧉ | Copy URL / secret (§5.9) | `Copy` |
 | ↻ | Rotate signing secret (§5.9) / tower token (§5.10) | `ArrowsClockwise` |
 | 📡 | Control Tower (nav, §5.10) | `Broadcast` |
+| ✓ | Track result `passed` (§3.11) | `CheckCircle` (fill) |
+| ✕ | Track result `failed` (§3.11) | `XCircle` (fill) |
+| ⏭ | Track result `skipped` (§3.11) | `SkipForwardCircle` |
+| ◐ | Track result `in progress` (§3.11) | `CircleHalf` (fill) |
+| ○ | Track result `pending` (§3.11) | `Circle` |
+| ◌ | Track cell `not reported` (§3.11) | `CircleDashed` |
 | ⚙ | Settings | `GearSix` |
 | ◈ | System health | `Heartbeat` |
 | ⏻ | Log out (sidebar footer, §4.1) | `Power` |
@@ -1227,8 +1387,11 @@ The prototype maps cleanly to a small component set:
 | `Toggle` | checked, onChange |
 | `KLabel` | children |
 | `Breadcrumb` | items: {label, href, active}[] |
-| `Tabs` | label, idPrefix, items: {id, label, panel}[], selected, onSelect (§3.11) |
-| `ArtifactState` | variant (not-present/too-large/unsupported/malformed/error/pending) + its fields (§3.12) |
+| `ResultTrack` (§3.11) | label, names: {key, label}[], cells: {key → cell \| null}, gapLabels: (string \| null)[], mergeLast |
+| `HierarchyRow` (§3.12) | name, header, children (none = leaf), open, defaultOpen, onOpenChange |
+| `NotReported` (§3.13) | what (optional qualifier: `reason`, `title`) |
+| `Tabs` | label, idPrefix, items: {id, label, panel}[], selected, onSelect (§3.15) |
+| `ArtifactState` | variant (not-present/too-large/unsupported/malformed/error/pending) + its fields (§3.16) |
 
 ### 11.3 Key Behavioral Contracts
 

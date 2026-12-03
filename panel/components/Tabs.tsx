@@ -5,7 +5,7 @@ import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import styles from "./Tabs.module.css";
 
 /**
- * Tabs — /DESIGN.md §3.11 (S-225 / issue 519; D-28, FR-2).
+ * Tabs — /DESIGN.md §3.15 (S-225 / issue 519; D-28, FR-2).
  *
  * The `CadencePicker` tablist pattern (`role="tablist"`, `role="tab"`,
  * `aria-selected`) extracted into a shared, controlled component and completed

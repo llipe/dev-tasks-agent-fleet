@@ -1080,7 +1080,8 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-219 tower schema", () =
   // integration suite staying green, which CI runs on the story PR.
   // -------------------------------------------------------------------------
   describe("S-219-AC-8 additive only", () => {
-    it("adds no tower table to the supabase_realtime publication (that is Wave B, spec §5.4)", async () => {
+    // S-232 (#500, D-24): Wave B publishes the change marker, and only it.
+    it("publishes no tower table for Realtime but the change marker (S-232, spec §5.4)", async () => {
       const rows = await withDb((c) =>
         c
           .query<{ tablename: string }>(
@@ -1089,7 +1090,7 @@ describe.skipIf(!probe.available)("panel Layer 2.5 — S-219 tower schema", () =
           )
           .then((r) => r.rows),
       );
-      expect(rows).toEqual([]);
+      expect(rows).toEqual([{ tablename: "tower_change_markers" }]);
     });
   });
 });
