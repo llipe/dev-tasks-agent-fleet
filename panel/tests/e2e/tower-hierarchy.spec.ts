@@ -9,6 +9,9 @@ import {
   towerTimeAgo,
 } from "./fixtures/tower-seed";
 
+/** The `/tower` live connection has settled (S-232). */
+const LIVE_SETTLED = '[data-tower-live="live"], [data-tower-live="paused"]';
+
 /**
  * E2E — the `/tower` hierarchy (S-230, #498) against the production build and
  * the real local Supabase stack. The repository is seeded by pushing the
@@ -223,7 +226,10 @@ test.describe("tower — the hierarchy (S-230)", () => {
     });
     await page.goto(url);
     await expect(block(page).getByTestId("issue-912")).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    // S-232: an open EventSource keeps a request in flight, so "networkidle"
+    // never comes. The page has hydrated and run its effects once its live
+    // connection has settled (`live`, or `paused` if Realtime is down).
+    await expect(page.locator(LIVE_SETTLED)).toBeAttached();
     expect(treeRequests).toEqual([]);
   });
 
