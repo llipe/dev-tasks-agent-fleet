@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import readList from "../fixtures/tower/read-list.json";
 import readTree from "../fixtures/tower/read-tree.json";
+import { TOWER_LIST_REREAD_MS } from "@/lib/tower/live";
 import type { TowerTreeView } from "@/lib/tower/page-data";
 import type { RepositorySummary, RepositoryTree } from "@/lib/tower/read";
 import type { TowerRepositoryView } from "@/lib/tower/ui";
@@ -915,7 +916,9 @@ describe("DR-1: a repository crossing its threshold with no push turns stale on 
     renderPage([view("1", fresh())]);
     await liveStream();
     expect(screen.getByText(/session has ended/i)).toBeInTheDocument();
-    await advance(25 * HOUR);
+    // Past the fixture's crossing (five minutes) and the first slow re-read (ten).
+    // Not 25 hours: the relative-time clock still ticks and would re-render for each.
+    await advance(TOWER_LIST_REREAD_MS + 1_000);
     expect(f.calls).toEqual([]);
   });
 });
