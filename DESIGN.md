@@ -26,6 +26,7 @@
 | 1.18    | 2026-12-03 | **§5.10 Control Tower, Wave B times and counts** (Story S-231 / issue #499, spec §10.3, FR-18, FR-23–FR-26, FR-30; control-tower D-13, D-82, D-83, D-87). Issue rows draw each connector's gap label (§3.11, §7.2 form) and gain a **Metrics** description list: Elapsed, Waiting on you (`not reported` with no block ever reported; frozen at shipped, D-87), Rework, Pull requests (moved into the list; `none` when empty), Events (`12 ev`, §7.3) and Workflow agents (`none` when empty). Wave rows gain Elapsed, Blocked, Oldest open issue (`no open issue`), Rework and Pull requests. A **Ticking** rule: one page clock, every 15 s, from the server's time for hydration; a hidden tab skips ticks; shipped items never tick. No new token or component: §3.13, §7.2, §7.3 and the existing `metaLabel` and tag styles. | developer |
 | 1.19    | 2026-12-03 | **§5.10 Control Tower, Wave B live updates** (Story S-232 / issue #500, spec §9, §10.3; control-tower D-24, D-84, D-86). A pushed change reaches an open `/tower` page without a reload, so the section gains a **Live updates** paragraph: while the stream is down, a `role="status"` banner under the header, *Live updates paused. Checking for changes every 30 seconds; the page reconnects when it can.*, on a 10% `--st-timeout` tint (the §5.9 banner shape); it goes when the stream resumes. A live read that fails keeps the block's last data and adds a `role="status"` line under the card stats in `--st-fail` 12px, the message (*Could not refresh this repository. Showing the last data received.*, or *This repository is no longer registered. Reload the page.* after a 404) and *Failed at* the browser-local `HH:MM:SS` (§7.1) in mono `--muted` inside a `<time>`. An ended session is the §5.9 alert banner with a *Sign in again* link (`--color-accent-300`, underlined) to `/login`. A collapsed card updates its stats only; a repository registered after load arrives collapsed. **No new token or component.** | developer |
 | 1.20    | 2026-12-03 | **§3.14 Stale Treatment implemented and §5.10 scope** (Story S-233 / issue #501, spec §10.3, FR-28, FR-31; control-tower D-14, D-15, D-35, D-44, D-88). §3.14 now says what is dimmed: the card's stats and tree, through a `data-stale` wrapper with `display: contents` that redefines `--color-text` and `--faint` as `--muted`, so the metric values and stat labels follow (S-231 DR-4); the head and the settings row are not dimmed; the lowest dimmed pair is 4.58:1. The contract decides staleness, and the never-pushed empty state wins over it. §5.10 gains the per-repository **Recent / Everything** scope, the §5.9 segmented control as a radio group in the expanded card's toolbar, kept in the URL as `scope=<owner/name>~all`; the header's `N repositories · M stale` now follows the live list (S-232 DR-4). **No new token or component**: §2.5 tokens and the §5.9 `.seg` pattern. | developer |
+| 1.21    | 2026-12-03 | S-233 fix round (issue #501, verifier DR-1, DR-2). §5.10 *Live updates*: a quiet page re-reads the list one second after the earliest stale-threshold crossing the summaries allow, and every 10 minutes; the server's `stale` flag still decides. §5.10 *Scope*: after a scope change the block shows the loading line or the error, never the previous scope's tree. No new token or component. | developer |
 
 ---
 
@@ -1018,7 +1019,9 @@ banner with **Retry**.
   named `Scope of <owner/name>`: the chosen option in `--color-accent` on a 12%
   accent tint (4.63:1), the other `--muted`; one tab stop, the arrow keys move
   and choose, Space chooses. Changing it reads that repository's tree once and
-  keeps the open rows; counts never change with the scope (D-44).
+  keeps the open rows; until that tree arrives the block shows the loading
+  line (or the error), never the previous scope's tree. Counts never change
+  with the scope (D-44).
 - **Stale (S-233)**: the head's `stale` pill and the §3.14 dimmed body.
 - **URL state**: the open rows (`open=`), the repositories showing hidden items
   (`show_hidden=`) and the repositories on Everything (`scope=<owner/name>~all`;
@@ -1028,6 +1031,9 @@ banner with **Retry**.
   inside one second are one read per repository; a collapsed card updates its
   stats only, an expanded one its tree too, and a repository registered after
   load arrives collapsed. Nothing moves the page clock or the open rows.
+  A quiet page still sees a repository go stale (S-233): it reads the list
+  again a second after the earliest threshold crossing the summaries allow,
+  and every 10 minutes; the server's `stale` flag decides.
   - *Paused*: while the stream is down, a `role="status"` banner under the
     header on a 10% `--st-timeout` tint, in the §5.9 banner shape: "Live
     updates paused. Checking for changes every 30 seconds; the page

@@ -188,9 +188,12 @@ order:
 1. **Last reported.** How old is the last accepted push? If it is recent, reload
    the page: the flag is computed on the server's clock at read time. With live
    updates running, an accepted push clears the pill, the dimmed body and the
-   header's `M stale` count without a reload; a repository that just crossed
-   its threshold with no push turns stale only on the next read of the list
-   (a push to any repository, a 30-second poll while paused, or a reload).
+   header's `M stale` count without a reload. A repository that crosses its
+   threshold with no push turns stale on its own: the page reads the list again
+   about a second after the earliest crossing it can foresee, and every 10
+   minutes regardless (which also picks up a threshold changed in another tab).
+   The server still decides; if the browser's clock is ahead of the server's,
+   the page re-checks every 30 seconds until they agree.
 2. **Pushes rejected since / Last push.** If rejections followed the last
    accepted push, the sender is reaching the panel and being refused:
    - `rejected_payload` (422): the CLI sends a push the contract refuses (an
