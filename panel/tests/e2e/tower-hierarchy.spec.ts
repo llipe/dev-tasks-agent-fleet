@@ -1,7 +1,13 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { OPERATOR_STORAGE_STATE } from "./fixtures/storage";
-import { resetTowerRepositories, retimedPush, seedTowerToken } from "./fixtures/tower-seed";
+import {
+  resetTowerRepositories,
+  retimedPush,
+  seedTowerToken,
+  towerEventPush,
+  towerTimeAgo,
+} from "./fixtures/tower-seed";
 
 /**
  * E2E — the `/tower` hierarchy (S-230, #498) against the production build and
@@ -25,6 +31,13 @@ import { resetTowerRepositories, retimedPush, seedTowerToken } from "./fixtures/
  * | SC-14 | hide a wave; it stays hidden across a push; show hidden; unhide   | S-230-AC-10, D-85        |
  * | SN-18 | the hide action replayed with no session is refused               | S-230-AC-10, S-230-CF-2  |
  * | SN-23 | a markup title is text; a `javascript:` pull request is no link   | S-230-AC-8               |
+ *
+ * S-231 (#499), test plan §3.3 — times and counts, seeded the same way plus
+ * event pushes with a fresh `sent_at` (`towerEventPush`):
+ * | Case  | What                                                              | AC                       |
+ * | ----- | ----------------------------------------------------------------- | ------------------------ |
+ * | SC-15 | a failed quality gate before the pass plus an audit with drift: 2 | S-231-AC-5, AC-13        |
+ * | SC-16 | no block reads "not reported"; a raise and a clear 30 s apart, a duration | S-231-AC-6, AC-14 |
  */
 
 const NAME = "e2e/hier";
@@ -36,13 +49,21 @@ async function seed(request: APIRequestContext): Promise<{ id: string; token: st
   return repo;
 }
 
-async function push(request: APIRequestContext, token: string): Promise<void> {
+async function push(
+  request: APIRequestContext,
+  token: string,
+  data: Record<string, unknown> = retimedPush(FIXTURE, NAME),
+): Promise<void> {
   const res = await request.post("/api/tower/ingest", {
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    data: retimedPush(FIXTURE, NAME),
+    data,
   });
   expect(res.status(), await res.text()).toBe(202);
 }
+
+/** The value of one metric (`data-metric`) of an issue row. */
+const issueMetric = (page: Page, n: number, name: string) =>
+  block(page).getByTestId(`issue-${n}`).locator(`[data-metric="${name}"] dd`);
 
 const block = (page: Page) => page.getByRole("article", { name: NAME });
 const toggle = (page: Page, name: string | RegExp) =>
@@ -349,5 +370,80 @@ test.describe("tower — the hierarchy (S-230)", () => {
       block(page).getByTestId("issue-912").getByRole("link", { name: "#915" }),
     ).toHaveAttribute("href", "https://github.com/llipe/riel/pull/915");
     expect(dialogs).toEqual([]);
+  });
+
+  test("SC-15: a failed gate repeated and an audit with drift read rework 2 (AC-13)", async ({
+    page,
+    request,
+  }) => {
+    const { token } = await seed(request);
+    await page.goto("/tower");
+    await open(page, NAME);
+    await open(page, "Ops console");
+    await open(page, "Wave A — Read-only");
+    // The snapshot's audit of 912 reports drift findings: one rework so far.
+    await expect(issueMetric(page, 912, "rework")).toHaveText("1");
+
+    // A quality-gates failure observed before the snapshot's pass (D-34: the
+    // log is walked in observed-time order, so the later pass repeats it).
+    await push(
+      request,
+      token,
+      towerEventPush(NAME, {
+        kind: "step_result",
+        issue_number: 912,
+        step: "quality_gates",
+        result: "failed",
+        observed_at: towerTimeAgo(3 * 3_600_000),
+      }),
+    );
+    await page.reload();
+    await expect(issueMetric(page, 912, "rework")).toHaveText("2");
+    // The step still reads its latest result, passed.
+    await expect(
+      block(page)
+        .getByTestId("issue-912")
+        .getByRole("group", { name: /^Quality gates, passed, observed / }),
+    ).toBeVisible();
+  });
+
+  test("SC-16: waiting reads 'not reported' with no block, a duration after one (AC-14)", async ({
+    page,
+    request,
+  }) => {
+    const { token } = await seed(request);
+    await page.goto("/tower");
+    await open(page, NAME);
+    await open(page, /^No PRD/);
+    await expect(issueMetric(page, 930, "waiting")).toHaveText("not reported");
+
+    // A block on the owner raised and cleared 30 seconds apart (D-43).
+    await push(
+      request,
+      token,
+      towerEventPush(NAME, {
+        kind: "block_raised",
+        issue_number: 930,
+        on_owner: true,
+        observed_at: towerTimeAgo(5 * 60_000),
+      }),
+    );
+    await push(
+      request,
+      token,
+      towerEventPush(NAME, {
+        kind: "block_cleared",
+        issue_number: 930,
+        observed_at: towerTimeAgo(5 * 60_000 - 30_000),
+      }),
+    );
+    await page.reload();
+    await expect(issueMetric(page, 930, "waiting")).toHaveText("< 1m");
+    // An issue with no block stays "not reported", never 0.
+    await open(page, "Ops console");
+    await open(page, "Wave A — Read-only");
+    await expect(issueMetric(page, 913, "waiting")).toHaveText("not reported");
+    // The snapshot blocks 912 on the owner now: its waiting is a duration.
+    await expect(issueMetric(page, 912, "waiting")).toHaveText(/^(< 1m|\d+m|\d+h \d+m)$/);
   });
 });
