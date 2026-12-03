@@ -10,8 +10,16 @@
  * serializer sorts both lists, so equal states give equal URLs. The parser
  * ignores what it does not own: unknown parameters, malformed or overlong
  * ids, a `show_hidden` value that is not a repository name (`true`, `TRUE`,
- * empty). Unknown parameters are kept when the state is written back, so a
- * later control (S-233's scope) can share the query.
+ * empty). Unknown parameters are kept when the state is written back.
+ *
+ * S-233 (#501) adds each repository's scope (S-233-AC-3, FR-28): Recent, the
+ * default, or Everything, as `scope=<owner/name>~all` for each repository on
+ * Everything. Recent is never written. Only `recent` and `all`, lowercase, are
+ * values; anything else (`ALL`, `everything`, an empty value, a value with no
+ * repository) is ignored, so it reads as Recent, and a repository named more
+ * than once is ambiguous and reads as Recent too. The tree request is built
+ * from the parsed scope, so it never carries a value the endpoint would
+ * refuse with 400 (EC-60).
  *
  * Client-safe and pure: no I/O, no `window`.
  */
@@ -20,12 +28,15 @@ import {
   TOWER_REPOSITORY_NAME,
   TOWER_REPOSITORY_NAME_MAX,
 } from "@/lib/domain/tower-repository-save";
+import type { TowerScope } from "@/lib/tower/read";
 
 export interface TowerUrlState {
   /** Row ids (`towerRowId`) of the open rows. */
   open: ReadonlySet<string>;
   /** Repository names (`owner/name`) whose tree lists hidden items. */
   showHidden: ReadonlySet<string>;
+  /** S-233: repository names whose scope is Everything; absent or missing names are Recent. */
+  scopeAll?: ReadonlySet<string>;
 }
 
 /** A row of the hierarchy that can be opened: a repository block, a PRD, a wave, or a group. */
@@ -38,6 +49,9 @@ export type TowerRowRef =
 
 export const TOWER_OPEN_PARAM = "open";
 export const TOWER_SHOW_HIDDEN_PARAM = "show_hidden";
+export const TOWER_SCOPE_PARAM = "scope";
+/** Separates the repository from its scope in a `scope` value: `owner/name~all`. */
+const SCOPE_SEPARATOR = "~";
 
 /** At most this many open rows are read from a URL; the rest are ignored. */
 export const TOWER_URL_MAX_OPEN = 500;
@@ -121,7 +135,29 @@ export function parseTowerUrlState(params: URLSearchParams): TowerUrlState {
   for (const raw of params.getAll(TOWER_SHOW_HIDDEN_PARAM)) {
     if (isRepositoryName(raw)) showHidden.add(raw);
   }
-  return { open, showHidden };
+  return { open, showHidden, scopeAll: parseScopes(params.getAll(TOWER_SCOPE_PARAM)) };
+}
+
+/** The repositories on Everything in the `scope` values; see the module comment. */
+function parseScopes(values: readonly string[]): Set<string> {
+  const seen = new Map<string, TowerScope | null>();
+  for (const raw of values) {
+    const at = raw.lastIndexOf(SCOPE_SEPARATOR);
+    if (at <= 0) continue;
+    const name = raw.slice(0, at);
+    const value = raw.slice(at + 1);
+    if (!isRepositoryName(name) || (value !== "recent" && value !== "all")) continue;
+    // Named twice: ambiguous, so Recent (`null` never counts as Everything).
+    seen.set(name, seen.has(name) ? null : value);
+  }
+  const all = new Set<string>();
+  for (const [name, scope] of seen) if (scope === "all") all.add(name);
+  return all;
+}
+
+/** A repository's scope in `state`: Everything only when the URL says so. */
+export function towerScopeOf(state: TowerUrlState, fullName: string): TowerScope {
+  return state.scopeAll?.has(fullName) ? "all" : "recent";
 }
 
 /**
@@ -134,11 +170,15 @@ export function serializeTowerUrlState(
 ): string {
   const out = new URLSearchParams();
   for (const [k, v] of base) {
-    if (k !== TOWER_OPEN_PARAM && k !== TOWER_SHOW_HIDDEN_PARAM) out.append(k, v);
+    if (k !== TOWER_OPEN_PARAM && k !== TOWER_SHOW_HIDDEN_PARAM && k !== TOWER_SCOPE_PARAM) {
+      out.append(k, v);
+    }
   }
   for (const id of [...state.open].sort(byCodeUnit)) out.append(TOWER_OPEN_PARAM, id);
   for (const name of [...state.showHidden].sort(byCodeUnit))
     out.append(TOWER_SHOW_HIDDEN_PARAM, name);
+  for (const name of [...(state.scopeAll ?? [])].sort(byCodeUnit))
+    out.append(TOWER_SCOPE_PARAM, `${name}${SCOPE_SEPARATOR}all`);
   return out.toString();
 }
 
@@ -155,14 +195,18 @@ export function searchParamsFrom(
 }
 
 /**
- * The tree endpoint's URL for a repository (spec §6.2). Scope is `recent`
- * until S-233 adds the scope control; `show_hidden` is always `true` or
- * `false`, never another value the endpoint would refuse.
+ * The tree endpoint's URL for a repository (spec §6.2, read contract
+ * Requests). `scope` is `recent` or `all` and `show_hidden` is `true` or
+ * `false`: never another value the endpoint would refuse with 400.
  */
-export function towerTreeUrl(fullName: string, showHidden: boolean): string {
+export function towerTreeUrl(
+  fullName: string,
+  showHidden: boolean,
+  scope: TowerScope = "recent",
+): string {
   const [owner = "", name = ""] = fullName.split("/");
   return (
     `/api/tower/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(name)}` +
-    `?scope=recent&show_hidden=${showHidden ? "true" : "false"}`
+    `?scope=${scope === "all" ? "all" : "recent"}&show_hidden=${showHidden ? "true" : "false"}`
   );
 }
