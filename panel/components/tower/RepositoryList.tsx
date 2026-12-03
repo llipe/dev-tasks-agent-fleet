@@ -3,7 +3,7 @@
 import type { TowerHideTarget } from "@/lib/domain/tower-hide";
 import type { TowerRepositoryView } from "@/lib/tower/ui";
 
-import { RepositoryBlock, type TowerTreeState } from "./RepositoryBlock";
+import { RepositoryBlock, type TowerRefreshError, type TowerTreeState } from "./RepositoryBlock";
 import type { RepositorySettingsProps } from "./RepositorySettings";
 import styles from "./Tower.module.css";
 
@@ -32,6 +32,8 @@ export type RepositoryListProps = {
   onToggle?: (id: string, open: boolean) => void;
   /** Trees by `full_name`. */
   trees?: Readonly<Record<string, TowerTreeState | undefined>>;
+  /** S-232: a failed live read per repository, by `full_name`. */
+  refreshErrors?: Readonly<Record<string, TowerRefreshError | undefined>>;
   /** Repositories whose "show hidden" is on. */
   showHidden?: ReadonlySet<string>;
   onShowHidden?: (repository: TowerRepositoryView, on: boolean) => void;
@@ -43,6 +45,7 @@ export type RepositoryListProps = {
 export function RepositoryList({
   repositories,
   trees,
+  refreshErrors,
   showHidden,
   onShowHidden,
   onRetry,
@@ -59,6 +62,7 @@ export function RepositoryList({
               {...rest}
               repository={r}
               tree={trees?.[name]}
+              refreshError={refreshErrors?.[name]}
               showHidden={showHidden?.has(name) ?? false}
               onShowHidden={onShowHidden && ((on) => onShowHidden(r, on))}
               onRetry={onRetry && (() => onRetry(r))}

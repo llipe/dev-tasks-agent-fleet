@@ -566,10 +566,12 @@ describe("S-232 the Realtime publication exception (TC-232-02, A-48)", () => {
   });
 
   it("allows exactly the one statement, schema-qualified or not, alone or guarded in a DO block", () => {
-    expect(later("alter publication supabase_realtime add table public.tower_change_markers;")).toEqual(
+    expect(
+      later("alter publication supabase_realtime add table public.tower_change_markers;"),
+    ).toEqual([]);
+    expect(later("ALTER PUBLICATION supabase_realtime ADD TABLE tower_change_markers ;")).toEqual(
       [],
     );
-    expect(later("ALTER PUBLICATION supabase_realtime ADD TABLE tower_change_markers ;")).toEqual([]);
     expect(
       later(`do $$
              begin
@@ -611,12 +613,12 @@ describe("S-232 the Realtime publication exception (TC-232-02, A-48)", () => {
       "alters a publication",
     ],
     ["alter publication supabase_realtime set (publish = 'insert');", "alters a publication"],
-    ["alter publication supabase_realtime set table public.tower_change_markers;", "alters a publication"],
-    ["alter publication supabase_realtime add tables in schema public;", "alters a publication"],
     [
-      "alter publication other_pub add table public.tower_change_markers;",
+      "alter publication supabase_realtime set table public.tower_change_markers;",
       "alters a publication",
     ],
+    ["alter publication supabase_realtime add tables in schema public;", "alters a publication"],
+    ["alter publication other_pub add table public.tower_change_markers;", "alters a publication"],
     ["create publication tower_all for all tables;", "creates a publication"],
     ["create publication p for table public.tower_change_markers;", "creates a publication"],
     ["drop publication supabase_realtime;", "drops non-tower object supabase_realtime"],

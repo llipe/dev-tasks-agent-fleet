@@ -126,7 +126,10 @@ describe("parseTowerSignal — what a changed frame may carry (SN-24)", () => {
   });
 
   it.each([
-    ["a path that climbs out of the tree endpoint", { repository: "../../api/auth/logout", seq: 1 }],
+    [
+      "a path that climbs out of the tree endpoint",
+      { repository: "../../api/auth/logout", seq: 1 },
+    ],
     ["three segments with a climb", { repository: "acme/console/../../x", seq: 1 }],
     ["three segments", { repository: "a/b/c", seq: 1 }],
     ["a dot segment", { repository: "../..", seq: 1 }],

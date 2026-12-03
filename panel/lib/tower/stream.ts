@@ -67,7 +67,11 @@ function markerOf(row: unknown): { id: string; seq: number } | null {
   const { repository_id: id, seq: raw } = row as Record<string, unknown>;
   if (typeof id !== "string" || id.length === 0) return null;
   const seq =
-    typeof raw === "number" ? raw : typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : NaN;
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && /^\d+$/.test(raw)
+        ? Number(raw)
+        : NaN;
   if (!Number.isSafeInteger(seq) || seq < 0) return null;
   return { id, seq };
 }

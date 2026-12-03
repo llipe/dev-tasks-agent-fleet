@@ -23,9 +23,7 @@ import {
  * TC-232-05 to -09, -12 (POL), -22; §4 CT-B-02; §5 SN-16.
  */
 
-const ROUTE_FILE = fileURLToPath(
-  new URL("../../app/api/tower/stream/route.ts", import.meta.url),
-);
+const ROUTE_FILE = fileURLToPath(new URL("../../app/api/tower/stream/route.ts", import.meta.url));
 
 type Handlers = Parameters<TowerStreamDeps["subscribe"]>[0];
 
@@ -218,7 +216,11 @@ describe("TC-232-06: a heartbeat every 25 seconds", () => {
   it("none at 24.9 s, one at 25 s, two at 50 s; each is an SSE comment line", async () => {
     expect(TOWER_STREAM_HEARTBEAT_MS).toBe(25_000);
     const s = await opened();
-    const beats = () => s.body.text().split("\n\n").filter((f) => f.startsWith(":")).length;
+    const beats = () =>
+      s.body
+        .text()
+        .split("\n\n")
+        .filter((f) => f.startsWith(":")).length;
     vi.advanceTimersByTime(24_900);
     await settle();
     expect(beats()).toBe(0);
