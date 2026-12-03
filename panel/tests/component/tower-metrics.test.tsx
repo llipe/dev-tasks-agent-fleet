@@ -39,7 +39,8 @@ const actions = vi.hoisted(() => ({
   unhideTowerItem: vi.fn(),
 }));
 vi.mock("@/app/(panel)/tower/actions", () => actions);
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 import { IssueMetrics } from "@/components/tower/IssueMetrics";
 import { TowerClient } from "@/components/tower/TowerClient";
@@ -114,6 +115,7 @@ const gapLabels = (row: HTMLElement) =>
 
 beforeEach(() => {
   for (const f of Object.values(actions)) f.mockReset();
+  refresh.mockReset();
   window.history.replaceState(null, "", "/tower");
 });
 afterEach(() => {
@@ -326,8 +328,30 @@ describe("S-231-AC-4: elapsed and waiting advance in the browser", () => {
       vi.advanceTimersByTime(60_000);
     });
     expect(metricText(issueRow(1), "elapsed")).toBe("2h 2m");
+    // Ticking re-renders only: no fetch, no router refresh, no Server Action.
     expect(fetchSpy).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    for (const [name, fn] of Object.entries(actions)) expect(fn, name).not.toHaveBeenCalled();
     expect(TOWER_CLOCK_INTERVAL_MS).toBeLessThanOrEqual(30_000);
+  });
+
+  it("TC-231-08b: an open wave's elapsed and oldest open issue advance with the clock", () => {
+    renderClient(
+      waveTree([], {
+        first_observed_at: ago(3_600 + 30),
+        oldest_open_issue_since: ago(600 + 30),
+      }),
+    );
+    const row = waveRow();
+    expect(metric(row, "elapsed")).toHaveAttribute("data-ticking");
+    expect(metric(row, "oldest-open")).toHaveAttribute("data-ticking");
+    expect(metricText(row, "elapsed")).toBe("1h 0m");
+    expect(metricText(row, "oldest-open")).toBe("10m");
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(metricText(waveRow(), "elapsed")).toBe("1h 1m");
+    expect(metricText(waveRow(), "oldest-open")).toBe("11m");
   });
 
   it("TC-231-11 / EC-44: waiting on a blocked issue is the closed total plus the open interval", () => {
@@ -481,6 +505,26 @@ describe("S-231-AC-7: a shipped issue", () => {
       vi.advanceTimersByTime(10 * 60_000);
     });
     expect(metricText(issueRow(1), "waiting")).toBe("1h 10m");
+  });
+});
+
+describe("an unparsable shipped_at (D-83)", () => {
+  it("elapsed and an open block's waiting read 'not reported' and do not tick", () => {
+    renderTree(
+      waveTree([
+        issue({
+          first_observed_at: ago(7_200),
+          shipped_at: "garbage",
+          waiting_seconds: 120,
+          waiting_since: ago(600),
+        }),
+      ]),
+    );
+    const row = issueRow(1);
+    for (const name of ["elapsed", "waiting"]) {
+      expect(metricText(row, name), name).toBe("not reported");
+      expect(metric(row, name), name).not.toHaveAttribute("data-ticking");
+    }
   });
 });
 

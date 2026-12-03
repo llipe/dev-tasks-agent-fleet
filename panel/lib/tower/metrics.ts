@@ -26,28 +26,37 @@ export type TowerWaveTimes = Pick<
   "first_observed_at" | "shipped_at" | "oldest_open_issue_since"
 >;
 
-/** The end of an item's clock: its ship time when shipped, else now. */
-function endMs(shippedAt: string | null, nowMs: number): number {
+/**
+ * The end of an item's clock: its ship time when shipped, else now. A
+ * `shipped_at` that does not parse leaves the end unknown (`null`): the value
+ * it bounds is not reported (D-83) rather than measured to now, and a shipped
+ * item never ticks, so it cannot appear to move.
+ */
+function endMs(shippedAt: string | null, nowMs: number): number | null {
   if (shippedAt === null) return nowMs;
   const t = Date.parse(shippedAt);
-  return Number.isNaN(t) ? nowMs : t;
+  return Number.isNaN(t) ? null : t;
 }
 
 /** First seen to shipped, or to now while open (FR-24). `null`: first seen not reported. */
 export function towerIssueElapsedSeconds(issue: TowerIssueTimes, nowMs: number): number | null {
-  return towerSecondsBetween(issue.first_observed_at, endMs(issue.shipped_at, nowMs));
+  const end = endMs(issue.shipped_at, nowMs);
+  return end === null ? null : towerSecondsBetween(issue.first_observed_at, end);
 }
 
 /**
  * Waiting on the owner (FR-26): the closed total plus the open interval, which
  * runs to now, or stops at `shipped_at` once the issue shipped (D-87).
- * `null` when no block on the owner was ever reported.
+ * `null` when no block on the owner was ever reported, or when a block is open
+ * and the end is unknown (an unparsable `shipped_at`).
  */
 export function towerIssueWaitingSeconds(issue: TowerIssueTimes, nowMs: number): number | null {
   if (issue.waiting_seconds === null && issue.waiting_since === null) return null;
   const closed = issue.waiting_seconds ?? 0;
-  const open = towerSecondsBetween(issue.waiting_since, endMs(issue.shipped_at, nowMs)) ?? 0;
-  return closed + open;
+  if (issue.waiting_since === null) return closed;
+  const end = endMs(issue.shipped_at, nowMs);
+  if (end === null) return null;
+  return closed + (towerSecondsBetween(issue.waiting_since, end) ?? 0);
 }
 
 /** An open issue with an anchor ticks; a shipped issue never does (FR-30, D-87). */
@@ -59,7 +68,8 @@ export function towerIssueTicks(issue: TowerIssueTimes): boolean {
 
 /** A wave's first seen to shipped, or to now while open (FR-18). */
 export function towerWaveElapsedSeconds(wave: TowerWaveTimes, nowMs: number): number | null {
-  return towerSecondsBetween(wave.first_observed_at, endMs(wave.shipped_at, nowMs));
+  const end = endMs(wave.shipped_at, nowMs);
+  return end === null ? null : towerSecondsBetween(wave.first_observed_at, end);
 }
 
 /** The age of the wave's oldest open issue; `null` when no issue is open (D-83). */
