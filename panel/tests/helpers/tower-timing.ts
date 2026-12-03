@@ -9,10 +9,8 @@
  * Spec §11 says the targets are "measured in the integration suite with a
  * generated fixture, reported, not gated". So the verdict ("within" or
  * "over") is reported and never fails the suite. What the suite does assert is
- * a regression ceiling, `TOWER_TIMING_CEILING_FACTOR` times the target, so a
- * real regression (an N+1 query, a lost index) still turns CI red while the
- * noise of a shared CI runner (Docker-hosted Supabase, V8 coverage
- * instrumentation, one worker) does not.
+ * a ceiling of `TOWER_TIMING_CEILING_FACTOR` times the target, which only a
+ * pathological regression reaches (see the factor's comment).
  */
 
 /** Spec §11 targets, p95, in milliseconds. */
@@ -26,12 +24,15 @@ export const TOWER_TIMING_TARGETS_MS = {
 } as const;
 
 /**
- * The asserted ceiling is this many times the target. Five, because the CI
- * job runs the integration project under V8 coverage on a shared runner with
- * the whole Supabase stack in Docker on the same machine: a measured p95 two
- * or three times the developer-machine figure is noise there, not a defect.
- * A regression that matters (an unindexed scan, a query per issue) costs an
- * order of magnitude, which five times still catches.
+ * The asserted ceiling is this many times the spec §11 target. It is a guard
+ * against pathological regressions only, not a performance gate: measured on
+ * the CI runner (S-234, PR #556: p95 10.3 ms event, 458 ms snapshot, 33.5 ms
+ * tree read), it trips at roughly 145× the event baseline, 11× the snapshot
+ * baseline and 75× the tree-read baseline. A miss of the target itself shows
+ * as "over" on the report's verdict line and never fails the suite (spec §11:
+ * reported, not gated). The factor is generous because the CI job runs this
+ * suite under V8 coverage on a shared runner with the whole Supabase stack in
+ * Docker on the same machine.
  */
 export const TOWER_TIMING_CEILING_FACTOR = 5;
 

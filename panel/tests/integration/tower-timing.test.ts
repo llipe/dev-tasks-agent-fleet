@@ -37,7 +37,7 @@ import { generateTowerToken } from "@/lib/tower/token";
 // and never fails the suite (TC-234-03). The suite fails only on a broken
 // measurement (TC-234-04: a tree that does not hold 500 issues, a measure with
 // no samples or a NaN) or on a p95 over `TOWER_TIMING_CEILING_FACTOR` (5)
-// times its target: a regression ceiling with CI headroom, explained in
+// times its target: a guard against pathological regressions only, explained in
 // `tests/helpers/tower-timing.ts`.
 //
 // Each measure starts with untimed warm-up calls (module load, the first

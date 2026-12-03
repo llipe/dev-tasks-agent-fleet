@@ -186,11 +186,17 @@ test.describe("tower — the Wave B scenario (S-234)", () => {
       await expect(waveA.getByTestId("issue-913")).toBeVisible();
       await expect(block(page, MAIN).getByTestId("wave-ops-console-Wave B")).toBeVisible();
       await open(page, MAIN, /^No wave/);
-      await expect(block(page, MAIN).getByTestId("issue-917")).toBeVisible();
+      // Issue 917 sits in the Ops console PRD's own "No wave" group.
+      await expect(ops.getByTestId("group-no-wave").getByTestId("issue-917")).toBeVisible();
       await open(page, MAIN, "Wave 1 — Rewrite");
+      const wave1 = block(page, MAIN).getByTestId("wave-docs-refresh-Wave 1");
+      await expect(wave1.getByTestId("issue-940")).toBeVisible();
+      // The Done wave's rollup: its one issue shipped.
       await expect(
-        block(page, MAIN).getByTestId("wave-docs-refresh-Wave 1").getByTestId("issue-940"),
-      ).toBeVisible();
+        wave1
+          .getByRole("list", { name: "Wave 1 stages", exact: true })
+          .locator('[data-detail="build"]'),
+      ).toHaveText("1 of 1 issues shipped");
       // The "No PRD" group follows the PRDs and holds the issue with no PRD.
       await open(page, MAIN, /^No PRD/);
       await expect(
@@ -221,6 +227,8 @@ test.describe("tower — the Wave B scenario (S-234)", () => {
 
     await test.step("5. AC-12: the issue with no wave has seven steps", async () => {
       const steps = block(page, MAIN)
+        .getByTestId("prd-ops-console")
+        .getByTestId("group-no-wave")
         .getByTestId("issue-917")
         .getByRole("list", { name: "Issue #917 steps" });
       await expect(steps.getByRole("group")).toHaveCount(7);
