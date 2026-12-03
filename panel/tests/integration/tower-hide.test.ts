@@ -279,7 +279,14 @@ describe.skipIf(!probe.available)(
         slug: "ops",
         title: "Ops",
         roadmap_status: "in_progress",
-        waves: [],
+        waves: [
+          {
+            key: "W9",
+            name: "Only in B",
+            position: 1,
+            stages: { refine: { result: "passed", observed_at: "2026-11-21T09:00:00Z" } },
+          },
+        ],
       });
       (onlyInB.issues as Json[]).push({
         number: 77,
@@ -291,12 +298,24 @@ describe.skipIf(!probe.available)(
       });
       expect(await post(onlyInB, b.token)).toBe(202);
       const seqA = await markerSeq(a.id);
+      const seqB = await markerSeq(b.id);
+      const waveW9 = () =>
+        hiddenAt(
+          `select w.hidden_at from tower_waves w join tower_prds p on p.id = w.prd_id
+            where p.repository_id = $1 and p.slug = 'ops' and w.key = 'W9'`,
+          [b.id],
+        );
+      expect(await waveW9()).toEqual([null]);
 
       expect(await hide(a.id, { kind: "issue", number: 77 })).toMatchObject({
         ok: false,
         code: "not_found",
       });
       expect(await hide(a.id, { kind: "prd", slug: "ops" })).toMatchObject({
+        ok: false,
+        code: "not_found",
+      });
+      expect(await hide(a.id, { kind: "wave", prd_slug: "ops", key: "W9" })).toMatchObject({
         ok: false,
         code: "not_found",
       });
@@ -307,7 +326,41 @@ describe.skipIf(!probe.available)(
           [b.id],
         ),
       ).toEqual([null]);
+      expect(await waveW9()).toEqual([null]);
       expect(await markerSeq(a.id)).toBe(seqA);
+      expect(await markerSeq(b.id)).toBe(seqB);
+    });
+
+    it("SN-19 (function level): tower_set_hidden refuses a wave with no key and a null hidden, and bumps nothing", async () => {
+      const repo = await seeded("s230/raw");
+      const seq = await markerSeq(repo.id);
+      const call = (
+        kind: string,
+        prd: string | null,
+        wave: string | null,
+        hidden: boolean | null,
+      ) =>
+        withDb(
+          async (c) =>
+            (
+              await c.query<{ r: unknown }>(
+                `select public.tower_set_hidden($1::uuid, $2, $3, $4, $5::integer, $6::boolean) as r`,
+                [repo.id, kind, prd, wave, null, hidden],
+              )
+            ).rows[0]!.r,
+        );
+      expect(await call("wave", "ops-console", null, true)).toEqual({ outcome: "invalid_target" });
+      expect(await call("wave", "ops-console", "Wave A", null)).toEqual({
+        outcome: "invalid_target",
+      });
+      expect(await markerSeq(repo.id)).toBe(seq);
+      expect(
+        await hiddenAt(
+          `select w.hidden_at from tower_waves w join tower_prds p on p.id = w.prd_id
+            where p.repository_id = $1`,
+          [repo.id],
+        ),
+      ).toEqual([null, null, null]);
     });
 
     it("SN-20: a removed repository's old id finds nothing and recreates nothing", async () => {

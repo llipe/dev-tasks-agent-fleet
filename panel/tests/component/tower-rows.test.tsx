@@ -1091,6 +1091,43 @@ describe("TowerClient — tree fetch and URL state", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("DR-6: a hide that completes while the same tree read is in flight still refetches after it", async () => {
+    // The show-hidden read is held open; the hide completes meanwhile. The
+    // held answer predates the hide, so it must not be the last word.
+    let release!: (r: Response) => void;
+    const held = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const afterHide = () => {
+      const t = tree();
+      const i = waveOf(t, "ops-console", "Wave A").issues.find((x) => x.number === 912)!;
+      i.hidden = true;
+      return okTree(t);
+    };
+    const fetchSpy = vi
+      .fn()
+      .mockImplementationOnce(() => held)
+      .mockImplementation(async () => afterHide());
+    vi.stubGlobal("fetch", fetchSpy);
+    actions.hideTowerItem.mockResolvedValue({ ok: true });
+    renderClient(allOpen(tree()), [], served());
+    fireEvent.click(screen.getByRole("button", { name: /show hidden/i }));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Hide issue #912" }));
+    });
+    expect(actions.hideTowerItem).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      release(okTree());
+    });
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    const row = await screen.findByTestId("issue-912");
+    await waitFor(() =>
+      expect(within(row).getByRole("button", { name: "Unhide issue #912" })).toBeInTheDocument(),
+    );
+    expect(String((fetchSpy.mock.calls[1] as unknown[])[0])).toContain("show_hidden=true");
+  });
+
   it("a failed hide shows the alert banner and keeps the row", async () => {
     vi.stubGlobal(
       "fetch",

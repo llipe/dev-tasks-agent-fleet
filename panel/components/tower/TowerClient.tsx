@@ -144,7 +144,8 @@ export function TowerClient({
       return next;
     });
   }
-  const inflight = useRef(new Set<string>());
+  const inflight = useRef(new Map<string, Promise<void>>());
+  const followUp = useRef(new Map<string, Promise<void>>());
   const latest = useRef(new Map<string, number>());
   const [registering, setRegistering] = useState(false);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
@@ -153,33 +154,60 @@ export function TowerClient({
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  /** Read one repository's tree from the tree endpoint. State changes only when it answers. */
-  const fetchTree = useCallback(async (name: string, showHidden: boolean) => {
+  /**
+   * Read one repository's tree from the tree endpoint. State changes only when
+   * it answers. A read of the same tree already in flight is reused, unless
+   * `fresh`: a caller that has just written (hide, unhide) needs an answer
+   * newer than its write, so the running read's answer is discarded and the
+   * tree is read once more after it settles (DR-6). Concurrent fresh callers
+   * share that one follow-up read.
+   */
+  const fetchTree = useCallback(function read(
+    name: string,
+    showHidden: boolean,
+    fresh = false,
+  ): Promise<void> {
     const key = `${name}|${showHidden}`;
-    if (inflight.current.has(key)) return;
-    inflight.current.add(key);
+    const running = inflight.current.get(key);
+    if (running !== undefined) {
+      if (!fresh) return running;
+      latest.current.set(name, (latest.current.get(name) ?? 0) + 1);
+      let follow = followUp.current.get(key);
+      if (follow === undefined) {
+        follow = running.then(() => {
+          followUp.current.delete(key);
+          return read(name, showHidden);
+        });
+        followUp.current.set(key, follow);
+      }
+      return follow;
+    }
     const n = (latest.current.get(name) ?? 0) + 1;
     latest.current.set(name, n);
-    let next: Entry;
-    try {
-      const res = await fetch(towerTreeUrl(name, showHidden), {
-        cache: "no-store",
-        headers: { accept: "application/json" },
-      });
-      const body: unknown = res.ok ? await res.json() : null;
-      next = isTreeBody(body, name)
-        ? { view: { tree: body.repository, showHidden } }
-        : { error: towerTreeErrorMessage(res.ok ? 0 : res.status) };
-    } catch {
-      next = { error: towerTreeErrorMessage(0) };
-    } finally {
-      inflight.current.delete(key);
-    }
-    if (latest.current.get(name) !== n) return;
-    setEntries((prev) => ({
-      ...prev,
-      [name]: next.view ? next : { view: prev[name]?.view, error: next.error },
-    }));
+    const p = (async () => {
+      let next: Entry;
+      try {
+        const res = await fetch(towerTreeUrl(name, showHidden), {
+          cache: "no-store",
+          headers: { accept: "application/json" },
+        });
+        const body: unknown = res.ok ? await res.json() : null;
+        next = isTreeBody(body, name)
+          ? { view: { tree: body.repository, showHidden } }
+          : { error: towerTreeErrorMessage(res.ok ? 0 : res.status) };
+      } catch {
+        next = { error: towerTreeErrorMessage(0) };
+      } finally {
+        inflight.current.delete(key);
+      }
+      if (latest.current.get(name) !== n) return;
+      setEntries((prev) => ({
+        ...prev,
+        [name]: next.view ? next : { view: prev[name]?.view, error: next.error },
+      }));
+    })();
+    inflight.current.set(key, p);
+    return p;
   }, []);
 
   // An open repository with no tree, or with a tree for the other "show
@@ -229,7 +257,7 @@ export function TowerClient({
     try {
       const res = hidden ? await hideTowerItem(r.id, target) : await unhideTowerItem(r.id, target);
       if (!res.ok) setAlert(towerHideErrorMessage(res.code, hidden));
-      else await fetchTree(name, url.showHidden.has(name));
+      else await fetchTree(name, url.showHidden.has(name), true);
     } catch {
       setAlert(towerHideErrorMessage("database_error", hidden));
     } finally {

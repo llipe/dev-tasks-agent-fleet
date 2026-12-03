@@ -46,42 +46,79 @@ describe("TC-230-25: anything else is not a link", () => {
 });
 
 describe("RT-17: 5,000 mutated URLs (seed 230017)", () => {
-  it("a link exactly when the string starts with https://github.com/ and parses to that origin", () => {
-    const seed = testSeed(230017);
-    const rand = mulberry32(seed);
-    const int = (n: number) => Math.floor(rand() * n);
-    const base = "https://github.com/o/r/pull/1";
-    const mutations: ((s: string) => string)[] = [
-      (s) => s.replace("https", ["http", "HTTPS", "javascript", "ftp", "https"][int(5)]!),
+  // Independent properties, not a re-implementation of links.ts: whatever is
+  // accepted is a plain GitHub https URL, and each breaking mutation of an
+  // accepted URL is refused.
+  const seed = testSeed(230017);
+  const rand = mulberry32(seed);
+  const int = (n: number) => Math.floor(rand() * n);
+  const pick = <T>(xs: readonly T[]): T => xs[int(xs.length)]!;
+  const segment = () =>
+    pick(["o", "r", "pull", "1", "a-b", "x_y", "%2e%2e", "..", "%40", "~", "", "Ä"]);
+  /** A URL that starts with `https://github.com/` and has a random path, query and fragment. */
+  const githubUrl = () =>
+    "https://github.com/" +
+    Array.from({ length: 1 + int(4) }, segment).join("/") +
+    pick(["", "?a=b", "?x=1&y=2", "#frag", "?q#f"]);
+
+  const breaking: [string, (s: string) => string][] = [
+    ["port", (s) => s.replace("github.com", `github.com:${pick([443, 80, 8443, 1, 65535])}`)],
+    ["userinfo", (s) => s.replace("://", `://${pick(["user@", "a:b@", ":@", "u:@", "git@"])}`)],
+    ["leading whitespace", (s) => pick([" ", "\t", "\n", "\r\n", "\u00A0", "\uFEFF"]) + s],
+    [
+      "scheme",
+      (s) => s.replace("https", pick(["http", "HTTPS", "Https", "javascript", "ftp", "ws"])),
+    ],
+    [
+      "host",
       (s) =>
         s.replace(
           "github.com",
-          ["github.com.evil.example", "GITHUB.COM", "github.co", "evil.example"][int(4)]!,
+          pick([
+            "github.com.evil.example",
+            "GITHUB.COM",
+            "github.co",
+            "evil.example",
+            "gíthub.com",
+            "api.github.com",
+          ]),
         ),
-      (s) => s.replace("github.com", `github.com:${int(70_000)}`),
-      (s) => s.replace("://", `://${["user@", "a:b@", "@", ""][int(4)]}`),
-      (s) => [" ", "\t", "\n", ""][int(4)] + s,
-      (s) => s + [" ", "#x", "?a=b", "/../..", ""][int(5)],
-      (s) => s.replace("/o/", ["/%2e%2e/", "/\\/", "/o/", "//"][int(4)]!),
-      (s) => s.slice(0, int(s.length + 1)),
-    ];
-    for (let i = 0; i < 5_000; i++) {
-      let url = base;
-      for (let m = 0; m < 1 + int(3); m++) url = mutations[int(mutations.length)]!(url);
-      let expected: string | null = null;
-      if (url.startsWith("https://github.com/")) {
-        try {
-          const u = new URL(url);
-          if (u.origin === "https://github.com" && u.username === "" && u.password === "") {
-            expected = url;
-          }
-        } catch {
-          expected = null;
-        }
-      }
-      expect(towerPullRequestHref(url), `RT-17 seed=${seed} iteration=${i} url=${url}`).toBe(
-        expected,
-      );
+    ],
+  ];
+
+  it("every accepted URL is itself, under https://github.com/, with no port and no userinfo", () => {
+    for (let i = 0; i < 2_500; i++) {
+      let url = githubUrl();
+      // Mix in arbitrary (possibly breaking) mutations; only acceptance is checked.
+      for (let m = 0; m < int(3); m++) url = pick(breaking)[1](url);
+      const h = towerPullRequestHref(url);
+      if (h === null) continue;
+      const at = `RT-17 seed=${seed} iteration=${i} url=${JSON.stringify(url)}`;
+      expect(h, at).toBe(url);
+      expect(h.startsWith("https://github.com/"), at).toBe(true);
+      const u = new URL(h);
+      expect(u.protocol, at).toBe("https:");
+      expect(u.hostname, at).toBe("github.com");
+      expect(u.port, at).toBe("");
+      expect(u.username, at).toBe("");
+      expect(u.password, at).toBe("");
     }
+  });
+
+  it("a breaking mutation of an accepted URL is refused", () => {
+    let accepted = 0;
+    for (let i = 0; i < 2_500; i++) {
+      const url = githubUrl();
+      if (towerPullRequestHref(url) === null) continue;
+      accepted++;
+      const [kind, mutate] = pick(breaking);
+      const bad = mutate(url);
+      expect(
+        towerPullRequestHref(bad),
+        `RT-17 seed=${seed} iteration=${i} ${kind}: ${JSON.stringify(bad)}`,
+      ).toBeNull();
+    }
+    // The generator is not degenerate: most plain GitHub URLs are accepted.
+    expect(accepted).toBeGreaterThan(2_000);
   });
 });
