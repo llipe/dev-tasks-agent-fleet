@@ -8,6 +8,7 @@
 | 1.1     | 2026-12-03 | How an item is hidden and unhidden: the `/tower` hide actions, each item's own flag and the change marker (S-230, #498, D-85). No field changed. | developer |
 | 1.2     | 2026-12-03 | The **Stream** section: `GET /api/tower/stream`, its `changed` event with `{ repository, seq }`, the opening comment and the 25-second heartbeat, 401 without a session, 503 when Realtime is unavailable, and how a reader uses it (refetch through the two endpoints; poll every 30 s when it is down). Closes verifier A-56 (S-232, #500, D-24, D-81, D-84, D-86). No body field changed; `read_contract_version` stays `1`. | developer |
 | 1.3     | 2026-12-03 | **Stream** wording only: says outright that the stream carries no tower content; a reader catches up once when the stream first opens; a 401 stops polling and stream retries (S-232 fix round, #500, DR-1, DR-6, CT-B-06). No field changed; `read_contract_version` stays `1`. | developer |
+| 1.4     | 2026-12-03 | **Stream** wording only, spot-checked against `panel/lib/tower/stream.ts` and `panel/app/api/tower/stream/route.ts`: a 503 also answers when Realtime does not confirm the marker subscription within 10 seconds (or refuses it), not only when the channel is unavailable; the 200 waits for both `SUBSCRIBED` and Realtime's postgres_changes confirmation; the stream also ends when Realtime reports a postgres_changes error after it opened. No field changed; `read_contract_version` stays `1`. | technical-writer |
 
 This document is the contract every reader of Control Tower data builds against: the panel's `/tower` page and any later plugin (D-12, D-27). It describes two HTTP endpoints and the one shape they return, and the stream that says when to read them again. You do not need to read the panel's code to use them.
 
@@ -48,7 +49,7 @@ GET /api/tower/stream
 A `text/event-stream` that says which repository changed, and nothing else (D-24). It is a signal to read again, not a copy of the data: it carries no tower content (no status, title, task, issue, gate or run field), only the repository name and a counter.
 
 - **Session.** Like the two endpoints, it needs a logged-in panel session; without one it answers 401 `{ "error": "UNAUTHORIZED" }` as JSON, never a stream or a redirect. A tower token is refused here too.
-- **When it opens.** The response starts only once the panel's Realtime subscription is ready, so a change made after the stream opens is never missed. If Realtime is unavailable it answers 503 `{ "error": "STREAM_UNAVAILABLE" }` instead.
+- **When it opens.** The response starts only once the panel's Realtime channel has joined and Realtime has confirmed the subscription to the marker table, so a change made after the stream opens is never missed. If the channel fails, Realtime refuses the subscription, or no confirmation arrives within 10 seconds, it answers 503 `{ "error": "STREAM_UNAVAILABLE" }` instead, and no stream is opened.
 - **`changed`.** One event each time a repository's change marker moves: an accepted push, a hide or an unhide. A rejected or duplicate push does not move it (D-81), so rejection counters and `rejected_since` reach a reader on its next read.
 
   ```text
@@ -58,7 +59,7 @@ A `text/event-stream` that says which repository changed, and nothing else (D-24
 
   `repository` is the `full_name`; `seq` is the marker's counter, a whole number that only grows. The data has exactly these two keys. A marker whose repository has been removed emits nothing.
 - **Comments.** The body starts with `: open`, and a `: heartbeat` comment follows every 25 seconds. SSE comments dispatch no event.
-- **End.** The stream ends when the Realtime channel fails or closes. Nothing missed is replayed: after a reconnect, read again whatever is on screen.
+- **End.** The stream ends when the Realtime channel fails or closes, or when Realtime reports a postgres_changes error after the stream has opened. Nothing missed is replayed: after a reconnect, read again whatever is on screen.
 - **How `/tower` uses it.** Signals inside one second are one read per repository: the list once, and the tree of each named repository that is expanded. A repository name the page does not show is checked against the list, never fetched directly. When the stream first opens the page reads the list once and reads again only the expanded trees whose summary moved since the page was rendered, so a push between render and the stream opening is not missed. While the stream is down the page shows "live updates paused", reads the list every 30 seconds and reads again the expanded trees whose summary changed (D-84). A collapsed repository updates its summary only; a 404 shows it as removed; a 401 asks the user to sign in again (D-86) and stops the polling and the stream retries until the page is reloaded.
 
 ## Bodies
