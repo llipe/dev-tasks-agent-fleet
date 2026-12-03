@@ -6,10 +6,17 @@
  * lookup.
  *
  * Contract (`docs/reference/tower-read-contract.md`, "Stream"):
- *  - The response is sent only once the Realtime channel is `SUBSCRIBED`, so
+ *  - The response is sent only once the Realtime channel is `SUBSCRIBED`
+ *    **and** Realtime has confirmed the postgres_changes subscription with a
+ *    `system` message `{ extension: "postgres_changes", status: "ok" }`, so
  *    a browser that sees the stream open cannot miss a later marker change.
- *    A channel that fails or does not subscribe within 10 s answers 503 JSON,
- *    not a stream, and the page polls (S-232-AC-6).
+ *    A channel that fails, a `system` error for postgres_changes (the table
+ *    is not in the `supabase_realtime` publication), or no confirmation
+ *    within 10 s answers 503 JSON, not a stream, and the page polls
+ *    (S-232-AC-6). S-234 DR-1: `SUBSCRIBED` alone is the join reply; without
+ *    the publication Realtime still joins, then reports the failure only in a
+ *    `system` message, so waiting for `SUBSCRIBED` alone opened a stream
+ *    that never signalled.
  *  - Each marker INSERT or UPDATE becomes one frame
  *    `event: changed` / `data: {"repository":"owner/name","seq":n}`. Nothing
  *    else from the row is read (S-232-AC-7): no tower content ever passes
@@ -19,8 +26,8 @@
  *    a change or the first heartbeat (a response with no body chunk is not
  *    sent). A heartbeat comment every 25 s keeps intermediaries from idling
  *    the connection out. Comments dispatch no event in the browser.
- *  - A channel error after the start ends the stream at a frame boundary, so
- *    the browser falls back. A client abort or a cancelled reader removes the
+ *  - A channel error, or a postgres_changes `system` error, after the start
+ *    ends the stream at a frame boundary, so the browser falls back. A client abort or a cancelled reader removes the
  *    channel and clears the heartbeat, once.
  *  - Name lookups run one at a time, in marker order, and each is bounded
  *    (5 s): one hung lookup cannot stall the later frames on the connection
@@ -59,6 +66,8 @@ export interface TowerStreamDeps {
   subscribe(handlers: {
     onMarker: (row: unknown) => void;
     onStatus: (status: string) => void;
+    /** Every `system` message of the channel, as Realtime sent it. */
+    onSystem: (message: unknown) => void;
   }): TowerMarkerSubscription;
   /** `full_name` of a tower repository by id, or null when it is gone. */
   repositoryName(id: string): Promise<string | null>;
@@ -85,6 +94,18 @@ function markerOf(row: unknown): { id: string; seq: number } | null {
         : NaN;
   if (!Number.isSafeInteger(seq) || seq < 0) return null;
   return { id, seq };
+}
+
+/**
+ * A postgres_changes `system` message: `ok`, `error`, or null for anything
+ * else (another extension, a malformed message). The message text is never
+ * read: it names the table and is not logged.
+ */
+function postgresChangesOutcome(message: unknown): "ok" | "error" | null {
+  if (typeof message !== "object" || message === null) return null;
+  const { extension, status } = message as Record<string, unknown>;
+  if (extension !== "postgres_changes" || typeof status !== "string") return null;
+  return status === "ok" ? "ok" : "error";
 }
 
 /** One `changed` frame. Only the name and the counter, by construction. */
@@ -120,6 +141,11 @@ export async function openTowerStream(
   let settleSubscribe: ((status: string) => void) | null = null;
   let earlyStatus: string | null = null;
   let early: string[] = [];
+  // DR-1: ready means joined (SUBSCRIBED) and postgres_changes confirmed.
+  let joined = false;
+  let confirmed = false;
+  let waiting = true;
+  let lateFailure: string | null = null;
 
   const emit = (text: string) => {
     if (finished) return;
@@ -181,21 +207,39 @@ export async function openTowerStream(
     });
   };
 
+  /**
+   * One outcome of the channel: `SUBSCRIBED` (ready) or a failure name. While
+   * the wait below runs it settles the wait; reported before the wait began
+   * (a synchronous channel) it is kept for it; after the wait a failure ends
+   * the stream.
+   */
+  const outcome = (status: string) => {
+    if (waiting) {
+      if (settleSubscribe !== null) settleSubscribe(status);
+      else if (earlyStatus === null) earlyStatus = status;
+      return;
+    }
+    if (status === "SUBSCRIBED") return;
+    if (controller === null) {
+      if (lateFailure === null) lateFailure = status;
+      return;
+    }
+    finish({ event: "tower_stream_error", error: statusName(status) });
+  };
+
   const subscription = deps.subscribe({
     onMarker: relay,
     onStatus: (status) => {
-      if (settleSubscribe !== null) {
-        settleSubscribe(status);
-        return;
-      }
-      if (controller === null) {
-        // A status reported before the wait below began (a synchronous channel).
-        if (earlyStatus === null) earlyStatus = status;
-        return;
-      }
-      if (status !== "SUBSCRIBED") {
-        finish({ event: "tower_stream_error", error: statusName(status) });
-      }
+      if (status !== "SUBSCRIBED") return outcome(status);
+      joined = true;
+      if (confirmed) outcome("SUBSCRIBED");
+    },
+    onSystem: (message) => {
+      const result = postgresChangesOutcome(message);
+      if (result === null) return;
+      if (result === "error") return outcome("CHANNEL_ERROR");
+      confirmed = true;
+      if (joined) outcome("SUBSCRIBED");
     },
   });
 
@@ -203,6 +247,7 @@ export async function openTowerStream(
   const first = await new Promise<string>((resolve) => {
     const done = (s: string) => {
       settleSubscribe = null;
+      waiting = false;
       clearTimeout(timer);
       signal.removeEventListener("abort", onAbort);
       resolve(s);
@@ -235,7 +280,9 @@ export async function openTowerStream(
       for (const text of early) c.enqueue(encoder.encode(text));
       early = [];
       heartbeat = setInterval(() => emit(HEARTBEAT_FRAME), heartbeatMs);
-      if (signal.aborted) finish({ event: "tower_stream_close" });
+      if (lateFailure !== null)
+        finish({ event: "tower_stream_error", error: statusName(lateFailure) });
+      else if (signal.aborted) finish({ event: "tower_stream_close" });
       else
         signal.addEventListener("abort", () => finish({ event: "tower_stream_close" }), {
           once: true,

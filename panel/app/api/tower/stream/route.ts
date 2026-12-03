@@ -35,9 +35,13 @@ export async function GET(request: NextRequest): Promise<Response> {
   const client = createServerClient();
   return openTowerStream(
     {
-      subscribe: ({ onMarker, onStatus }): TowerMarkerSubscription => {
+      subscribe: ({ onMarker, onStatus, onSystem }): TowerMarkerSubscription => {
         const channel = client.channel(`tower-stream:${randomUUID()}`);
         channel
+          // S-234 DR-1: Realtime confirms (or refuses) the postgres_changes
+          // subscription in a `system` message after the join; the relay
+          // waits for it before answering 200.
+          .on("system", {}, (message: unknown) => onSystem(message))
           .on(
             "postgres_changes",
             { event: "INSERT", schema: "public", table: "tower_change_markers" },

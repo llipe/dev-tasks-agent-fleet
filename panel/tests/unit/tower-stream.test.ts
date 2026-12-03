@@ -134,9 +134,31 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** Realtime's confirmation that the postgres_changes subscription is live. */
+const CONFIRMED = {
+  extension: "postgres_changes",
+  status: "ok",
+  message: "Subscribed to PostgreSQL",
+  channel: "tower-stream:x",
+};
+/** What Realtime sends when the table is not in the publication. */
+const REFUSED = {
+  extension: "postgres_changes",
+  status: "error",
+  message:
+    "Unable to subscribe to changes with given parameters. Please check Realtime is enabled for the given connect parameters: [schema: public, table: tower_change_markers, filters: []]",
+  channel: "tower-stream:x",
+};
+
+/** The channel joined and the postgres_changes subscription is confirmed. */
+function ready(s: ReturnType<typeof setup>) {
+  s.rt.state.handlers!.onStatus("SUBSCRIBED");
+  s.rt.state.handlers!.onSystem(CONFIRMED);
+}
+
 async function opened(over: Partial<TowerStreamDeps> = {}) {
   const s = setup(over);
-  s.rt.state.handlers!.onStatus("SUBSCRIBED");
+  ready(s);
   const res = await s.response;
   const body = collector(res);
   await settle();
@@ -152,7 +174,7 @@ describe("TC-232-05: one changed frame per marker change (S-232-AC-2)", () => {
     });
     await settle();
     expect(resolved).toBe(false);
-    s.rt.state.handlers!.onStatus("SUBSCRIBED");
+    ready(s);
     const res = await s.response;
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
@@ -371,7 +393,7 @@ describe("TC-232-08: a client abort cleans up", () => {
 
   it("a reader that cancels cleans up the same way", async () => {
     const s = setup();
-    s.rt.state.handlers!.onStatus("SUBSCRIBED");
+    ready(s);
     const res = await s.response;
     await res.body!.cancel();
     expect(s.rt.state.unsubscribed).toBe(1);
@@ -430,6 +452,101 @@ describe("TC-232-09: a channel error ends the stream cleanly", () => {
     s.rt.state.handlers!.onStatus("CHANNEL_ERROR: acme/secret token=abc");
     await s.response;
     expect(s.logs).toEqual([{ event: "tower_stream_error", error: "OTHER" }]);
+  });
+});
+
+describe("S-234 DR-1: the stream opens only once Realtime confirms postgres_changes", () => {
+  it("SUBSCRIBED alone does not open it; the system ok confirmation does", async () => {
+    const s = setup();
+    let resolved = false;
+    void s.response.then(() => {
+      resolved = true;
+    });
+    s.rt.state.handlers!.onStatus("SUBSCRIBED");
+    await settle();
+    expect(resolved).toBe(false);
+    s.rt.state.handlers!.onSystem(CONFIRMED);
+    const res = await s.response;
+    expect(res.status).toBe(200);
+    expect(s.logs).toEqual([{ event: "tower_stream_open" }]);
+  });
+
+  it("the confirmation may arrive before SUBSCRIBED", async () => {
+    const s = setup();
+    s.rt.state.handlers!.onSystem(CONFIRMED);
+    await settle();
+    s.rt.state.handlers!.onStatus("SUBSCRIBED");
+    expect((await s.response).status).toBe(200);
+  });
+
+  it("a system error (no publication) is CHANNEL_ERROR: 503 JSON, channel removed, no message logged", async () => {
+    const s = setup();
+    s.rt.state.handlers!.onStatus("SUBSCRIBED");
+    s.rt.state.handlers!.onSystem(REFUSED);
+    const res = await s.response;
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "STREAM_UNAVAILABLE" });
+    expect(s.logs).toEqual([{ event: "tower_stream_error", error: "CHANNEL_ERROR" }]);
+    expect(JSON.stringify(s.logs)).not.toMatch(/tower_change_markers|Unable/);
+    expect(s.rt.state.unsubscribed).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a system error before SUBSCRIBED is refused the same way", async () => {
+    const s = setup();
+    s.rt.state.handlers!.onSystem(REFUSED);
+    expect((await s.response).status).toBe(503);
+    expect(s.logs).toEqual([{ event: "tower_stream_error", error: "CHANNEL_ERROR" }]);
+    expect(s.rt.state.unsubscribed).toBe(1);
+  });
+
+  it("SUBSCRIBED with no confirmation within the timeout: 503 and SUBSCRIBE_TIMEOUT", async () => {
+    const s = setup();
+    s.rt.state.handlers!.onStatus("SUBSCRIBED");
+    await settle();
+    vi.advanceTimersByTime(TOWER_STREAM_SUBSCRIBE_TIMEOUT_MS);
+    const res = await s.response;
+    expect(res.status).toBe(503);
+    expect(s.logs).toEqual([{ event: "tower_stream_error", error: "SUBSCRIBE_TIMEOUT" }]);
+    expect(s.rt.state.unsubscribed).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("system messages of another extension, or malformed, are ignored", async () => {
+    const s = setup();
+    s.rt.state.handlers!.onStatus("SUBSCRIBED");
+    for (const m of [
+      null,
+      "ok",
+      { status: "ok" },
+      { extension: "broadcast", status: "error", message: "x" },
+      { extension: "presence", status: "ok" },
+    ]) {
+      s.rt.state.handlers!.onSystem(m);
+    }
+    await settle();
+    vi.advanceTimersByTime(TOWER_STREAM_SUBSCRIBE_TIMEOUT_MS);
+    expect((await s.response).status).toBe(503);
+    expect(s.logs).toEqual([{ event: "tower_stream_error", error: "SUBSCRIBE_TIMEOUT" }]);
+  });
+
+  it("a system error after the start ends the stream at a frame boundary, logged CHANNEL_ERROR", async () => {
+    const s = await opened();
+    s.rt.state.handlers!.onSystem(REFUSED);
+    await s.body.pump;
+    expect(s.body.done()).toBe(true);
+    expect(s.logs).toEqual([
+      { event: "tower_stream_open" },
+      { event: "tower_stream_error", error: "CHANNEL_ERROR" },
+    ]);
+    expect(s.rt.state.unsubscribed).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("the route adapter listens for system messages on the channel", () => {
+    const src = readFileSync(ROUTE_FILE, "utf8");
+    expect(src).toMatch(/\.on\(\s*"system"/);
+    expect(src).toMatch(/onSystem\(/);
   });
 });
 
