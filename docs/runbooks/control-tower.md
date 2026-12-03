@@ -1,12 +1,12 @@
 ---
 name: runbook-control-tower
-trigger: Registering a repository with the Control Tower, rotating or revoking its token, checking that the ingest endpoint accepts a push, reading the push counters, a repository shown as stale, a release-gate failure on check 7 or 8, the first live run of the tower-prune job, checking the Realtime publication, the Live updates paused banner on /tower, or rolling back the Realtime publication migration
+trigger: Registering a repository with the Control Tower, rotating or revoking its token, checking that the ingest endpoint accepts a push, reading the push counters, a repository shown as stale, a release-gate failure on check 7 or 8, the first live run of the tower-prune job, checking the Realtime publication, the Live updates paused banner on /tower, rolling back the Realtime publication migration, hiding or unhiding items on the /tower hierarchy, the order of the Wave B migrations and deploy, or reading the tower timing report
 owner: operator (repository owner)
 last_verified: never (written with S-227 before Wave A went live; the first live run is S-228)
-related: ["scripts/verify-panel-auth.sh", "panel/scripts/panel-auth-check.mjs", "docs/reference/tower-ingestion-contract.md", "docs/reference/tower-read-contract.md", "panel/tests/fixtures/tower/", "supabase/migrations/20261201124000_tower_prune.sql", "supabase/migrations/20261201121000_tower_config.sql", ".github/workflows/ci.yml", "supabase/migrations/20261203130000_tower_realtime.sql", "panel/app/api/tower/stream/route.ts", "panel/lib/tower/stream.ts"]
+related: ["scripts/verify-panel-auth.sh", "panel/scripts/panel-auth-check.mjs", "docs/reference/tower-ingestion-contract.md", "docs/reference/tower-read-contract.md", "panel/tests/fixtures/tower/", "supabase/migrations/20261201124000_tower_prune.sql", "supabase/migrations/20261201121000_tower_config.sql", ".github/workflows/ci.yml", "supabase/migrations/20261203130000_tower_realtime.sql", "panel/app/api/tower/stream/route.ts", "panel/lib/tower/stream.ts", "supabase/migrations/20261203120000_tower_set_hidden.sql", "panel/app/(panel)/tower/actions.ts", "panel/tests/e2e/tower-wave-b.spec.ts", "panel/tests/integration/tower-timing.test.ts", "panel/tests/integration/tower-rollout-order.test.ts"]
 ---
 
-# Runbook — Control Tower (Wave A)
+# Runbook — Control Tower (Waves A and B)
 
 How to operate the Control Tower on a running panel: register a repository
 and store its token, rotate or revoke the token, send a hand-made push with
@@ -14,12 +14,15 @@ and store its token, rotate or revoke the token, send a hand-made push with
 run the retention job for the first time. It also explains the two release-gate
 checks the tower adds to `scripts/verify-panel-auth.sh`, and (Wave B) how to
 check the Realtime publication behind live updates, what "Live updates paused"
-means, and how to roll the publication back.
+means, and how to roll the publication back; how to read the hierarchy page and
+hide or unhide an item; what each order of the Wave B migrations and deploy
+does; and how to read the tower timing report.
 
 **This runbook deploys nothing.** It assumes the tower migrations are applied
 and a panel build with the tower routes is running. The live database push and
-the Fly deploy are story S-228, run through `infra-engineer` with its approval
-and revert gates. Do not use this runbook to apply migrations.
+the Fly deploy are story S-228 (Wave A) and the S-234 infra pass (Wave B), run
+through `infra-engineer` with its approval and revert gates. Do not use this
+runbook to apply migrations.
 
 **Blast radius.** Registering, rotating, revoking and pushing change only the
 `tower_*` tables of one repository. **Remove repository** deletes that
@@ -340,7 +343,9 @@ in the order to check them:
    the cookie anywhere but this shell.
 2. **The publication is missing** (query above returns no row): the stream
    opens but never signals, so the banner does not show; changes arrive only
-   when the user reloads. Apply the migration through `infra-engineer`.
+   when the user reloads or at the page's 10-minute list re-read (section 10,
+   verified by `panel/tests/integration/tower-rollout-order.test.ts`). Apply
+   the migration through `infra-engineer`.
 3. **A proxy or network cuts the connection.** The stream sends a
    `: heartbeat` comment every 25 seconds; an intermediary idling out sooner
    drops it and the page falls back. Look for repeated `tower_stream_open` /
@@ -358,6 +363,132 @@ expires; it is not a Realtime fault.
 
 The stream's log lines carry only an event name and an error name, never a
 repository, an id or a cookie.
+
+### 9. The hierarchy page and hiding items (Wave B)
+
+Expanding a repository card on `PANEL/tower` shows what the CLI reported,
+read through the [read contract](../reference/tower-read-contract.md) and drawn
+by `panel/components/tower/` (rows) and `panel/components/tower-track/` (the
+stage and step tracks):
+
+| Row | Shows |
+| --- | --- |
+| Repository | PRD and issue counts, **Last reported**, the `stale` pill (section 5), and a toolbar with **Recent / Everything** and **Show hidden** |
+| PRD | Title (or slug and "title not reported"), roadmap status, "n of m waves shipped", "n of m issues shipped" with a bar, last activity; then its waves, then a **No wave** group for its issues with no wave |
+| Wave | The eight-stage track (refine → ship), "n of m issues shipped" on Build, elapsed, blocked, the oldest open issue's age, rework and pull-request totals |
+| Issue | The eight-step track, or seven when the issue has no wave (no Merged step), with the gap between steps on each connector; sub-tasks on Build, drift findings on Fidelity audit, the coverage value and reason on Coverage gate; elapsed, waiting on you, rework, pull requests, events and workflow agents |
+
+Issues with no PRD are in a **No PRD** group after the PRDs. Which rows are
+open is kept in the URL (`open=…`), so a reload, the back button or a shared
+link opens the same tree.
+
+**Times.** Durations read `< 1m` under a minute, then `12m`, `3h 5m`, `2d 4h`,
+always floored, with a zero second part kept (`1h 0m`) (D-82, `/DESIGN.md`
+§7.2). Elapsed and waiting values tick on one page clock every 15 seconds; a
+shipped issue stops at its ship time, waiting included (D-87).
+
+**"not reported".** A step or stage the CLI never sent is a distinct "not
+reported" node, and a metric it never sent reads "not reported". A reported
+`0` always reads `0`. Some empty values are not "not reported": an issue with
+no ship time is not shipped yet (elapsed ticks), a wave with no open issue
+reads "no open issue", and waiting with no block ever reported reads "not
+reported" (D-83; the per-field table is in the Wave B test plan §1). If a value
+you expect is "not reported", the sender did not send it: check the CLI side,
+not the panel.
+
+**Hide an item.** Each PRD, wave and issue row has **Hide**. There is no
+confirmation, because nothing is deleted:
+
+1. Choose **Hide** on the row. The row and everything under it leave the tree
+   and every count and rollup, the repository's included; staleness ignores
+   hidden work. Other open `/tower` tabs update too (hiding moves the change
+   marker, D-85).
+2. To see hidden items, choose **Show hidden** in the repository's toolbar (it
+   is kept in the URL as `show_hidden=<owner/name>`). Hidden rows show a
+   "hidden" tag and are counted again while it is on.
+3. To bring one back, choose **Unhide** on it with **Show hidden** on. Each
+   item keeps its own flag: unhiding a PRD does not unhide a wave or an issue
+   that was hidden on its own. A row hidden only because its parent is hidden
+   shows the tag without **Unhide**; unhide the parent.
+
+A newer push does not unhide anything: the CLI keeps updating hidden items
+(D-58, D-60). "Could not hide the item. Try again." means the action failed in
+the database; if it repeats on every item, `public.tower_set_hidden` is
+probably missing (section 10). "This item is no longer reported for this
+repository" means the item or the repository was removed meanwhile: reload.
+
+### 10. Wave B rollout order
+
+Wave B needs two migrations and a panel deploy, run by `infra-engineer`:
+`supabase/migrations/20261203120000_tower_set_hidden.sql` (the hide and unhide
+function) and `supabase/migrations/20261203130000_tower_realtime.sql` (the
+Realtime publication, section 8). The intended order is: S-228 live first,
+Realtime enabled on the project (D-53), the two migrations, then the deploy.
+Either order is safe; this is what each one looks like while it lasts:
+
+| State | What `/tower` does | Acceptable? |
+| --- | --- | --- |
+| Migrations applied, Wave A panel still deployed (EC-63) | Nothing changes: the Wave A page reads neither the publication nor `tower_set_hidden` | Yes |
+| Wave B panel deployed, publication migration not applied (EC-62) | The page works and reads correctly, and shows no "Live updates paused" banner; changes appear on reload or at the 10-minute re-read, not live (see below) | Yes, briefly |
+| Wave B panel deployed, `tower_set_hidden` not applied | Every **Hide** and **Unhide** answers "Could not hide the item. Try again."; the rest of the page works | Yes, briefly; apply the migration |
+
+**Without the publication**, the stream route cannot deliver a change.
+`panel/tests/integration/tower-rollout-order.test.ts` reproduces this state on
+the local stack in CI and records what the route does (`[EC-62]` in the CI
+log). Observed: **the stream opens (200) and stays silent.** Realtime accepts
+the subscription and only later reports that it cannot follow the table, which
+the client does not treat as a channel error. So the page shows no "Live
+updates paused" banner and does not poll every 30 seconds; it still catches up
+when the page is reloaded and on its 10-minute list re-read (section 5), which
+also refetches each expanded tree whose summary moved. Never does a change
+reach the page through the stream without the publication. Keep this window
+short: apply the publication migration, then reload open tabs. (The migration
+file's header says the page "falls back to polling every 30 seconds" in this
+state; the test shows it does not. The panel's behaviour is the one above.)
+
+**Checks after the infra pass** (read-only):
+
+```sql
+-- The publication: exactly one row, public | tower_change_markers (section 8).
+select schemaname, tablename from pg_publication_tables
+ where pubname = 'supabase_realtime' and tablename like 'tower\_%';
+
+-- The hide function exists and only service_role may run it.
+select p.proname,
+       has_function_privilege('service_role', p.oid, 'execute')  as service_role,
+       has_function_privilege('anon', p.oid, 'execute')          as anon,
+       has_function_privilege('authenticated', p.oid, 'execute') as authenticated
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public' and p.proname = 'tower_set_hidden';
+```
+
+Expected: one publication row; one function row with `service_role = true`,
+`anon = false`, `authenticated = false`.
+
+### 11. The tower timing report
+
+The integration suite measures the tower against spec §11 on a generated
+500-issue repository (seed 234003): 50 event pushes and 20 snapshots of 200
+issues through the real ingest route, and 20 tree reads of all 500 issues
+through the real read handler, each after three untimed warm-up calls. CI
+prints the report in the "Test with coverage" step's output:
+
+```text
+tower timing report (spec §11; reported against the target, gated only at 5x)
+measure                | n   |  p50 ms |  p95 ms | target ms | verdict
+ingest event           | 50  |    …    |    …    |       300 | within
+ingest snapshot (200)  | 20  |    …    |    …    |      1000 | within
+tree read (500)        | 20  |    …    |    …    |       500 | within
+```
+
+`over` is a finding to look at, not a failure: spec §11 reports these targets
+and does not gate them. The suite fails only when a p95 exceeds five times its
+target, or when a measure is broken (no samples, a `NaN`, a tree that does not
+hold 500 issues). The factor is generous on purpose: CI runs the suite under
+coverage instrumentation with the whole Supabase stack in Docker on the same
+runner. To run it locally, start the stack (`supabase start`) and run
+`pnpm --filter panel exec vitest run --project integration tower-timing`.
+Replay another fixture with `TEST_SEED=<n>`.
 
 ## Verification
 
@@ -380,6 +511,11 @@ repository, an id or a cookie.
   few seconds and no "Live updates paused" banner shows.
 - Section 7: the gate prints `tower ingest → handler 401, tower read → 401`
   and `RELEASE ALLOWED`.
+- Section 9: hiding a wave removes it and its issues from the tree and the
+  counts; **Show hidden** brings it back with a "hidden" tag; **Unhide**
+  restores it, and the counts return to what they were.
+- Section 10: both queries return the expected rows.
+- Section 11: the report has three lines, each with a verdict.
 
 ## Rollback
 
@@ -405,6 +541,16 @@ repository, an id or a cookie.
   The stream then never signals and `/tower` only refreshes on reload or its
   poll fallback; run the section 8 query to confirm no `tower_*` row remains.
   Re-apply by re-running the migration (it is idempotent).
+- **Hide function migration** (`20261203120000_tower_set_hidden.sql`):
+  `drop function public.tower_set_hidden(uuid, text, text, text, integer, boolean);`
+  Hide and Unhide then fail ("Could not hide the item"); items hidden before
+  stay hidden, because the read module keeps honouring `hidden_at`. To unhide
+  everything without the function, a reviewed one-off
+  `update … set hidden_at = null` on `tower_prds`, `tower_waves` and
+  `tower_issues` of one repository is the only route; bring it to the owner.
+- **Wave B deploy:** redeploy the previous `panel-v*` tag as
+  [panel-deployment](panel-deployment.md) describes. The Wave A page ignores
+  both Wave B migrations, so they can stay.
 
 ## Escalation
 
