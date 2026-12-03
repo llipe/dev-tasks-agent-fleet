@@ -199,9 +199,16 @@ test.describe("tower — the Wave B scenario (S-234)", () => {
     });
 
     await test.step("3. AC-10: the Done wave shows Ship passed and Audit not reported", async () => {
-      const wave = block(page, MAIN).getByTestId("wave-docs-refresh-Wave 1");
-      await expect(wave.getByRole("group", { name: /^Ship, passed, observed / })).toBeVisible();
-      await expect(wave.getByRole("group", { name: "Audit, not reported" })).toBeVisible();
+      // The wave's own track: its issues' tracks (with "Fidelity audit") are
+      // nested in the same row.
+      const stages = block(page, MAIN)
+        .getByTestId("wave-docs-refresh-Wave 1")
+        .getByRole("list", { name: "Wave 1 stages", exact: true });
+      await expect(stages.getByRole("group")).toHaveCount(8);
+      await expect(stages.getByRole("group", { name: /^Ship, passed, observed / })).toBeVisible();
+      await expect(
+        stages.getByRole("group", { name: "Audit, not reported", exact: true }),
+      ).toBeVisible();
     });
 
     await test.step("4. AC-11: coverage skipped shows its reason", async () => {

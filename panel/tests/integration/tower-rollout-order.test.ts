@@ -23,9 +23,14 @@ import { generateTowerToken } from "@/lib/tower/token";
 //     no `changed` frame ever comes; the page reads the list again every 10
 //     minutes (the S-233 re-read) and on reload.
 //
+// Observed on the CI stack (S-234 PR #556, first run): `open-silent`. The
+// join reply is `ok` and realtime-js reports SUBSCRIBED; the server's later
+// "unable to subscribe" system message is not a channel error. The case pins
+// that outcome, so a Realtime upgrade that changes it fails here and the
+// runbook (docs/runbooks/control-tower.md §8, §10) is corrected with it.
+//
 // What must never happen: a `changed` frame without the publication, or a
-// route that hangs past its 10 s subscribe timeout. The outcome is printed so
-// the runbook (docs/runbooks/control-tower.md §10) states the observed one.
+// route that hangs past its 10 s subscribe timeout.
 //
 // The publication is restored in `afterAll` even when a case fails, and the
 // last case proves a new stream delivers again, so the suites after this one
@@ -153,7 +158,7 @@ describe.skipIf(!probe.available)(
       await client.removeAllChannels();
     });
 
-    it("EC-62: without the publication the route refuses (503) or opens and stays silent; never a changed frame", async () => {
+    it("EC-62: without the publication the route opens (200) and stays silent; never a changed frame", async () => {
       const repo = await register(`s234r/${randomUUID().slice(0, 8)}`);
       await setPublished(false);
       expect(await published()).toBe(false);
@@ -162,15 +167,15 @@ describe.skipIf(!probe.available)(
       try {
         // The route answers within its 10 s subscribe timeout either way.
         expect(stream.elapsedMs).toBeLessThan(15_000);
-        expect([200, 503]).toContain(stream.status);
+        // Pinned to the observed outcome (see the header): open, then silent.
+        expect(stream.status).toBe(200);
         // Ten marker moves over five seconds: none may reach the stream.
         for (let i = 0; i < 10; i += 1) {
           await bump(repo.id);
           await sleep(500);
         }
         expect(stream.changed).toEqual([]);
-        const outcome = stream.status === 503 ? "refused" : "open-silent";
-        console.log(`[EC-62] stream without the publication: ${outcome} (HTTP ${stream.status})`);
+        console.log(`[EC-62] stream without the publication: open-silent (HTTP ${stream.status})`);
       } finally {
         await stream.close();
         await setPublished(true);
