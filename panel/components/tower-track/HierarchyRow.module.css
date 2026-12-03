@@ -1,0 +1,89 @@
+/* /DESIGN.md §3.12 — Control Tower hierarchy row. Tokens only (S-229-AC-6). */
+
+.row {
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.header:hover {
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+}
+
+.toggle,
+.leaf {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.toggle {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.caret {
+  display: inline-flex;
+  width: 16px;
+  justify-content: center;
+  color: var(--muted);
+  transition: transform 0.14s ease;
+}
+
+.caret[data-open] {
+  transform: rotate(90deg);
+}
+
+.spacer {
+  display: inline-block;
+  width: 16px;
+  flex: none;
+}
+
+.name {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Body: one indent step with a rule on the left, so the levels read as a tree. */
+.body {
+  margin-left: var(--space-6);
+  border-left: 1px solid var(--rule);
+}
+
+.body[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret {
+    transition: none;
+  }
+}

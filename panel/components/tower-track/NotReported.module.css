@@ -1,0 +1,6 @@
+/* /DESIGN.md §3.13 — "not reported" value: mono, italic, --muted (5.19:1 on --color-bg). */
+.notReported {
+  font-family: var(--mono);
+  font-style: italic;
+  color: var(--muted);
+}

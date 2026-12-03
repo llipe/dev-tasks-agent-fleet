@@ -6,6 +6,8 @@
 | ------- | ---------- | ----------------------------------------------------------------------- | ---------------- |
 | 1.0     | 2026-12-02 | Initial plan for Wave B: stories S-229–S-234, issues #497–#502, from stories v1.5 and spec v1.4. Wave A (S-219–S-227) is merged to `main` (#538); its deploy, S-228 (#496), is pending. Open Wave A carry-forwards are attached to the stories they affect. | product-engineer |
 | 1.1     | 2026-12-02 | Applied the Wave B Design Mode decisions D-80–D-88. 2.6 is removed (D-80). 4.6 is decided: a rejected push does not bump the marker (D-81). The `/DESIGN.md` duration and contrast rules are added to 1.1 (D-82, D-88). Hide rules go in 2.5 (D-85), polling and live edge cases in 4.4 (D-84, D-86), and frozen waiting and the null table in 3.3 (D-83, D-87). Verifier A-47 goes in 1.4, A-48 in 4.2, and A-49 moves render tests to `tests/component/`. | product-engineer |
+| 1.2     | 2026-12-03 | Task 1.0 (S-229, #497) implemented: 1.1–1.12 and 1.14–1.17 done; 1.13's manual keyboard walk stays open for the owner. The track components live in `panel/components/tower-track/`, not `components/tower/`, so the dev gallery imports them without changing the S-220 D-4 guard (A-47); the guard test gains a negative self-test and a presentational import allowlist for the new directory. Relevant Files updated. PR #551. | developer |
+| 1.3     | 2026-12-03 | S-229 fix round on PR #551, tests only. qa-engineer gap 1: the DESIGN.md contract test no longer requires the newest changelog row to name S-229 (a later story's row would break it); it checks that some row names S-229 and that the track sections exist. Verifier DR-2: the `components/tower-track/` allowlist now walks subfolders, and the throwaway-tree negative test proves a nested disallowed import, an import escaping the folder and a nested `"use server"` file are flagged. | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/decisions-control-tower.md` (D-01–D-79). Wave A plan: `workstream/tasks-control-tower-plan.md`.
 
@@ -23,8 +25,10 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 ## Relevant Files
 
 - `DESIGN.md`
-- `panel/components/tower/ResultTrack.tsx`, `NotReported.tsx`, `HierarchyRow.tsx` and their CSS modules
-- `panel/tests/component/tower-result-track.test.tsx`
+- `panel/components/tower-track/ResultTrack.tsx`, `NotReported.tsx`, `HierarchyRow.tsx`, `track-names.ts` and their CSS modules (outside the S-220 D-4 guarded `components/tower/`, A-47)
+- `panel/components/icons.tsx` (the six track result icons)
+- `panel/app/(panel)/dev/gallery/page.tsx`, `TowerTrackDemo.tsx`
+- `panel/tests/component/tower-result-track.test.tsx`, `panel/tests/unit/tower-design-contract.test.ts`, `panel/tests/unit/tower-actions.test.ts`
 - `panel/app/(panel)/tower/page.tsx`
 - `panel/components/tower/RepositoryBlock.tsx`, `PrdRow.tsx`, `WaveRow.tsx`, `IssueRow.tsx`
 - `panel/tests/component/tower-rows.test.tsx`, `panel/tests/e2e/tower-hierarchy.spec.ts`
@@ -45,23 +49,23 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want each wave and issue drawn as a track of eight positions whose result I can read at a glance, so that a gap or a failure stands out.
 
-  - [ ] 1.1 [repo root, panel] Add the stage/step track section to `/DESIGN.md`: the eight-stage wave track, the eight-step issue track (seven with no wave), result colours and labels, "not reported", and the hierarchy row. Add the duration text to §7.2 (`< 1m`, `1h 0m`, floor) and WCAG 2.1 AA 4.5:1 for dimmed text (D-08, D-09, D-20, D-31, D-82, D-88)
-  - [ ] 1.2 [repo root, panel] Write the component tests for `ResultTrack`, `NotReported` and `HierarchyRow` before the components
-  - [ ] 1.3 [repo root, panel] Build `ResultTrack`, `NotReported` and `HierarchyRow` with token-only CSS modules
-  - [ ] 1.4 [repo root, panel] Add the three components to the dev gallery (`panel/app/(panel)/dev/gallery/`), which stays 404 in production. It must not break or weaken S-226's import guard, which keeps tower actions off dynamic-segment pages (S-220 D-4; verifier A-47): import the presentational components only, never the tower actions
-  - [ ] 1.5 [repo root, panel] Migration: none. UI only
-  - [ ] 1.6 [repo root, panel] Verify Acceptance Criterion: `/DESIGN.md` documents the track (node, connector, the five results plus "not reported", gap label, overflow scroll), the collapsible hierarchy row, the stale treatment and the "not reported" value style, with a changelog row.
-  - [ ] 1.7 [repo root, panel] Verify Acceptance Criterion: `ResultTrack` renders eight nodes from a names list and a cell map, or seven when told to merge the last two.
-  - [ ] 1.8 [repo root, panel] Verify Acceptance Criterion: Each of `passed`, `failed`, `skipped`, `in_progress`, `pending` and a missing cell renders a distinct icon and text label; no state is distinguishable by color alone.
-  - [ ] 1.9 [repo root, panel] Verify Acceptance Criterion: A `skipped` node shows its reason; a connector shows its gap label, or nothing when the gap is `null`.
-  - [ ] 1.10 [repo root, panel] Verify Acceptance Criterion: Every node is keyboard-focusable and exposes name, result and observed time to assistive technology.
-  - [ ] 1.11 [repo root, panel] Verify Acceptance Criterion: No new color token is added unless `/DESIGN.md` §2.4 cannot express a state, and then it is added there first.
-  - [ ] 1.12 [repo root, panel] Unit Tests: render each state; seven-node mode; reason and gap label; accessible names
-  - [ ] 1.13 [repo root, panel] Manual/UI Testing: a dev route under `/dev` showing every state, at narrow and wide widths, keyboard only
-  - [ ] 1.14 [repo root, panel] Edge-Case Matrix: all eight missing; very long reason; gap of seconds, days, and `null`
-  - [ ] 1.15 [repo root, panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-11, AC-12 (rendering half) → component tests)
-  - [ ] 1.16 [repo root, panel] Run Tests: `pnpm --filter panel run test:unit`
-  - [ ] 1.17 [repo root, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 1.1 [repo root, panel] Add the stage/step track section to `/DESIGN.md`: the eight-stage wave track, the eight-step issue track (seven with no wave), result colours and labels, "not reported", and the hierarchy row. Add the duration text to §7.2 (`< 1m`, `1h 0m`, floor) and WCAG 2.1 AA 4.5:1 for dimmed text (D-08, D-09, D-20, D-31, D-82, D-88)
+  - [x] 1.2 [repo root, panel] Write the component tests for `ResultTrack`, `NotReported` and `HierarchyRow` before the components
+  - [x] 1.3 [repo root, panel] Build `ResultTrack`, `NotReported` and `HierarchyRow` with token-only CSS modules
+  - [x] 1.4 [repo root, panel] Add the three components to the dev gallery (`panel/app/(panel)/dev/gallery/`), which stays 404 in production. It must not break or weaken S-226's import guard, which keeps tower actions off dynamic-segment pages (S-220 D-4; verifier A-47): import the presentational components only, never the tower actions
+  - [x] 1.5 [repo root, panel] Migration: none. UI only
+  - [x] 1.6 [repo root, panel] Verify Acceptance Criterion: `/DESIGN.md` documents the track (node, connector, the five results plus "not reported", gap label, overflow scroll), the collapsible hierarchy row, the stale treatment and the "not reported" value style, with a changelog row.
+  - [x] 1.7 [repo root, panel] Verify Acceptance Criterion: `ResultTrack` renders eight nodes from a names list and a cell map, or seven when told to merge the last two.
+  - [x] 1.8 [repo root, panel] Verify Acceptance Criterion: Each of `passed`, `failed`, `skipped`, `in_progress`, `pending` and a missing cell renders a distinct icon and text label; no state is distinguishable by color alone.
+  - [x] 1.9 [repo root, panel] Verify Acceptance Criterion: A `skipped` node shows its reason; a connector shows its gap label, or nothing when the gap is `null`.
+  - [x] 1.10 [repo root, panel] Verify Acceptance Criterion: Every node is keyboard-focusable and exposes name, result and observed time to assistive technology.
+  - [x] 1.11 [repo root, panel] Verify Acceptance Criterion: No new color token is added unless `/DESIGN.md` §2.4 cannot express a state, and then it is added there first.
+  - [x] 1.12 [repo root, panel] Unit Tests: render each state; seven-node mode; reason and gap label; accessible names
+  - [ ] 1.13 [repo root, panel] Manual/UI Testing: a dev route under `/dev` showing every state, at narrow and wide widths, keyboard only — the route is delivered (`/dev/gallery`, "Control Tower track (S-229)", PR #551); the keyboard walk at 390 px and 1440 px (TC-229-19) is open for the owner, as `next dev` does not run in the agent environment
+  - [x] 1.14 [repo root, panel] Edge-Case Matrix: all eight missing; very long reason; gap of seconds, days, and `null`
+  - [x] 1.15 [repo root, panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-11, AC-12 (rendering half) → component tests)
+  - [x] 1.16 [repo root, panel] Run Tests: `pnpm --filter panel run test:unit`
+  - [x] 1.17 [repo root, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 2.0 Implement Story S-230: The hierarchy: repository → PRD → wave → issue with rollups — [#498](https://github.com/llipe/dev-tasks-agent-fleet/issues/498)
 
