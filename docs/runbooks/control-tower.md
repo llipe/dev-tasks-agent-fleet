@@ -331,7 +331,8 @@ list once to catch up. Data is at most about 30 seconds old meanwhile. Causes,
 in the order to check them:
 
 1. **Realtime is down or unreachable** from the panel. The stream answers
-   `503 {"error":"STREAM_UNAVAILABLE"}` (no `SUBSCRIBED` within 10 s). Check
+   `503 {"error":"STREAM_UNAVAILABLE"}` (the channel failed, or Realtime did
+   not confirm the subscription within 10 s). Check
    the project's status in the Supabase dashboard (Realtime service) and the
    panel log for `tower_stream_error` lines; their `error` is the channel
    status (`CHANNEL_ERROR`, `TIMED_OUT`, `CLOSED`) or `SUBSCRIBE_TIMEOUT`.
@@ -341,11 +342,13 @@ in the order to check them:
    With a session cookie copied from the browser, `200` (the stream, cut by
    `--max-time`) means the route is healthy; `503` means Realtime. Never paste
    the cookie anywhere but this shell.
-2. **The publication is missing** (query above returns no row): the stream
-   opens but never signals, so the banner does not show; changes arrive only
-   when the user reloads or at the page's 10-minute list re-read (section 10,
-   verified by `panel/tests/integration/tower-rollout-order.test.ts`). Apply
-   the migration through `infra-engineer`.
+2. **The publication is missing** (query above returns no row): Realtime
+   accepts the channel but refuses to follow the table, so the stream answers
+   `503` and logs `tower_stream_error` with `CHANNEL_ERROR`; the page shows
+   the banner and polls (section 10, verified by
+   `panel/tests/integration/tower-rollout-order.test.ts`). The `curl` above
+   tells it apart from an outage only through the publication query. Apply the
+   migration through `infra-engineer`.
 3. **A proxy or network cuts the connection.** The stream sends a
    `: heartbeat` comment every 25 seconds; an intermediary idling out sooner
    drops it and the page falls back. Look for repeated `tower_stream_open` /
@@ -412,8 +415,8 @@ confirmation, because nothing is deleted:
    shows the tag without **Unhide**; unhide the parent.
 
 A newer push does not unhide anything: the CLI keeps updating hidden items
-(D-58, D-60). "Could not hide the item. Try again." means the action failed in
-the database; if it repeats on every item, `public.tower_set_hidden` is
+(D-58, D-60). "Could not hide the item. Try again." (or "Could not unhide the
+item. Try again.") means the action failed in the database; if it repeats on every item, `public.tower_set_hidden` is
 probably missing (section 10). "This item is no longer reported for this
 repository" means the item or the repository was removed meanwhile: reload.
 
@@ -422,29 +425,39 @@ repository" means the item or the repository was removed meanwhile: reload.
 Wave B needs two migrations and a panel deploy, run by `infra-engineer`:
 `supabase/migrations/20261203120000_tower_set_hidden.sql` (the hide and unhide
 function) and `supabase/migrations/20261203130000_tower_realtime.sql` (the
-Realtime publication, section 8). The intended order is: S-228 live first,
-Realtime enabled on the project (D-53), the two migrations, then the deploy.
-Either order is safe; this is what each one looks like while it lasts:
+Realtime publication, section 8). **Run the migrations before the deploy:**
+S-228 live first, Realtime enabled on the project (D-53), the two
+migrations, then the deploy. The other order degrades the page for a while
+but loses nothing; this is what each state looks like while it lasts:
 
 | State | What `/tower` does | Acceptable? |
 | --- | --- | --- |
 | Migrations applied, Wave A panel still deployed (EC-63) | Nothing changes: the Wave A page reads neither the publication nor `tower_set_hidden` | Yes |
-| Wave B panel deployed, publication migration not applied (EC-62) | The page works and reads correctly, and shows no "Live updates paused" banner; changes appear on reload or at the 10-minute re-read, not live (see below) | Yes, briefly |
-| Wave B panel deployed, `tower_set_hidden` not applied | Every **Hide** and **Unhide** answers "Could not hide the item. Try again."; the rest of the page works | Yes, briefly; apply the migration |
+| Wave B panel deployed, publication migration not applied (EC-62) | The page works and reads correctly, shows "Live updates paused" and polls every 30 seconds (see below) | Yes, briefly |
+| Wave B panel deployed, `tower_set_hidden` not applied | **Hide** answers "Could not hide the item. Try again." and **Unhide** "Could not unhide the item. Try again."; the rest of the page works | Yes, briefly; apply the migration |
 
-**Without the publication**, the stream route cannot deliver a change.
+**Without the publication**, the stream route cannot deliver a change, and it
+says so: Realtime accepts the channel, then refuses the postgres_changes
+subscription in a `system` message, and the route answers
+`503 {"error":"STREAM_UNAVAILABLE"}` (logged `tower_stream_error`,
+`CHANNEL_ERROR`) within its 10-second subscribe timeout.
 `panel/tests/integration/tower-rollout-order.test.ts` reproduces this state on
-the local stack in CI and records what the route does (`[EC-62]` in the CI
-log). Observed: **the stream opens (200) and stays silent.** Realtime accepts
-the subscription and only later reports that it cannot follow the table, which
-the client does not treat as a channel error. So the page shows no "Live
-updates paused" banner and does not poll every 30 seconds; it still catches up
-when the page is reloaded and on its 10-minute list re-read (section 5), which
-also refetches each expanded tree whose summary moved. Never does a change
-reach the page through the stream without the publication. Keep this window
-short: apply the publication migration, then reload open tabs. (The migration
-file's header says the page "falls back to polling every 30 seconds" in this
-state; the test shows it does not. The panel's behaviour is the one above.)
+the local stack in CI (`[EC-62]` in the CI log). The page therefore shows
+"Live updates paused", reads the list every 30 seconds, refetches the expanded
+trees whose summary changed and retries the stream at each poll; data is at
+most about 30 seconds old. Once the migration is applied, the next retry opens
+the stream and the banner goes, with no reload. (Before S-234's fix the route
+answered 200 here and never signalled; the relay now waits for Realtime's
+confirmation before it answers 200.)
+
+**Fly concurrency.** Each open `/tower` tab holds one long-lived request (the
+stream) and one server-side Realtime socket for as long as it is open. The
+panel's `fly.toml` sets no concurrency, so Fly's default hard limit of 25
+requests per machine applies: a few dozen open tabs, plus ordinary requests,
+can reach it and make Fly queue or route new requests elsewhere. Check the
+machine count and the limit before inviting many viewers; raise
+`[http_service.concurrency]` or add a machine through `infra-engineer` if
+needed.
 
 **Checks after the infra pass** (read-only):
 
@@ -484,9 +497,9 @@ tree read (500)        | 20  |    …    |    …    |       500 | within
 `over` is a finding to look at, not a failure: spec §11 reports these targets
 and does not gate them. The suite fails only when a p95 exceeds five times its
 target, or when a measure is broken (no samples, a `NaN`, a tree that does not
-hold 500 issues). The factor is generous on purpose: CI runs the suite under
-coverage instrumentation with the whole Supabase stack in Docker on the same
-runner. To run it locally, start the stack (`supabase start`) and run
+hold 500 issues). The factor only catches pathological regressions: against
+the CI baseline it trips at roughly 145× the event time, 11× the snapshot time
+and 75× the tree-read time. A missed target shows only on the verdict line. To run it locally, start the stack (`supabase start`) and run
 `pnpm --filter panel exec vitest run --project integration tower-timing`.
 Replay another fixture with `TEST_SEED=<n>`.
 
@@ -538,12 +551,14 @@ Replay another fixture with `TEST_SEED=<n>`.
 - **Realtime publication migration** (`20261203130000_tower_realtime.sql`):
   safe, no data changes.
   `alter publication supabase_realtime drop table public.tower_change_markers;`
-  The stream then never signals and `/tower` only refreshes on reload or its
-  poll fallback; run the section 8 query to confirm no `tower_*` row remains.
+  The stream then answers 503 and `/tower` shows "Live updates paused" and
+  polls every 30 seconds (section 10); run the section 8 query to confirm no
+  `tower_*` row remains.
   Re-apply by re-running the migration (it is idempotent).
 - **Hide function migration** (`20261203120000_tower_set_hidden.sql`):
   `drop function public.tower_set_hidden(uuid, text, text, text, integer, boolean);`
-  Hide and Unhide then fail ("Could not hide the item"); items hidden before
+  Hide and Unhide then fail ("Could not hide the item. Try again.", "Could
+  not unhide the item. Try again."); items hidden before
   stay hidden, because the read module keeps honouring `hidden_at`. To unhide
   everything without the function, a reviewed one-off
   `update … set hidden_at = null` on `tower_prds`, `tower_waves` and

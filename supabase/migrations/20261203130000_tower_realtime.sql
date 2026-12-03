@@ -14,10 +14,13 @@
 -- yet, so a project where it was added by hand applies this cleanly.
 --
 -- Impact: none on existing data or other tables (`run_events` and `runs` stay
--- published). Without this migration the stream never signals and the page
--- falls back to polling every 30 seconds.
+-- published). Without this migration Realtime refuses the stream's
+-- postgres_changes subscription, so `GET /api/tower/stream` answers 503 and
+-- the page shows "Live updates paused" and polls every 30 seconds (S-234
+-- DR-1; tested by panel/tests/integration/tower-rollout-order.test.ts). Apply
+-- it before the Wave B panel deploy.
 --
--- Rollback (safe; the page falls back to polling):
+-- Rollback (safe; the page shows "Live updates paused" and polls):
 --   alter publication supabase_realtime drop table public.tower_change_markers;
 -- =====================================================================
 
