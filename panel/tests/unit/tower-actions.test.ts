@@ -111,6 +111,16 @@ describe("tower Server Actions", () => {
       put("lib/reexport.ts", 'export * from "../app/(panel)/tower/actions";');
       put("components/tower/nested/Deep.tsx", 'import "@/components/tower/TowerClient";');
       put("components/tower-track/ResultTrack.tsx", 'import { x } from "@/lib/tower/names";');
+      put(
+        "components/tower-track/nested/Leak.tsx",
+        'import { a } from "@/app/(panel)/tower/actions";',
+      );
+      put("components/tower-track/nested/Ok.tsx", 'import { b } from "../ResultTrack";');
+      put(
+        "components/tower-track/nested/Escape.tsx",
+        'import { c } from "../../tower/TowerClient";',
+      );
+      put("components/tower-track/nested/deeper/Server.ts", '"use server";\nimport "react";');
       const flagged = towerReferences(root)
         .filter((r) => !ALLOWED_FROM.test(r.from))
         .map((r) => r.from)
@@ -118,8 +128,16 @@ describe("tower Server Actions", () => {
       expect(flagged).toEqual([
         "app/(panel)/dev/gallery/page.tsx",
         "app/(panel)/tower/[id]/page.tsx",
+        "components/tower-track/nested/Escape.tsx",
+        "components/tower-track/nested/Leak.tsx",
         "components/tower/nested/Deep.tsx",
         "lib/reexport.ts",
+      ]);
+      // DR-2: the tower-track allowlist walks subfolders too.
+      expect(trackViolations(join(root, "components", "tower-track"))).toEqual([
+        "nested/Escape.tsx imports ../../tower/TowerClient",
+        "nested/Leak.tsx imports @/app/(panel)/tower/actions",
+        "nested/deeper/Server.ts is a server module",
       ]);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -133,19 +151,11 @@ describe("tower Server Actions", () => {
     // route to the actions module, components/tower/, Supabase or the network.
     const root = fileURLToPath(new URL("../../", import.meta.url));
     const dir = join(root, "components", "tower-track");
-    const files = readdirSync(dir).filter((n) => /\.(ts|tsx)$/.test(n));
+    const files = sourceFiles(dir).map((p) => relative(dir, p).split("\\").join("/"));
     expect(files).toEqual(
       expect.arrayContaining(["ResultTrack.tsx", "NotReported.tsx", "HierarchyRow.tsx"]),
     );
-    const allowedImport =
-      /^(react|@\/components\/icons|@\/lib\/tower\/names|@\/lib\/format|\.\/[\w-]+(\.module\.css)?)$/;
-    for (const name of files) {
-      const src = readFileSync(join(dir, name), "utf8");
-      expect(src, `${name} must not be a server module`).not.toMatch(/^\s*["']use server["']/);
-      for (const m of src.matchAll(SPECIFIER)) {
-        expect(m[1], `${name} imports ${m[1]}`).toMatch(allowedImport);
-      }
-    }
+    expect(trackViolations(dir)).toEqual([]);
   });
 
   it("TC-229-22: the dev gallery imports the track components and nothing guarded", () => {
@@ -199,6 +209,40 @@ describe("tower Server Actions", () => {
     for (const fn of Object.values(store)) expect(fn).not.toHaveBeenCalled();
   });
 });
+
+/** Every .ts/.tsx/.js/.jsx/.mjs file under `dir`, recursively. */
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return sourceFiles(p);
+    return /\.(ts|tsx|js|jsx|mjs)$/.test(name) ? [p] : [];
+  });
+}
+
+/** Imports a presentational tower-track file may name besides its own folder. */
+const TRACK_ALLOWED_IMPORT = /^(react|@\/components\/icons|@\/lib\/tower\/names|@\/lib\/format)$/;
+
+/**
+ * Every file under `dir` (recursively) that is a server module or imports
+ * something off the allowlist. A relative import is allowed only when it
+ * resolves inside `dir`. Paths are relative to `dir`, sorted.
+ */
+function trackViolations(dir: string): string[] {
+  const out: string[] = [];
+  for (const p of sourceFiles(dir)) {
+    const name = relative(dir, p).split("\\").join("/");
+    const src = readFileSync(p, "utf8");
+    if (/^\s*["']use server["']/.test(src)) out.push(`${name} is a server module`);
+    for (const m of src.matchAll(SPECIFIER)) {
+      const spec = m[1]!;
+      const ok = spec.startsWith(".")
+        ? !relative(dir, resolve(dirname(p), spec)).startsWith("..")
+        : TRACK_ALLOWED_IMPORT.test(spec);
+      if (!ok) out.push(`${name} imports ${spec}`);
+    }
+  }
+  return out.sort();
+}
 
 /** Files allowed to reference the tower actions module or components/tower/ (S-220 D-4). */
 const ALLOWED_FROM = /^(app\/\(panel\)\/tower\/[^[\]]*|components\/tower\/[^/]+)$/;

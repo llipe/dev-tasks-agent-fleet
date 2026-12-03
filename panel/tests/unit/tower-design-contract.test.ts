@@ -69,15 +69,16 @@ describe("/DESIGN.md — Control Tower track contract (TC-229-02)", () => {
     expect(durations).toMatch(/floor/i);
   });
 
-  it("the newest changelog row (highest version) names S-229", () => {
-    const rows = design
-      .split("\n")
-      .map((l) => l.match(/^\| (\d+)\.(\d+)\s+\|/))
-      .filter((m): m is RegExpMatchArray => m !== null);
-    const newest = rows.reduce((a, b) =>
-      Number(b[1]) * 1000 + Number(b[2]) > Number(a[1]) * 1000 + Number(a[2]) ? b : a,
-    );
-    expect(newest.input).toContain("S-229");
+  it("a changelog row names S-229, whichever row is newest", () => {
+    // Later stories add their own rows, so this never depends on the newest one.
+    const rows = design.split("\n").filter((l) => /^\| \d+\.\d+\s+\|/.test(l));
+    expect(rows.some((r) => r.includes("S-229"))).toBe(true);
+  });
+
+  it("the S-229 track sections exist", () => {
+    for (const h of [/Result track/i, /Hierarchy row/i, /Not reported/i, /Stale treatment/i]) {
+      expect(section(h), String(h)).not.toBe("");
+    }
   });
 });
 
