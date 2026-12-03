@@ -60,7 +60,7 @@ either fails.
 | 1        | Deterministic foundations | Unit tests and schema/contract assertions with no network, database, or wall-clock dependency.                                    | configured — `dependency-update`, `security-analyst`, and `code-review` `tests/unit/` (pytest `unit` marker); `panel` Vitest `unit` project (`panel/tests/unit/`). |
 | 2        | Constrained model/tool    | CLI, filesystem, subprocess, component, and fixture tests with external providers replaced by deterministic fixtures or stubs. | configured — `dependency-update` and `security-analyst` `tests/component/` (pytest `component` marker; `security-analyst`'s mock `subprocess.run` for all five scanners and drive `main.invoke()` end to end); `code-review` `tests/integration/` (pytest `integration` marker; drives `main.invoke()` against a reporter sink with the `requests` transport stubbed, and context assembly — `context/diff.py` from S-206, `context/issues.py` and `context/spec.py` from S-207, and the S-209 prompt built on top of them — through the real `GitHubClient` over recorded fixtures (`sample-pr` with a hand-written golden diff; `issue-315` with the #315 issue shape and the webhook-triggers spec), and from S-213 the whole pipeline through `tests/helpers/pipeline_run.py`, with `FakeAnthropic` since S-216); `panel` Vitest `component` project (`panel/tests/component/`, jsdom, mocked externals). |
 | 2.5      | Integration               | Real database, migrations, RLS, and schema contracts without a mocked data layer.                                                 | **configured** — `panel` Vitest `integration` project (`panel/tests/integration/`), against a real local Postgres brought up by the Supabase CLI (`supabase start` / `supabase db reset`). Docker-gated via `panel/tests/integration/db.ts` (`probeLocalDb`); see CI-vs-local gating below. Not applicable to `dependency-update` (no owned database) or the CDK package. |
-| E2E      | End-to-end                | Playwright full-stack browser scenarios.                                                                                          | **configured** — `panel/playwright.config.ts` + `panel/tests/e2e/` (retries 0, one worker, headless in CI, `webServer` = `next dev`), driving the browser against the real local Supabase stack with AgentCore stubbed at the HTTP boundary. |
+| E2E      | End-to-end                | Playwright full-stack browser scenarios.                                                                                          | **configured** — `panel/playwright.config.ts` + `panel/tests/e2e/` (retries 0, one worker, headless in CI, `webServer` = `pnpm exec next build && pnpm exec next start --port 3100`, a production build, not `next dev`), driving the browser against the real local Supabase stack with AgentCore stubbed at the HTTP boundary. |
 | Contract | Contract validation       | `dt verify` API-spec diff, impact, and drift checks.                                                                              | not configured; no repository API spec (`panel` has no OpenAPI surface yet). |
 | 3        | Product evaluation        | Semantic or groundedness evaluation for LLM features.                                                                             | not configured — `dependency-update`'s `fix_agent.py` uses an LLM (`strands-agents`); the code path is tested (mocked model), output quality is not evaluated. Not applicable to `panel`. |
 | 4        | Human evaluation          | Human review and safeguard gates.                                                                                                 | manual only — PR review is the enforcement backstop. |
@@ -117,6 +117,123 @@ Tests for `panel` live under `panel/tests/` in four directories:
 `server-only` import guard so server modules can run under the Vitest `node`
 environment; the real guard still fires in `next build`). `tests/helpers/`
 holds shared test utilities.
+
+The panel's GitHub read path (repository knowledge views, from S-220 / #514)
+is tested without network access through three shared helpers, one fake per
+boundary: `tests/helpers/github-fake.ts` (the one injectable `fetch` fake for
+GitHub: a route table, a call recorder, and `hangUntilAborted` /
+`deferredResponder` faults), `tests/helpers/secrets-fake.ts` (an in-memory
+`SecretReader` with a call recorder and a failure switch), and
+`tests/helpers/log-capture.ts` (captures the injected logger and every
+`console` level, so secrecy tests can assert a sentinel never reaches a log
+line). Fakes answer only with the recorded GitHub shapes in
+`tests/fixtures/github/` (CT-03). These tests live under
+`tests/unit/github/` (Vitest collects only `tests/{unit,component,integration}`).
+The token-scope property tactic RT-04 (`tests/unit/github/scope.property.test.ts`)
+uses `tests/helpers/prng.ts` with seed 514001; replay it with
+`TEST_SEED=<seed> pnpm --filter panel exec vitest run tests/unit/github/scope.property.test.ts -t "RT-04"`.
+
+The artifact reader (S-221 / #515: `lib/github/client.ts`,
+`lib/knowledge/{reader,lru,staleness,caps}.ts`) is tested under
+`tests/unit/knowledge/` and `tests/unit/github/client.test.ts` with the same
+`fetch` fake, through `tests/helpers/knowledge-harness.ts` (an injected clock, a
+recording token source, `[knowledge]` log-line parsing, and responders built
+from the recorded `commit-sha-response.txt`, `commits-path-response.json` and
+`compare-response.json` shapes). Timeouts are tested with Vitest fake timers:
+the client arms a plain `setTimeout`, not `AbortSignal.timeout`, so
+`vi.advanceTimersByTimeAsync(10_000)` fires it. Two seeded tactics:
+RT-02 (`lru.property.test.ts`, seed 515001) and RT-03
+(`staleness-rule.property.test.ts`, seed 515002); replay with
+`TEST_SEED=<seed> pnpm --filter panel exec vitest run tests/unit/knowledge/<file> -t "<RT-id>"`.
+
+The graph route (S-224 / #518: `lib/knowledge/{graph,route-guards}.ts`,
+`lib/schema/graph-v1.schema.json`) is tested at Layer 1 in
+`tests/unit/knowledge/graph-schema.test.ts` and at Layer 2 in
+`tests/unit/api/graph-route.test.ts`, which calls the handler factory with a
+fake session and repository lookup over the real reader and the same `fetch`
+fake. The shared session/id/SHA checks have their own tests in
+`tests/unit/knowledge/route-guards.test.ts`. Graph fixtures live in
+`tests/fixtures/graph/` (provenance in its `README.md`); they are real
+graphify 0.9.120 output, listed in `.prettierignore` so they stay
+byte-identical, and `tests/helpers/graph-fixtures.ts` loads them. Regenerate
+`graphify-0.9.120-fixture.json` whenever the graphify pin is raised (CT-02).
+The randomized tactic RT-06 (`graph-schema.property.test.ts`, seed 518001)
+replays the same way.
+
+The repository page (S-225 / #519: `app/(panel)/repositories/[id]/page.tsx`,
+`components/{Tabs,ArtifactState}.tsx`, `components/repositories/RepositoryTabs.tsx`,
+`lib/domain/repository-tab.ts`, `lib/knowledge/artifact-state.ts`) is tested at
+Layer 2 in `tests/component/repository-page.test.tsx`, which awaits the async
+server component with `next/navigation`'s `notFound` mocked to throw, fake
+`@/lib/supabase/queries` reads and a fake `@/lib/knowledge/reader`, then renders
+the result. Deferred promises prove the HEAD and runs reads start before either
+resolves (TC-225-18), and a sentinel scan of the static HTML and of every prop in
+the returned element tree keeps tokens, key ARNs and installation ids out
+(TC-225-19). Panels other than the selected one carry `hidden`, so queries into
+them pass `{ hidden: true }`. `Tabs`, `ArtifactState`, `RepositoryTabs` (with a
+`history.replaceState` spy) and the `RepositoryTable`/`Sidebar` additions have
+their own component tests; the graph envelope mapping (CT-04) is Layer 1 in
+`tests/unit/knowledge/artifact-state.test.ts`, and the inline route config is a
+static read in `tests/unit/pages/repository-page-static.test.ts`. The randomized
+tactic RT-08 (`tests/component/tab-param.property.test.ts`, seed 519001)
+replays the same way. Layer 2.5 TC-225-09 extends
+`tests/integration/filtered-runs.test.ts`. The Wave B real-server scenarios
+(E2E-B-03, -05…-09, and the graph route's 404 for an unknown repository) are in
+`tests/e2e/repository-wave-b.spec.ts`; they need no GitHub stub, and E2E-B-06
+relies on the `webServer`'s fake AWS credentials making the key read fail. Its
+1,024 px check (E2E-B-05, D-35) measures `document.documentElement`, so an
+absolutely positioned element outside a scroll container fails it.
+
+The field-guide route (S-223 / #517: `lib/knowledge/{field-guide,capability,path,csp,content-type}.ts`,
+the route under `app/api/repositories/[id]/field-guide/[sha]/[...path]/`, and the
+full-screen opener `app/(panel)/repositories/[id]/field-guide/open/route.ts`) is
+tested at Layer 1 in `tests/unit/knowledge/{capability,path,csp,content-type}.test.ts`
+(the PT path table, the D-23/D-34 CSP snapshot, the extension map, and the D-38
+capability with an injected key and clock; RF-02 counts code points, prefix not
+counted) and at Layer 2 in `tests/unit/api/field-guide-route.test.ts` and
+`field-guide-open.test.ts` (the handler factories with a fake session, a fake
+repository lookup and either a stub reader or the real reader over the GitHub
+`fetch` fake). The capability matcher exemption is in `tests/unit/proxy-matcher.test.ts`
+(TC-223-40 rows) and RT-05 P5/P6. Security-negative completion-gate additions
+(QA-223-01…09: hostile upstream headers never reach the client, no capability on any
+outcome, the route-level skew bound, replay onto another existing repository or SHA, no
+session fallback when the key is missing, a throwing verifier, the opener's fail-closed
+and same-origin redirect, and the opener path staying behind the matcher) are in
+`tests/unit/api/field-guide-capability-negative.test.ts`. Seeded tactics: RT-01
+(`tests/unit/knowledge/path.property.test.ts`, seed 517001) and RT-07
+(`tests/unit/api/field-guide-route.property.test.ts`, seed 517002), replayed the same
+way. Real-server rows (E2E-B-01, -02, -04, TC-223-24, TC-223-43 and the S-222
+path-normalisation carry-over, including escapes around the `~cap.` prefix) are in
+`tests/e2e/repository-wave-b.spec.ts`; they send raw paths with `node:http`, need no
+GitHub stub, and record Next's own answers where the request ends before the handler
+(RF-01: dot segments are normalised before routing, `\` and `//` get a 308, and a
+malformed escape such as `%zz` gets Next's 500 on every dynamic route).
+
+TC-223-42 (`tests/e2e/frame-assets.spec.ts`, formerly the TC-223-29 spike; `chromium`
+and `webkit` projects) drives the real route through the capability URL and is gated
+by `FIELD_GUIDE_E2E=1`, because the server under test must have its GitHub and
+Secrets Manager calls answered by `tests/e2e/fixtures/github-stub.preload.mjs`:
+
+```
+FIELD_GUIDE_GITHUB_STUB=1 FIELD_GUIDE_GITHUB_LOG=/tmp/gh.log \
+  NODE_OPTIONS="--import $PWD/tests/e2e/fixtures/github-stub.preload.mjs" \
+  node node_modules/next/dist/bin/next start --port 3100 > /tmp/server.log 2>&1 &
+FIELD_GUIDE_E2E=1 FIELD_GUIDE_SERVER_LOG=/tmp/server.log FIELD_GUIDE_GITHUB_LOG=/tmp/gh.log \
+  pnpm exec playwright test tests/e2e/frame-assets.spec.ts
+```
+
+Start the server with `node …/next` directly, not `pnpm exec`: the wrapper process
+inherits `NODE_OPTIONS` too. The spec seeds its own installation and repository rows
+unless `FIELD_GUIDE_REPO_ID` names one, serves the fixture in
+`tests/e2e/fixtures/field-guide-frame/`, and needs `SUPABASE_SERVICE_ROLE_KEY` in the
+runner to mint a capability that expires during the test. `FIELD_GUIDE_SERVER_LOG`
+and `FIELD_GUIDE_GITHUB_LOG` are required when the spec runs: a missing log, or one
+without a `[field-guide]` (server) or `/contents/docs/field-guide/` (GitHub) line,
+fails the test instead of skipping the no-capability-in-logs check. The guide's own
+font is asserted to load (D-39: a capability-authorised font 200 carries
+`Access-Control-Allow-Origin: *`).
+
+**Opt-in and browser coverage (S-223, DR-01 and DR-09).** TC-223-42 never runs in CI: `.github/workflows/ci.yml` does not set `FIELD_GUIDE_E2E`, so the spec is skipped there, and the `test:e2e` run reports it as skipped. The `webkit` project in `panel/playwright.config.ts` has **not been run** on any machine; a WebKit run of `frame-assets.spec.ts` is open before the Wave B release. The one recorded TC-223-42 run was Chromium, against a scratch harness outside the repository rather than the committed global setup, and it has not been re-run against a real local Supabase stack.
 
 Tests for `dependency-update` live in `tests/unit/` and `tests/component/`
 (pytest markers), with shared fixtures centralized in `tests/conftest.py`;

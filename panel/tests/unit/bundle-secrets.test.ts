@@ -92,6 +92,18 @@ describe.skipIf(!build.ok)("panel bundle — no service role key in client chunk
     const leaking = files.filter((f) => readFileSync(f, "utf8").includes(IDENTIFIER));
     expect(leaking, `identifier leaked into: ${leaking.join(", ")}`).toHaveLength(0);
   });
+
+  // TC-220-23 (S-220, #514): the GitHub token-minting path is server-only. No
+  // client-served file may name the mint endpoint, a private-key header, the
+  // minting module, or the Secrets Manager service.
+  it.each(["access_tokens", "BEGIN RSA PRIVATE KEY", "app-token", "secretsmanager"])(
+    "no client-served file contains %s",
+    (needle) => {
+      const files = walkFiles(staticDir);
+      const leaking = files.filter((f) => readFileSync(f, "utf8").includes(needle));
+      expect(leaking, `${needle} leaked into: ${leaking.join(", ")}`).toHaveLength(0);
+    },
+  );
 });
 
 if (!build.ok) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/Button";
@@ -42,6 +43,10 @@ import styles from "./RepositoryTable.module.css";
  *
  * No "restore" affordance exists anywhere in this component (AC6 — the
  * confirmed, accepted v1 limitation; reversal requires a direct DB action).
+ *
+ * S-225 (issue 519, D-28): the name cell links to the repository page
+ * `/repositories/{id}`. Only the name is a link; the Archive control stays in
+ * its own cell, so it never navigates.
  */
 export interface RepositoryTableProps {
   rows: RepositoryRow[];
@@ -80,7 +85,11 @@ export function RepositoryTable({ rows }: RepositoryTableProps) {
       <tbody>
         {rows.map((row) => (
           <tr key={row.id} className={styles.row}>
-            <td className={`${styles.cell} ${styles.fullName}`}>{row.full_name}</td>
+            <td className={`${styles.cell} ${styles.fullName}`}>
+              <Link href={`/repositories/${row.id}`} className={styles.nameLink}>
+                {row.full_name}
+              </Link>
+            </td>
             <td className={`${styles.cell} ${styles.branch}`}>{row.default_branch}</td>
             <td className={styles.cell}>
               <Tag variant={row.is_enabled ? "accent" : "neutral"} size="sm">

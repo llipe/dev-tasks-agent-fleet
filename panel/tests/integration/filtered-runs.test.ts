@@ -542,6 +542,38 @@ describe.skipIf(!runSuite)("panel Layer 2.5 — getFilteredRuns / getRunStatusCo
     );
     expect(result.rows.map((r) => r.id)).toEqual([runId]);
   });
+
+  it("the repository page's read (repositoryId, no agent) returns exactly that repository's runs (S-225, TC-225-09)", async () => {
+    const slugA = `filt-page-a-${randomUUID()}`;
+    const slugB = `filt-page-b-${randomUUID()}`;
+    let repoAId = "";
+    const expected: string[] = [];
+    await withDb(async (c) => {
+      const agentA = await insertAgent(c, slugA);
+      const agentB = await insertAgent(c, slugB);
+      repoAId = await insertRepository(c, `org/page-a-${randomUUID()}`);
+      const repoBId = await insertRepository(c, `org/page-b-${randomUUID()}`);
+      // A's runs from two agents (one repository spans several agents, D-28).
+      expected.push(
+        await insertRun(c, agentA, { status: "succeeded", minutesAgo: 5, repositoryId: repoAId }),
+      );
+      expected.push(
+        await insertRun(c, agentB, { status: "failed", minutesAgo: 6, repositoryId: repoAId }),
+      );
+      // B's runs and runs with no repository must never appear.
+      await insertRun(c, agentA, { status: "succeeded", minutesAgo: 7, repositoryId: repoBId });
+      await insertRun(c, agentB, { status: "succeeded", minutesAgo: 8, repositoryId: null });
+    });
+
+    const result = await getFilteredRuns(
+      client(),
+      baseFilter({ agentSlug: null, repositoryId: repoAId }),
+      25,
+    );
+    expect(result.totalCount).toBe(2);
+    expect(result.rows.map((r) => r.id)).toEqual(expected);
+    expect(new Set(result.rows.map((r) => r.repository_id))).toEqual(new Set([repoAId]));
+  });
 });
 
 if (!runSuite) {

@@ -2,11 +2,14 @@
 name: runbook-webhook-rules
 trigger: Writing or debugging a webhook rule in /webhooks (events, conditions, repository source, payload parameters)
 owner: operator (repository owner)
-last_verified: 2026-10-21 — behavior checked against panel/lib/domain/webhook-routing.ts, webhook-resolve.ts and webhook-rule-save.ts on main (08a2ded)
+last_verified: 2026-10-21
 related: ["panel/lib/domain/webhook-routing.ts", "panel/lib/domain/webhook-resolve.ts", "panel/lib/domain/webhook-rule-save.ts", "docs/runbooks/webhook-deployment.md"]
 ---
 
 # Webhook rules: conditions and configuration
+
+> **Verification record:** behavior checked against panel/lib/domain/webhook-routing.ts, webhook-resolve.ts and webhook-rule-save.ts on main (08a2ded)
+
 
 How a rule on `/webhooks/<endpoint>` decides whether a delivery starts a run, and what each
 field accepts. For creating endpoints, secrets and the GitHub registration, see

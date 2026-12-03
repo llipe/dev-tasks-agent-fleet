@@ -27,6 +27,8 @@
 | 1.19    | 2026-12-03 | **§5.10 Control Tower, Wave B live updates** (Story S-232 / issue #500, spec §9, §10.3; control-tower D-24, D-84, D-86). A pushed change reaches an open `/tower` page without a reload, so the section gains a **Live updates** paragraph: while the stream is down, a `role="status"` banner under the header, *Live updates paused. Checking for changes every 30 seconds; the page reconnects when it can.*, on a 10% `--st-timeout` tint (the §5.9 banner shape); it goes when the stream resumes. A live read that fails keeps the block's last data and adds a `role="status"` line under the card stats in `--st-fail` 12px, the message (*Could not refresh this repository. Showing the last data received.*, or *This repository is no longer registered. Reload the page.* after a 404) and *Failed at* the browser-local `HH:MM:SS` (§7.1) in mono `--muted` inside a `<time>`. An ended session is the §5.9 alert banner with a *Sign in again* link (`--color-accent-300`, underlined) to `/login`. A collapsed card updates its stats only; a repository registered after load arrives collapsed. **No new token or component.** | developer |
 | 1.20    | 2026-12-03 | **§3.14 Stale Treatment implemented and §5.10 scope** (Story S-233 / issue #501, spec §10.3, FR-28, FR-31; control-tower D-14, D-15, D-35, D-44, D-88). §3.14 now says what is dimmed: the card's stats and tree, through a `data-stale` wrapper with `display: contents` that redefines `--color-text` and `--faint` as `--muted`, so the metric values and stat labels follow (S-231 DR-4); the head and the settings row are not dimmed; the lowest dimmed pair is 4.58:1. The contract decides staleness, and the never-pushed empty state wins over it. §5.10 gains the per-repository **Recent / Everything** scope, the §5.9 segmented control as a radio group in the expanded card's toolbar, kept in the URL as `scope=<owner/name>~all`; the header's `N repositories · M stale` now follows the live list (S-232 DR-4). **No new token or component**: §2.5 tokens and the §5.9 `.seg` pattern. | developer |
 | 1.21    | 2026-12-03 | S-233 fix round (issue #501, verifier DR-1, DR-2). §5.10 *Live updates*: a quiet page re-reads the list one second after the earliest stale-threshold crossing the summaries allow, and every 10 minutes; the server's `stale` flag still decides. §5.10 *Scope*: after a scope change the block shows the loading line or the error, never the previous scope's tree. No new token or component. | developer |
+| 1.22    | 2026-12-03 | Added the **repository page** (Story S-225 / issue #519, PRD `repo-knowledge-views`; D-05, D-21, D-28, D-35, DF-17, DF-24). New **§3.15 Tabs** (underline tabs on the `--rule` baseline; the active tab takes `--color-text` and a 2px `--color-accent` underline; arrow keys, Home/End and a roving `tabindex`; the tablist scrolls inside its own container) and **§3.16 ArtifactState** (the dashed panel for `not-present`, `too-large`, `unsupported`, `malformed` and the Wave B `pending` placeholder; a solid `--st-fail` tint with Retry and the code in `--faint` mono for `error`). New **§5.6.1 Repository page (`/repositories/[id]`)**: mono breadcrumb, `h1`, stat line, the three tabs with the tab in `?tab=`, the Agent activity run table with the agent column and the unlinked telemetry card, and the 1,024 px width rule. **§5.6**: the repository name now links to the page. **§4.1**: Repositories is active on `/repositories/*`. **§11.2** lists `Tabs` and `ArtifactState`. No new token: dark values only, every colour an existing token or a `color-mix()` of one (D-21). Renumbered from 1.15 when `main` (Control Tower 1.15) was merged in. | developer |
+| 1.23    | 2026-12-03 | Merged `main` (Control Tower Wave B, DESIGN 1.16–1.21) into the repo-knowledge Wave B branch (PR #549). The repository-page row, first numbered 1.16, is now 1.22; its sections moved from §3.11 Tabs and §3.12 Artifact State to **§3.15 Tabs** and **§3.16 Artifact State**, after main's §3.11–§3.14. Point-in-time fidelity reports keep the old numbers. |
 
 ---
 
@@ -429,6 +431,49 @@ A repository whose last accepted push is older than its threshold is **stale** (
 - **What is dimmed (S-233).** The card's body: its stats and its tree (`data-stale` on a `display: contents` wrapper, so layout is unchanged). The head (the name and the pill) and the settings row are not dimmed. The wrapper redefines the two text tokens it dims, `--color-text` and `--faint`, as `--muted`, so every text color written with them follows, the metric values (`.metricValue`) and the stat labels included; nothing is listed selector by selector. Status and accent hues (`Pushes rejected since` in `--st-fail`, links, result nodes, the chosen scope option) keep their color. The lowest dimmed pair is `--muted` on a 14% status-pill tint, 4.58:1.
 - **Who decides.** The read contract's `stale` flag, never the browser (D-35). A repository with no accepted push shows the §5.10 empty state, which wins over stale.
 
+### 3.15 Tabs
+
+`components/Tabs.tsx` (S-225). The `CadencePicker` tablist pattern (`role="tablist"`,
+`role="tab"`, `aria-selected`) extracted into one shared, controlled component.
+
+- **Look:** underline tabs, `400 12.5px var(--font-body)`, padding `8px 10px 9px`, gap
+  `--space-2`. Inactive tabs are `--muted` (hover `--color-text`); the active tab is
+  `--color-text` with a `2px solid var(--color-accent)` underline sitting on the
+  `1px var(--rule)` baseline (drawn as an inset shadow, so the underline is never
+  clipped). Focus uses the global `:focus-visible` ring (§6.4).
+- **Keyboard:** ArrowRight / ArrowLeft move focus and selection, wrapping at the ends;
+  Home / End jump to the first / last tab. Only the selected tab is in the tab order
+  (roving `tabindex`). Each tab `aria-controls` its `tabpanel`, which is
+  `aria-labelledby` the tab.
+- **Panels:** every panel is rendered; unselected ones carry `hidden`. The panel has
+  `--space-6` top padding.
+- **Width:** the tablist sits in its own `overflow-x: auto` container, so tabs that do
+  not fit scroll inside it and never widen the page (D-35).
+- **State:** controlled. The caller decides where the selection lives; the repository
+  page keeps it in `?tab=` (§5.6.1).
+
+`CadencePicker`'s segmented control (§5.7.2) keeps its own look; it is a choice
+control without panels, not a tab set.
+
+### 3.16 Artifact State
+
+`components/ArtifactState.tsx` (S-225, FR-10). The one empty/error state for an
+artifact tab (Field guide, Dependency graph). Every variant is a column with a
+`500 13.5px var(--font-heading)` heading, `12.5px/1.55` `--muted` body copy (max
+`64ch`) and paths in `--mono` `--color-text`, padded `28px 20px`, radius `10px`.
+
+| Variant | Role | Border | Heading | Body |
+|---|---|---|---|---|
+| `not-present` | `status` | `1px dashed var(--rule)` | "Not generated yet" | Names the expected path (`docs/field-guide/index.html`, `docs/graph/graph.json`) and links the `repo-knowledge` skill in `llipe/dev-tasks` (`--color-accent-300`, hover `--color-accent-400`, opens a new tab). No Retry. |
+| `too-large` | `status` | dashed `--rule` | "Too large to show" | `15.0 MiB (15,728,641 bytes)`: one decimal in MiB, then the exact count; the limit when known. |
+| `unsupported` | `status` | dashed `--rule` | "Unsupported format" | "Found schema version {found}; this panel supports version(s) {list}." |
+| `malformed` | `status` | dashed `--rule` | "Could not read this file" | "Validation failed at {path}" (`the document root` for an empty path). |
+| `error` | `alert` | `1px solid` `--st-fail` at 45%, background `--st-fail` at 6% | "Could not load" | One plain sentence, a secondary `sm` **Retry** button (re-runs the server render) and the stable code in `--faint` `10.5px` mono `<small>`. |
+| `pending` | `status` | dashed `--rule` | "{Artifact} viewer not available yet" | Wave B only: the short HEAD SHA and "The viewer ships in a later release." S-226/S-227 remove it. |
+
+`not-present` and `error` never share a heading or a role, so "nothing there" is
+never read as "could not look" (AC-2). Every value renders as text.
+
 ---
 
 ## 4. Layout Architecture
@@ -467,7 +512,7 @@ Visibility: **Log out renders only when the request is authenticated, and is abs
 
 As of Control Tower Wave A (§5.10), **seven of the nine primary nav items are
 live links**: Agents (since S-101), **All runs** (S-146, §5.2a), **Repositories**
-(S-147, §5.6), **Schedules** (§5.7, `CalendarDots`), **Webhooks** (S-176, §5.9,
+(S-147, §5.6; active on `/repositories/*` since S-225, §5.6.1), **Schedules** (§5.7, `CalendarDots`), **Webhooks** (S-176, §5.9,
 `WebhooksLogo`, right after Schedules), **Notifications** (§5.8, `Bell`,
 carrying the unread badge) and **Control Tower** (S-226, §5.10, `Broadcast`,
 right after Notifications; current on `/tower` and below). **Two remain
@@ -612,6 +657,39 @@ A single server-rendered screen (`app/(panel)/repositories/page.tsx`) composed o
 Sidebar: the "Repositories" item (§4.1) flips from a `DisabledNavItem` to a live `NavItem` linking to `/repositories`, using the same `GitBranch` icon it already had while disabled.
 
 Styling is token-only CSS Modules, following the established grid/spacing/color-token set (`--space-*`, `--rule`, `--faint`, `--muted`, `--color-text`, `--st-fail`, `--st-ok`) — no new token introduced. No new component was built either: `RepositoryTable` and `AddRepositoryForm` are new FILES, but every visual primitive inside them (`Tag`, `Input`, `Button`, `KLabel`) already existed.
+
+#### 5.6.1 Repository page (`/repositories/[id]`)
+
+Story S-225 (D-05, D-28). Reached from the repository name in the §5.6 list, which is
+now a link (`--color-text`, hover `--color-accent-300` underlined); the Archive button
+stays in its own cell and never navigates. The Sidebar Repositories item is active on
+`/repositories` and `/repositories/*` (§4.1).
+
+- **Header:** a mono breadcrumb `Repositories / {full_name}` (`11.5px --faint`, the link
+  in `--color-accent-300`, the current item `aria-current="page"`), the full name as
+  `h1` (`500 21px/1.2 var(--font-heading)`, wrapping anywhere for long names) and a
+  `12px --faint` mono stat line `default branch {branch} · enabled|disabled`. A
+  disabled repository renders like an enabled one.
+- **Tabs (§3.15):** Field guide, Dependency graph, Agent activity, labelled
+  "Repository views". The selection is in `?tab=guide|graph|activity` (default
+  `guide`; any other value falls back to `guide`); a switch rewrites the URL without
+  adding history, and a reload keeps it.
+- **Field guide and Dependency graph:** an `ArtifactState` (§3.16). In Wave B this is
+  `pending` once the default branch's HEAD resolves, `not-present` for a guide folder
+  with no commit, and `error` with its code when GitHub or the credentials fail. The
+  viewers (S-226, S-227) add their own sections here.
+- **Agent activity:** the §5.2a run table with the Agent column, newest 25, inside an
+  `overflow-x: auto` container (which is also the positioning context for the table's
+  visually hidden header cell). The table has a `980px` floor so the flexible
+  Repository column never collapses; at 1,024 px it scrolls inside its container. More
+  runs add a `12px --color-accent-300` "View all {n} runs in All runs" link to
+  `/runs?repo={id}`. No runs: the dashed empty panel with `KLabel` "No runs for this
+  repository yet". Last, a `--color-surface` card with a `--rule` border reading
+  exactly "Workflow telemetry — not yet collected. Planned in a separate PRD.", with no
+  link until that PRD exists (FR-4).
+- **Width (D-35):** designed for the panel's 1,024 px minimum (§9). Every block has
+  `min-width: 0`; the tabs and the run table scroll inside their own containers, and
+  nothing scrolls the page sideways. Narrower widths stay undefined.
 
 ### 5.7 Schedules (`/schedules`)
 
@@ -1312,6 +1390,8 @@ The prototype maps cleanly to a small component set:
 | `ResultTrack` (§3.11) | label, names: {key, label}[], cells: {key → cell \| null}, gapLabels: (string \| null)[], mergeLast |
 | `HierarchyRow` (§3.12) | name, header, children (none = leaf), open, defaultOpen, onOpenChange |
 | `NotReported` (§3.13) | what (optional qualifier: `reason`, `title`) |
+| `Tabs` | label, idPrefix, items: {id, label, panel}[], selected, onSelect (§3.15) |
+| `ArtifactState` | variant (not-present/too-large/unsupported/malformed/error/pending) + its fields (§3.16) |
 
 ### 11.3 Key Behavioral Contracts
 

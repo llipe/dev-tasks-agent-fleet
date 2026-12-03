@@ -1,5 +1,5 @@
 ---
-name: runbook-ci-quality-gates
+name: runbook-triage-ci-quality-gates
 trigger: A CI run on a PR or push to `main` or an `integration/**` branch is red, or CI did not run on such a PR
 owner: operator
 last_verified: never (trigger change not yet exercised; first run is the PR that adds this runbook)

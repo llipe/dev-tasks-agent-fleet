@@ -4,6 +4,8 @@
 
 Accepted
 
+**See also:** [ADR-012](ADR-012-field-guide-capability-url.md) adds one exemption to the `proxy.ts` matcher: capability-URL paths on the field-guide route skip the session gate and are verified by that route instead. The "same `config.matcher`" rule above is therefore no longer the whole matcher. This ADR's decision is unchanged.
+
 ## Context
 
 The panel's single authorization chokepoint shipped (Story S-117, ADR-007) as
