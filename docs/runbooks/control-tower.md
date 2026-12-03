@@ -1,9 +1,9 @@
 ---
 name: runbook-control-tower
-trigger: Registering a repository with the Control Tower, rotating or revoking its token, checking that the ingest endpoint accepts a push, reading the push counters, a repository shown as stale, a release-gate failure on check 7 or 8, or the first live run of the tower-prune job
+trigger: Registering a repository with the Control Tower, rotating or revoking its token, checking that the ingest endpoint accepts a push, reading the push counters, a repository shown as stale, a release-gate failure on check 7 or 8, the first live run of the tower-prune job, checking the Realtime publication, the Live updates paused banner on /tower, or rolling back the Realtime publication migration
 owner: operator (repository owner)
 last_verified: never (written with S-227 before Wave A went live; the first live run is S-228)
-related: ["scripts/verify-panel-auth.sh", "panel/scripts/panel-auth-check.mjs", "docs/reference/tower-ingestion-contract.md", "docs/reference/tower-read-contract.md", "panel/tests/fixtures/tower/", "supabase/migrations/20261201124000_tower_prune.sql", "supabase/migrations/20261201121000_tower_config.sql", ".github/workflows/ci.yml"]
+related: ["scripts/verify-panel-auth.sh", "panel/scripts/panel-auth-check.mjs", "docs/reference/tower-ingestion-contract.md", "docs/reference/tower-read-contract.md", "panel/tests/fixtures/tower/", "supabase/migrations/20261201124000_tower_prune.sql", "supabase/migrations/20261201121000_tower_config.sql", ".github/workflows/ci.yml", "supabase/migrations/20261203130000_tower_realtime.sql", "panel/app/api/tower/stream/route.ts", "panel/lib/tower/stream.ts"]
 ---
 
 # Runbook — Control Tower (Wave A)
@@ -12,7 +12,9 @@ How to operate the Control Tower on a running panel: register a repository
 and store its token, rotate or revoke the token, send a hand-made push with
 `curl`, read the push counters, find out why a repository shows as stale, and
 run the retention job for the first time. It also explains the two release-gate
-checks the tower adds to `scripts/verify-panel-auth.sh`.
+checks the tower adds to `scripts/verify-panel-auth.sh`, and (Wave B) how to
+check the Realtime publication behind live updates, what "Live updates paused"
+means, and how to roll the publication back.
 
 **This runbook deploys nothing.** It assumes the tower migrations are applied
 and a panel build with the tower routes is running. The live database push and
@@ -281,6 +283,69 @@ Anything else, a 5xx or a timeout fails the gate. The verdict logic is
 `checkTowerReadRejected`); CI runs its unit tests in the step
 "Auth-gate parser test (S-122, S-227)".
 
+### 8. Live updates and the Realtime publication (Wave B)
+
+`/tower` updates without a reload through `GET /api/tower/stream`
+(contract: [tower read contract, "Stream"](../reference/tower-read-contract.md)).
+The panel subscribes to Realtime changes on `public.tower_change_markers` with
+the service role and relays only `{repository, seq}` to the logged-in page.
+Migration `supabase/migrations/20261203130000_tower_realtime.sql` adds that
+table, and no other tower table, to the `supabase_realtime` publication.
+
+**Check the publication** (read-only):
+
+```sql
+select schemaname, tablename
+  from pg_publication_tables
+ where pubname = 'supabase_realtime'
+   and tablename like 'tower\_%'
+ order by tablename;
+```
+
+Expected: exactly one row, `public | tower_change_markers`. No row means the
+migration is not applied (the page only polls). Any other `tower_*` table is a
+leak of tower content to Realtime subscribers: remove it at once with
+`alter publication supabase_realtime drop table public.<table>;` and escalate.
+
+**"Live updates paused"** is the banner `/tower` shows when its stream is not
+open. The page keeps working: it reads the repository list every 30 seconds,
+reads again the expanded trees whose summary changed, and retries the stream at
+each poll. When the stream opens again the banner goes and the page reads the
+list once to catch up. Data is at most about 30 seconds old meanwhile. Causes,
+in the order to check them:
+
+1. **Realtime is down or unreachable** from the panel. The stream answers
+   `503 {"error":"STREAM_UNAVAILABLE"}` (no `SUBSCRIBED` within 10 s). Check
+   the project's status in the Supabase dashboard (Realtime service) and the
+   panel log for `tower_stream_error` lines; their `error` is the channel
+   status (`CHANNEL_ERROR`, `TIMED_OUT`, `CLOSED`) or `SUBSCRIBE_TIMEOUT`.
+   ```bash
+   curl -sS -o /dev/null -w '%{http_code}\n' -b "<session cookie>" "$PANEL/api/tower/stream" --max-time 15
+   ```
+   With a session cookie copied from the browser, `200` (the stream, cut by
+   `--max-time`) means the route is healthy; `503` means Realtime. Never paste
+   the cookie anywhere but this shell.
+2. **The publication is missing** (query above returns no row): the stream
+   opens but never signals, so the banner does not show; changes arrive only
+   when the user reloads. Apply the migration through `infra-engineer`.
+3. **A proxy or network cuts the connection.** The stream sends a
+   `: heartbeat` comment every 25 seconds; an intermediary idling out sooner
+   drops it and the page falls back. Look for repeated `tower_stream_open` /
+   `tower_stream_close` pairs in the panel log.
+4. **`tower_stream_lookup_failed`** lines (`LOOKUP_ERROR` or
+   `LOOKUP_TIMEOUT`) mean a repository-name lookup failed or took more than
+   5 seconds; that one signal is dropped, the stream goes on, and the next
+   poll or push corrects the page. Many of them point at the database, not
+   Realtime.
+
+**Signed out.** A 401 from the list, a tree or the stream's poll fallback
+shows "Your session has ended" with a sign-in link, and the page stops polling
+and retrying the stream until it is reloaded. That is expected after a session
+expires; it is not a Realtime fault.
+
+The stream's log lines carry only an event name and an error name, never a
+repository, an id or a cookie.
+
 ## Verification
 
 - Section 1: the card for the repository exists and shows "No accepted push
@@ -297,6 +362,9 @@ Anything else, a 5xx or a timeout fails the gate. The verdict logic is
   count fell by the matching returned count. After a paused apply,
   `select jobname, active from cron.job where jobname = 'tower-prune'` shows
   `active = true` again.
+- Section 8: the publication query returns exactly `public |
+  tower_change_markers`; with `/tower` open, a push updates the page within a
+  few seconds and no "Live updates paused" banner shows.
 - Section 7: the gate prints `tower ingest → handler 401, tower read → 401`
   and `RELEASE ALLOWED`.
 
@@ -318,6 +386,13 @@ Anything else, a 5xx or a timeout fails the gate. The verdict logic is
   additive; removing the sidebar entry and the route-policy line hides the
   feature (spec §15).
 
+- **Realtime publication migration** (`20261203130000_tower_realtime.sql`):
+  safe, no data changes.
+  `alter publication supabase_realtime drop table public.tower_change_markers;`
+  The stream then never signals and `/tower` only refreshes on reload or its
+  poll fallback; run the section 8 query to confirm no `tower_*` row remains.
+  Re-apply by re-running the migration (it is idempotent).
+
 ## Escalation
 
 The repository owner. Bring, without any token or `Authorization` value: the
@@ -325,4 +400,5 @@ repository name, the time range, the card's fields (section 4), the output of
 the counters query, the `tower_ingest` log lines for that period (they carry
 status, outcome, repository id and `push_id` only), the CLI version and its
 output, and for section 6 the dry-run counts. For a gate failure, bring the
-gate's full output.
+gate's full output. For live updates (section 8), bring the publication query
+output and the `tower_stream_*` log lines for the period.

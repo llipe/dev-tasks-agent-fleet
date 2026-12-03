@@ -133,3 +133,25 @@ export function towerTreeErrorMessage(status: number): string {
   if (status === 404) return "This repository is no longer registered. Reload the page.";
   return "Could not load the hierarchy. Try again.";
 }
+
+// ---------------------------------------------------------------------------
+// S-232 (#500) — live updates
+// ---------------------------------------------------------------------------
+
+/** The banner while the stream is down (S-232-AC-6, D-24). */
+export const TOWER_LIVE_PAUSED =
+  "Live updates paused. Checking for changes every 30 seconds; the page reconnects when it can.";
+
+/** The page-level message when a read answers 401 (D-86, EC-54). */
+export const TOWER_SESSION_ENDED = "Your session has ended, so this page has stopped updating.";
+
+/**
+ * The message for a live refetch that failed while the block keeps its last
+ * good data (S-232-AC-5), by HTTP status (0: no response or an unreadable
+ * body). A 404 shows the repository as removed (D-86, EC-53).
+ */
+export function towerRefreshErrorMessage(status: number): string {
+  if (status === 404) return "This repository is no longer registered. Reload the page.";
+  if (status === 401) return "Your session has ended. Sign in again to refresh.";
+  return "Could not refresh this repository. Showing the last data received.";
+}

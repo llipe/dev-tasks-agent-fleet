@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/Button";
@@ -17,12 +17,15 @@ import {
 } from "@/app/(panel)/tower/actions";
 import type { TowerHideTarget } from "@/lib/domain/tower-hide";
 import type { TowerTreeView } from "@/lib/tower/page-data";
-import type { RepositoryTreeBody } from "@/lib/tower/read";
+import type { RepositoryListBody, RepositorySummary, RepositoryTreeBody } from "@/lib/tower/read";
 import {
   TOKEN_PLACEHOLDER,
+  TOWER_LIVE_PAUSED,
+  TOWER_SESSION_ENDED,
   towerErrorMessage,
   towerHideErrorMessage,
   towerLoginLine,
+  towerRefreshErrorMessage,
   towerTreeErrorMessage,
   type TowerRepositoryView,
 } from "@/lib/tower/ui";
@@ -35,11 +38,12 @@ import {
 } from "@/lib/tower/url-state";
 
 import { RegisterRepositoryDialog } from "./RegisterRepositoryDialog";
-import type { TowerTreeState } from "./RepositoryBlock";
+import type { TowerRefreshError, TowerTreeState } from "./RepositoryBlock";
 import { RepositoryList } from "./RepositoryList";
 import { TokenReveal } from "./TokenReveal";
 import { useModalFocus } from "./useModalFocus";
 import { useTowerClock } from "./useTowerClock";
+import { useTowerLive } from "./useTowerLive";
 import styles from "./Tower.module.css";
 
 /**
@@ -70,6 +74,20 @@ import styles from "./Tower.module.css";
  * server's `nowMs` so the first render hydrates, then following the browser's
  * time. Elapsed and waiting tick from it with no refetch (FR-30).
  *
+ * S-232 (issue 500): live updates (spec §9, D-24, D-84, D-86) through
+ * `useTowerLive`. A signal names repositories; once per one-second window the
+ * page reads the list endpoint once (every block's header) and the tree of
+ * each named repository that is expanded, through the same `fetchTree` with
+ * its in-flight de-duplication and fresh follow-up (S-230 DR-6). A collapsed
+ * block updates its header only. A name not on the page that the list
+ * returns is a repository registered after load: the server list is
+ * refreshed (`router.refresh()`), so it arrives collapsed with its id. While
+ * the stream is down the page says "live updates paused" and every 30 s
+ * reads the list and the expanded trees whose summary changed (D-84). A
+ * failed live read keeps the last good data and marks the block with the
+ * error and its time (S-232-AC-5); a 401 shows a sign-in message (D-86). The
+ * page clock is untouched by all of this.
+ *
  * Imported only by the static `app/(panel)/tower/page.tsx` (S-220 verifier
  * D-4): the tower actions must never sit in the shared layout's or a
  * dynamic-segment page's worker.
@@ -88,6 +106,34 @@ type Reveal = { fullName: string; token: string; rotated: boolean };
 type Confirming = { kind: "rotate" | "revoke" | "remove"; repository: TowerRepositoryView };
 /** A repository's tree as held here: the last good one, and the last failure. */
 type Entry = { view?: TowerTreeView; error?: string };
+/** A failed live read of a repository: its list (header) or its tree. */
+type RefreshError = TowerRefreshError & { kind: "list" | "tree" };
+
+const LIST_URL = "/api/tower/repositories";
+const READ_INIT: RequestInit = { cache: "no-store", headers: { accept: "application/json" } };
+
+function isListBody(body: unknown): body is RepositoryListBody {
+  const b = body as Partial<RepositoryListBody> | null;
+  return (
+    typeof b === "object" &&
+    b !== null &&
+    b.read_contract_version === 1 &&
+    Array.isArray(b.repositories) &&
+    b.repositories.every(
+      (r) => typeof r === "object" && r !== null && typeof r.full_name === "string",
+    )
+  );
+}
+
+function without<T>(map: Record<string, T>, names: Iterable<string>): Record<string, T> {
+  let next = map;
+  for (const name of names) {
+    if (!(name in next)) continue;
+    if (next === map) next = { ...map };
+    delete next[name];
+  }
+  return next;
+}
 
 const NO_TREES: Record<string, TowerTreeView> = {};
 
@@ -151,6 +197,26 @@ export function TowerClient({
       return next;
     });
   }
+  // S-232: the summaries read live since the server last rendered the list.
+  const [overrides, setOverrides] = useState<Record<string, RepositorySummary>>({});
+  const [servedRepositories, setServedRepositories] = useState(repositories);
+  if (servedRepositories !== repositories) {
+    setServedRepositories(repositories);
+    setOverrides({});
+  }
+  const views = useMemo(
+    () =>
+      repositories.map((r) => {
+        const s = overrides[r.summary.full_name];
+        return s ? { ...r, summary: s } : r;
+      }),
+    [repositories, overrides],
+  );
+  const [refreshErrors, setRefreshErrors] = useState<Record<string, RefreshError>>({});
+  // Sticky: once a read answers 401 the page is signed out until it is
+  // reloaded after signing in (DR-6); a read already in flight that answers
+  // 200 does not undo it.
+  const [sessionEnded, setSessionEnded] = useState(false);
   const inflight = useRef(new Map<string, Promise<void>>());
   const followUp = useRef(new Map<string, Promise<void>>());
   const latest = useRef(new Map<string, number>());
@@ -168,11 +234,15 @@ export function TowerClient({
    * newer than its write, so the running read's answer is discarded and the
    * tree is read once more after it settles (DR-6). Concurrent fresh callers
    * share that one follow-up read.
+   *
+   * A `live` read (S-232) that fails keeps the tree and marks the block with
+   * the error and its time instead of replacing the tree with an error.
    */
   const fetchTree = useCallback(function read(
     name: string,
     showHidden: boolean,
     fresh = false,
+    live = false,
   ): Promise<void> {
     const key = `${name}|${showHidden}`;
     const running = inflight.current.get(key);
@@ -183,7 +253,7 @@ export function TowerClient({
       if (follow === undefined) {
         follow = running.then(() => {
           followUp.current.delete(key);
-          return read(name, showHidden);
+          return read(name, showHidden, false, live);
         });
         followUp.current.set(key, follow);
       }
@@ -193,24 +263,37 @@ export function TowerClient({
     latest.current.set(name, n);
     const p = (async () => {
       let next: Entry;
+      let status = 0;
       try {
-        const res = await fetch(towerTreeUrl(name, showHidden), {
-          cache: "no-store",
-          headers: { accept: "application/json" },
-        });
+        const res = await fetch(towerTreeUrl(name, showHidden), READ_INIT);
+        status = res.ok ? 0 : res.status;
         const body: unknown = res.ok ? await res.json() : null;
         next = isTreeBody(body, name)
           ? { view: { tree: body.repository, showHidden } }
-          : { error: towerTreeErrorMessage(res.ok ? 0 : res.status) };
+          : { error: towerTreeErrorMessage(status) };
       } catch {
         next = { error: towerTreeErrorMessage(0) };
       } finally {
         inflight.current.delete(key);
       }
       if (latest.current.get(name) !== n) return;
+      if (next.view) {
+        setEntries((prev) => ({ ...prev, [name]: next }));
+        setRefreshErrors((prev) => without(prev, [name]));
+        return;
+      }
+      if (status === 401) setSessionEnded(true);
+      if (live) {
+        const message = towerRefreshErrorMessage(status);
+        setRefreshErrors((prev) => ({
+          ...prev,
+          [name]: { message, at: Date.now(), kind: "tree" },
+        }));
+        return;
+      }
       setEntries((prev) => ({
         ...prev,
-        [name]: next.view ? next : { view: prev[name]?.view, error: next.error },
+        [name]: { view: prev[name]?.view, error: next.error },
       }));
     })();
     inflight.current.set(key, p);
@@ -220,7 +303,7 @@ export function TowerClient({
   // An open repository with no tree, or with a tree for the other "show
   // hidden", is read. Failures wait for Retry.
   useEffect(() => {
-    for (const r of repositories) {
+    for (const r of views) {
       const name = r.summary.full_name;
       if (r.summary.last_accepted_at === null) continue;
       if (!url.open.has(towerRowId({ kind: "repository", repository: name }))) continue;
@@ -230,7 +313,139 @@ export function TowerClient({
       if (e?.view === undefined || e.view.showHidden !== showHidden)
         void fetchTree(name, showHidden);
     }
-  }, [repositories, url, entries, fetchTree]);
+  }, [views, url, entries, fetchTree]);
+
+  // -------------------------------------------------------------------------
+  // S-232: live updates. The handlers run outside render, so they read the
+  // page's current state from a ref.
+  // -------------------------------------------------------------------------
+  const current = useRef({ views, url, entries });
+  useEffect(() => {
+    current.current = { views, url, entries };
+  });
+
+  /** Expanded, and its tree read at least once: a live read refetches it. */
+  const expandedWithTree = useCallback((name: string): boolean => {
+    const { views: vs, url: u, entries: es } = current.current;
+    const v = vs.find((r) => r.summary.full_name === name);
+    return (
+      v !== undefined &&
+      v.summary.last_accepted_at !== null &&
+      u.open.has(towerRowId({ kind: "repository", repository: name })) &&
+      es[name]?.view !== undefined
+    );
+  }, []);
+
+  const refetchLive = useCallback(
+    (name: string) => fetchTree(name, current.current.url.showHidden.has(name), true, true),
+    [fetchTree],
+  );
+
+  /** The list endpoint's summaries, `unauthorized` on 401, or null on any failure. */
+  const readList = useCallback(async (): Promise<RepositorySummary[] | "unauthorized" | null> => {
+    let res: Response;
+    try {
+      res = await fetch(LIST_URL, READ_INIT);
+    } catch {
+      return null;
+    }
+    if (res.status === 401) {
+      setSessionEnded(true);
+      return "unauthorized";
+    }
+    if (!res.ok) return null;
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      return null;
+    }
+    if (!isListBody(body)) return null;
+    return body.repositories;
+  }, []);
+
+  /**
+   * Take the summaries of the repositories on the page; a name the page does
+   * not know is a repository registered after load, so the server list is
+   * refreshed (D-86, EC-51). Returns the summaries the page held before.
+   */
+  const applyList = useCallback(
+    (list: RepositorySummary[]): Map<string, RepositorySummary> => {
+      const before = new Map(current.current.views.map((v) => [v.summary.full_name, v.summary]));
+      const known = list.filter((s) => before.has(s.full_name));
+      setOverrides((prev) => {
+        const next = { ...prev };
+        for (const s of known) next[s.full_name] = s;
+        return next;
+      });
+      setRefreshErrors((prev) =>
+        without(
+          prev,
+          known.map((s) => s.full_name).filter((name) => prev[name]?.kind === "list"),
+        ),
+      );
+      if (list.some((s) => !before.has(s.full_name))) router.refresh();
+      return before;
+    },
+    [router],
+  );
+
+  /**
+   * D-84: read the list once and refetch the expanded trees whose summary
+   * changed. Each poll while paused, and once when the stream first opens
+   * (DR-1), so a push between the server render and the subscription shows.
+   * Nothing changed means no tree read (SC-13).
+   */
+  const catchUp = useCallback(() => {
+    void readList().then((list) => {
+      if (!Array.isArray(list)) return;
+      const before = applyList(list);
+      for (const s of list) {
+        const was = before.get(s.full_name);
+        if (was === undefined || JSON.stringify(was) === JSON.stringify(s)) continue;
+        if (expandedWithTree(s.full_name)) void refetchLive(s.full_name);
+      }
+    });
+  }, [readList, applyList, expandedWithTree, refetchLive]);
+
+  // DR-6: once a read answers 401 the stream is closed and nothing polls or
+  // retries; the page asks the user to sign in again.
+  const liveState = useTowerLive(
+    {
+      onSignals: (names) => {
+        const known = new Set(current.current.views.map((v) => v.summary.full_name));
+        for (const name of names) if (expandedWithTree(name)) void refetchLive(name);
+        void readList().then((list) => {
+          if (Array.isArray(list)) {
+            applyList(list);
+            return;
+          }
+          if (list === "unauthorized") return;
+          const at = Date.now();
+          const marked = names.filter((name) => known.has(name) && !expandedWithTree(name));
+          if (marked.length === 0) return;
+          const message = towerRefreshErrorMessage(0);
+          setRefreshErrors((prev) => {
+            const next = { ...prev };
+            for (const name of marked) next[name] = { message, at, kind: "list" };
+            return next;
+          });
+        });
+      },
+      onPoll: () => catchUp(),
+      onFirstOpen: () => catchUp(),
+      onReopen: () => {
+        for (const v of current.current.views) {
+          if (expandedWithTree(v.summary.full_name)) void refetchLive(v.summary.full_name);
+        }
+        void readList().then((list) => {
+          if (Array.isArray(list)) applyList(list);
+        });
+      },
+    },
+    !sessionEnded,
+  );
+  const liveView = sessionEnded ? "signed-out" : liveState;
 
   function updateUrl(next: TowerUrlState) {
     setUrl(next);
@@ -273,7 +488,7 @@ export function TowerClient({
   }
 
   const treeStates: Record<string, TowerTreeState> = {};
-  for (const r of repositories) {
+  for (const r of views) {
     const name = r.summary.full_name;
     const e = entries[name];
     if (e?.view) treeStates[name] = { status: "ready", view: e.view, error: e.error };
@@ -333,7 +548,22 @@ export function TowerClient({
 
   return (
     <>
-      <div className={styles.actionsBar}>{registerButton}</div>
+      <div className={styles.actionsBar} data-tower-live={liveView}>
+        {registerButton}
+      </div>
+      {sessionEnded && (
+        <p className={styles.banner} role="alert">
+          {TOWER_SESSION_ENDED}{" "}
+          <a className={styles.bannerLink} href="/login">
+            Sign in again
+          </a>
+        </p>
+      )}
+      {liveState === "paused" && !sessionEnded && (
+        <p className={styles.paused} role="status" data-testid="tower-live-paused">
+          {TOWER_LIVE_PAUSED}
+        </p>
+      )}
       {alert && (
         <p className={styles.banner} role="alert">
           {alert}
@@ -358,12 +588,13 @@ export function TowerClient({
         </div>
       ) : (
         <RepositoryList
-          repositories={repositories}
+          repositories={views}
           origin={origin}
           nowMs={clockMs}
           open={url.open}
           onToggle={toggleRow}
           trees={treeStates}
+          refreshErrors={refreshErrors}
           showHidden={url.showHidden}
           onShowHidden={setShowHidden}
           onRetry={retry}

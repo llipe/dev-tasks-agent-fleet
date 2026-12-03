@@ -411,6 +411,38 @@ describe("proxy auth gate — the tower routes (S-223, TC-223-19)", () => {
     }
   });
 
+  // S-232 (#500), SN-14, SN-15 (S-232-AC-2, PRD AC-23, ADR-008): the tower
+  // stream is gated by the proxy like the read paths. No cookie, an expired
+  // session and a tower bearer token alone are all 401 JSON, never a 302 and
+  // never a pass-through to the handler (which would open a stream).
+  it("SN-14, SN-15: GET /api/tower/stream answers 401 JSON with no cookie, an expired session or only a tower token", async () => {
+    const token = `twr_abcdefghijkl.${"s".repeat(43)}`;
+    const EXPIRED: ClaimsResult = { data: { claims: null }, error: { message: "jwt expired" } };
+    for (const result of [NO_SESSION, EXPIRED]) {
+      for (const headers of [
+        { accept: "text/event-stream" },
+        { accept: "text/event-stream", authorization: `Bearer ${token}` },
+      ] as Record<string, string>[]) {
+        const mw = createMiddleware(fakeFactory(result));
+        const res = await mw(
+          new NextRequest(new URL("/api/tower/stream", "https://panel.example.com"), { headers }),
+        );
+        expect(res.status).toBe(401);
+        expect(res.headers.get("location")).toBeNull();
+        expect(res.headers.get("x-middleware-next")).toBeNull();
+        expect(res.headers.get("content-type")).toMatch(/^application\/json/);
+        await expect(res.json()).resolves.toEqual({ error: "UNAUTHORIZED" });
+      }
+    }
+  });
+
+  it("SN-14 positive control: with a session, GET /api/tower/stream passes through to the handler", async () => {
+    const mw = createMiddleware(fakeFactory(VALID_SESSION));
+    const res = await mw(req("/api/tower/stream"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+  });
+
   // S-226 (#494), SN-09: a Server Action is a POST to its page's path with a
   // `Next-Action` header. The gate refuses it before any render or action runs:
   // 302 to /login, with no session, an auth error, or a tower bearer token.

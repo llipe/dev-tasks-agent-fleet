@@ -24,6 +24,7 @@
 | 1.16    | 2026-12-03 | Added the **Control Tower Wave B building blocks** (Story S-229 / issue #497, spec §10.4, control-tower D-08, D-09, D-20, D-31, D-82, D-83, D-88). New **§3.11 Result Track**: the eight-stage wave track and the eight-step issue track (seven with no wave, Merged and Shipped as one node showing `shipped`, D-69), the node, the connector with its gap label (none when the gap is `null`), the five results plus `not reported` each with a distinct Phosphor icon and text label, the skipped reason line, horizontal overflow scroll inside the container, and the node's accessible name (`<name>, <result>, observed <UTC instant>`). New **§3.12 Hierarchy Row** (disclosure button beside, never around, the header content), **§3.13 Not Reported Value** (mono italic `--muted`; qualified `reason not reported`), and **§3.14 Stale Treatment** (body recolored to `--muted`, never `opacity`; dimmed text meets **WCAG 2.1 AA, 4.5:1**, D-88). **§7.1** gains the absolute UTC row; **§7.2** gains the Control Tower duration form (`< 1m`, `16m`, `1h 0m`, `1d 0h`, floored, D-82). **§2.4** records that the tower results reuse the existing tokens; **§10** gains the six result icons; **§11.2** the three components. **No new color token:** §2.4 and §2.5 express every state. The components live in `panel/components/tower-track/`, outside the S-220 D-4 actions guard (verifier A-47). | developer |
 | 1.17    | 2026-12-03 | **§5.10 Control Tower, Wave B hierarchy** (Story S-230 / issue #498, spec §10.3, control-tower D-09, D-44, D-58, D-60, D-73, D-83, D-85). The repository card becomes a §3.12 disclosure (the name is the button; only a repository with an accepted push can open) holding the PRD → wave → issue tree: PRD rows (status pill, waves and issues shipped, a progress bar, last activity), wave rows (the §3.11 stage track with `n of m issues shipped` on Build, the scope line), issue rows (the §3.11 step track with sub-tasks on Build, drift findings on Fidelity audit, the coverage value and reason on Coverage gate; pull requests as text, a link only to `https://github.com/`; workflow agents), the **No wave** group inside each PRD and the **No PRD** group after the PRDs. Per-item **Hide** / **Unhide** (ghost, no confirmation, a `hidden` text tag) and a per-repository **Show hidden** toggle (`aria-pressed`). Open rows and Show hidden live in the URL. The Wave A next-wave note is removed (verifier A-62). No new token or component: §3.4, §3.11–§3.14 and the §5.9 primitives. | developer |
 | 1.18    | 2026-12-03 | **§5.10 Control Tower, Wave B times and counts** (Story S-231 / issue #499, spec §10.3, FR-18, FR-23–FR-26, FR-30; control-tower D-13, D-82, D-83, D-87). Issue rows draw each connector's gap label (§3.11, §7.2 form) and gain a **Metrics** description list: Elapsed, Waiting on you (`not reported` with no block ever reported; frozen at shipped, D-87), Rework, Pull requests (moved into the list; `none` when empty), Events (`12 ev`, §7.3) and Workflow agents (`none` when empty). Wave rows gain Elapsed, Blocked, Oldest open issue (`no open issue`), Rework and Pull requests. A **Ticking** rule: one page clock, every 15 s, from the server's time for hydration; a hidden tab skips ticks; shipped items never tick. No new token or component: §3.13, §7.2, §7.3 and the existing `metaLabel` and tag styles. | developer |
+| 1.19    | 2026-12-03 | **§5.10 Control Tower, Wave B live updates** (Story S-232 / issue #500, spec §9, §10.3; control-tower D-24, D-84, D-86). A pushed change reaches an open `/tower` page without a reload, so the section gains a **Live updates** paragraph: while the stream is down, a `role="status"` banner under the header, *Live updates paused. Checking for changes every 30 seconds; the page reconnects when it can.*, on a 10% `--st-timeout` tint (the §5.9 banner shape); it goes when the stream resumes. A live read that fails keeps the block's last data and adds a `role="status"` line under the card stats in `--st-fail` 12px, the message (*Could not refresh this repository. Showing the last data received.*, or *This repository is no longer registered. Reload the page.* after a 404) and *Failed at* the browser-local `HH:MM:SS` (§7.1) in mono `--muted` inside a `<time>`. An ended session is the §5.9 alert banner with a *Sign in again* link (`--color-accent-300`, underlined) to `/login`. A collapsed card updates its stats only; a repository registered after load arrives collapsed. **No new token or component.** | developer |
 
 ---
 
@@ -1010,6 +1011,23 @@ banner with **Retry**.
 - **URL state**: the open rows (`open=`) and the repositories showing hidden items
   (`show_hidden=`) are query parameters, so a reload, history move or shared link
   restores the view.
+- **Live updates (S-232)**: a push changes the page without a reload. Signals
+  inside one second are one read per repository; a collapsed card updates its
+  stats only, an expanded one its tree too, and a repository registered after
+  load arrives collapsed. Nothing moves the page clock or the open rows.
+  - *Paused*: while the stream is down, a `role="status"` banner under the
+    header on a 10% `--st-timeout` tint, in the §5.9 banner shape: "Live
+    updates paused. Checking for changes every 30 seconds; the page
+    reconnects when it can." It goes when the stream resumes.
+  - *Refresh failed*: the card keeps its last data and shows, under its stats,
+    a `role="status"` line in `--st-fail` 12px: the message ("Could not
+    refresh this repository. Showing the last data received.", or after a
+    404 "This repository is no longer registered. Reload the page.") then
+    "Failed at" and the browser-local `HH:MM:SS` (§7.1) in mono `--muted`
+    inside a `<time datetime>`. The next good read removes it.
+  - *Session ended*: the §5.9 alert banner, "Your session has ended, so this
+    page has stopped updating.", with a **Sign in again** link
+    (`--color-accent-300`, underlined) to `/login`. The data stays.
 
 **Settings row** (under a `--rule` top border): **Stale after (hours)** input
 (mono, 90px, placeholder = the value in effect), **Save threshold** (secondary),

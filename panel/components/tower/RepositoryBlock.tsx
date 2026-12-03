@@ -5,7 +5,7 @@ import { useId, type CSSProperties } from "react";
 import { Button } from "@/components/Button";
 import { CaretRightIcon } from "@/components/icons";
 import type { TowerHideTarget } from "@/lib/domain/tower-hide";
-import { formatRelative } from "@/lib/format";
+import { formatClock, formatRelative } from "@/lib/format";
 import type { TowerTreeView } from "@/lib/tower/page-data";
 import {
   TOKEN_PLACEHOLDER,
@@ -19,6 +19,21 @@ import { RepositorySettings, type RepositorySettingsProps } from "./RepositorySe
 import { TowerTree } from "./TowerTree";
 import styles from "./Tower.module.css";
 import tree from "./TowerTree.module.css";
+
+/**
+ * S-232: a live read of the repository that failed. The block keeps its last
+ * good data and shows the message with the time of the failure (S-232-AC-5).
+ */
+export interface TowerRefreshError {
+  message: string;
+  /** Epoch milliseconds. */
+  at: number;
+}
+
+/** The browser's time zone: a refresh error is client state, never server-rendered. */
+function localTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
 
 /** One repository's tree as the page holds it. */
 export type TowerTreeState =
@@ -35,6 +50,8 @@ export type RepositoryBlockProps = {
   onToggle?: (id: string, open: boolean) => void;
   /** The tree, once read; absent for a collapsed block that was never opened. */
   tree?: TowerTreeState;
+  /** S-232: the last failed live read, until a read succeeds. */
+  refreshError?: TowerRefreshError;
   /** "Show hidden" is on for this repository (D-85, kept in the URL). */
   showHidden?: boolean;
   onShowHidden?: (on: boolean) => void;
@@ -64,6 +81,7 @@ export function RepositoryBlock({
   open = EMPTY,
   onToggle,
   tree: state,
+  refreshError,
   showHidden = false,
   onShowHidden,
   onRetry,
@@ -156,6 +174,19 @@ export function RepositoryBlock({
           <dd data-testid="held-events">{s.held_events}</dd>
         </div>
       </dl>
+
+      {refreshError && (
+        <p className={styles.refreshError} role="status" data-testid="refresh-error">
+          {refreshError.message}{" "}
+          <span className={styles.refreshTime}>
+            Failed at{" "}
+            <time dateTime={new Date(refreshError.at).toISOString()}>
+              {formatClock(refreshError.at, localTimeZone())}
+            </time>
+            .
+          </span>
+        </p>
+      )}
 
       {!expandable && (
         <div className={styles.empty}>

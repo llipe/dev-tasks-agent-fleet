@@ -12,6 +12,8 @@
 | 1.5     | 2026-12-03 | Drift write-back from the S-230 audit (DR-2): the infra pass (6.4, 6.6, 6.7, 6.11) also applies S-230's `tower_set_hidden` migration live, with its revert plan recorded first; without it, hide fails in production. S-230 merged via PR #552. | planner |
 | 1.6     | 2026-12-03 | Task 3.0 (S-231, #499) implemented: 3.1–3.12 and 3.14–3.17 done (unit and component locally; E2E SC-15/SC-16 green in CI on PR #553); 3.13's one-minute watch stays open for the owner. The pure time functions live in `panel/lib/tower/metrics.ts` beside `format-duration.ts`; the one page clock (`useTowerClock`, 15 s, `useSyncExternalStore`) lives in `TowerClient`, so rows read `ctx.nowMs` and the S-220 D-4 guard is unchanged. Pull requests and workflow agents moved into the issue metrics list, with "none" for an empty list (TC-231-06). No migration. Relevant Files updated. | developer |
 | 1.7     | 2026-12-03 | Drift write-back from the S-231 audit: 3.10 reads `< 1m` for a reported zero wait, per D-82, not `0m` (DR-2). S-231 merged via PR #553. | planner |
+| 1.8     | 2026-12-03 | Task 4.0 (S-232, #500) implemented: 4.1–4.17 and 4.19–4.22 done (unit and component locally; Layer 2.5 and E2E green in CI on PR #554); 4.18's two-tab manual test stays open for the owner. The migration (`20261203130000_tower_realtime.sql`) is idempotent and publishes only `tower_change_markers`; the migration guard allows exactly that one statement (A-48). The stream answers only once its Realtime channel is subscribed (503 JSON when it cannot), so a page that sees it open cannot miss a change, and its body starts with a `: open` comment so the headers flush at once. The pure parts live in `panel/lib/tower/live.ts` (signal parsing, grouping, the stream/poll state machine) and `panel/lib/tower/stream.ts` (the relay); the read contract gains a Stream section (v1.2, A-56) with no body change. The two tower E2E specs that waited for `networkidle` now wait for the live connection to settle. Relevant Files updated. | developer |
+| 1.9     | 2026-12-03 | S-232 (#500) fix round on PR #554 (qa PASS, verifier High/Minor): DR-1 the first stream open reads the list once and refetches only expanded trees whose summary moved (SC-13 holds); DR-5 each stream name lookup is bounded at 5 s and a failure or timeout logs `tower_stream_lookup_failed` with an error name only; DR-6 a 401 stops polling and stream retries and shows the signed-out state (`data-tower-live="signed-out"`); unmount test (no open EventSource, no timers); CT-B-06 test on the read contract's Stream section (contract v1.3 wording); SC-22 waits on the delivered seq and a stable tree-request count instead of a fixed sleep; SN-17 asserts the anon channel reached `SUBSCRIBED`; DR-7 runbook `docs/runbooks/control-tower.md` section 8 (publication check, "Live updates paused", rollback). | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/decisions-control-tower.md` (D-01–D-79). Wave A plan: `workstream/tasks-control-tower-plan.md`.
 
@@ -44,9 +46,11 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - `panel/tests/integration/tower-hide.test.ts`, `panel/tests/integration/definer-grants.test.ts`
 - `panel/lib/tower/format-duration.ts`, `panel/lib/tower/metrics.ts`, `panel/components/tower/useTowerClock.ts`, `IssueMetrics.tsx`, `WaveMetrics.tsx` (and `IssueRow.tsx`, `WaveRow.tsx`, `TowerClient.tsx`, `TowerTree.module.css` changed by S-231)
 - `panel/tests/unit/tower-format-duration.test.ts`, `panel/tests/component/tower-metrics.test.tsx`, `panel/tests/e2e/tower-hierarchy.spec.ts` (SC-15, SC-16), `panel/tests/e2e/fixtures/tower-seed.ts` (`towerEventPush`, `towerTimeAgo`)
-- `supabase/migrations/<ts>_tower_realtime.sql`
-- `panel/app/api/tower/stream/route.ts`, `panel/components/tower/useTowerLive.ts`
-- `panel/tests/unit/tower-live.test.ts`, `panel/tests/e2e/tower-live.spec.ts`
+- `supabase/migrations/20261203130000_tower_realtime.sql`, `panel/tests/unit/tower-migrations.test.ts` (the A-48 exception), `panel/tests/integration/tower-schema.test.ts` (publication check)
+- `panel/app/api/tower/stream/route.ts`, `panel/lib/tower/stream.ts`, `panel/lib/tower/live.ts`, `panel/lib/tower/queries.ts` (`getTowerRepositoryName`), `panel/lib/tower/ui.ts` (live messages)
+- `panel/components/tower/useTowerLive.ts` (and `TowerClient.tsx`, `RepositoryBlock.tsx`, `RepositoryList.tsx`, `Tower.module.css` changed by S-232)
+- `panel/tests/unit/tower-live.test.ts`, `panel/tests/unit/tower-stream.test.ts`, `panel/tests/component/tower-live.test.tsx`, `panel/tests/component/proxy-gate.test.ts` (SN-14, SN-15), `panel/tests/integration/tower-stream.test.ts`
+- `panel/tests/e2e/tower-live.spec.ts`, `panel/tests/e2e/tower-read-auth.spec.ts` (SC-17), `panel/tests/e2e/tower-hierarchy.spec.ts` and `tower-repositories.spec.ts` (no `networkidle`)
 - `panel/components/tower/RepositoryBlock.tsx`, `ScopeToggle.tsx`
 - `panel/tests/e2e/tower-stale-scope.spec.ts`
 - `panel/tests/e2e/tower-*.spec.ts`, `panel/tests/integration/tower-timing.test.ts`
@@ -131,28 +135,28 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want the page to change when a push arrives without reloading it, so that I can leave it open while a crew works.
 
-  - [ ] 4.1 [supabase, panel] Write the unit tests for change grouping and the polling fallback (`tower-live.test.ts`) first (D-12, D-14, D-24, D-27)
-  - [ ] 4.2 [supabase, panel] Write the migration that adds `tower_change_markers` (and no other tower table) to the `supabase_realtime` publication. Give `tower-migrations.test.ts` a narrow exception for that one `alter publication` statement, without loosening the rest of the guard (verifier A-48)
-  - [ ] 4.3 [supabase, panel] Implement the stream route `GET /api/tower/stream` behind the panel login, with route segment config inline
-  - [ ] 4.4 [supabase, panel] Implement `useTowerLive` and wire it to the page: a marker change triggers a read-contract refetch of that repository only; without Realtime it falls back to polling, which refetches the expanded trees whose summary changed (D-84). Live edge cases as D-86
-  - [ ] 4.5 [supabase, panel] Write `panel/tests/e2e/tower-live.spec.ts`
-  - [ ] 4.6 [supabase, panel] A rejected push does not bump `tower_change_markers` (D-81, PE-9). Rejection counters and `rejected_since` update on the next refetch. Assert it in `tower-live.test.ts`
-  - [ ] 4.7 [supabase, panel] Migration: record rollback and impact notes in the PR (remove the table from the publication; the page falls back to polling)
-  - [ ] 4.8 [supabase, panel] Migration: apply locally with `supabase db reset` and verify that `pg_publication_tables` lists `tower_change_markers` only. The live apply is task 6.0, after explicit owner confirmation
-  - [ ] 4.9 [supabase, panel] Verify Acceptance Criterion: `tower_change_markers` is added to the Realtime publication; no other tower table is.
-  - [ ] 4.10 [supabase, panel] Verify Acceptance Criterion: `GET /api/tower/stream` is a `text/event-stream` that emits `changed` with `{ repository, seq }` after an accepted push and a heartbeat every 25 seconds; unauthenticated it returns 401.
-  - [ ] 4.11 [supabase, panel] Verify Acceptance Criterion: With `/tower` open, an accepted push for a visible repository changes its block without a reload (AC-15).
-  - [ ] 4.12 [supabase, panel] Verify Acceptance Criterion: Several signals inside one second cause one refetch per repository.
-  - [ ] 4.13 [supabase, panel] Verify Acceptance Criterion: A refetch failure keeps the last good data and marks the block with an error and its time.
-  - [ ] 4.14 [supabase, panel] Verify Acceptance Criterion: When the stream errors, the page shows "live updates paused", polls every 30 seconds, and resumes the stream when it can.
-  - [ ] 4.15 [supabase, panel] Verify Acceptance Criterion: The stream carries no tower content, only the repository name and a counter.
-  - [ ] 4.16 [supabase, panel] Unit Tests: signal grouping; fallback state machine with a fake `EventSource`
-  - [ ] 4.17 [supabase, panel] Integration Tests: an accepted push bumps the marker (already in S-222); stream 401
+  - [x] 4.1 [supabase, panel] Write the unit tests for change grouping and the polling fallback (`tower-live.test.ts`) first (D-12, D-14, D-24, D-27)
+  - [x] 4.2 [supabase, panel] Write the migration that adds `tower_change_markers` (and no other tower table) to the `supabase_realtime` publication. Give `tower-migrations.test.ts` a narrow exception for that one `alter publication` statement, without loosening the rest of the guard (verifier A-48)
+  - [x] 4.3 [supabase, panel] Implement the stream route `GET /api/tower/stream` behind the panel login, with route segment config inline
+  - [x] 4.4 [supabase, panel] Implement `useTowerLive` and wire it to the page: a marker change triggers a read-contract refetch of that repository only; without Realtime it falls back to polling, which refetches the expanded trees whose summary changed (D-84). Live edge cases as D-86
+  - [x] 4.5 [supabase, panel] Write `panel/tests/e2e/tower-live.spec.ts`
+  - [x] 4.6 [supabase, panel] A rejected push does not bump `tower_change_markers` (D-81, PE-9). Rejection counters and `rejected_since` update on the next refetch. Assert it in `tower-live.test.ts`
+  - [x] 4.7 [supabase, panel] Migration: record rollback and impact notes in the PR (remove the table from the publication; the page falls back to polling)
+  - [x] 4.8 [supabase, panel] Migration: apply locally with `supabase db reset` and verify that `pg_publication_tables` lists `tower_change_markers` only. The live apply is task 6.0, after explicit owner confirmation
+  - [x] 4.9 [supabase, panel] Verify Acceptance Criterion: `tower_change_markers` is added to the Realtime publication; no other tower table is.
+  - [x] 4.10 [supabase, panel] Verify Acceptance Criterion: `GET /api/tower/stream` is a `text/event-stream` that emits `changed` with `{ repository, seq }` after an accepted push and a heartbeat every 25 seconds; unauthenticated it returns 401.
+  - [x] 4.11 [supabase, panel] Verify Acceptance Criterion: With `/tower` open, an accepted push for a visible repository changes its block without a reload (AC-15).
+  - [x] 4.12 [supabase, panel] Verify Acceptance Criterion: Several signals inside one second cause one refetch per repository.
+  - [x] 4.13 [supabase, panel] Verify Acceptance Criterion: A refetch failure keeps the last good data and marks the block with an error and its time.
+  - [x] 4.14 [supabase, panel] Verify Acceptance Criterion: When the stream errors, the page shows "live updates paused", polls every 30 seconds, and resumes the stream when it can.
+  - [x] 4.15 [supabase, panel] Verify Acceptance Criterion: The stream carries no tower content, only the repository name and a counter.
+  - [x] 4.16 [supabase, panel] Unit Tests: signal grouping; fallback state machine with a fake `EventSource`
+  - [x] 4.17 [supabase, panel] Integration Tests: an accepted push bumps the marker (already in S-222); stream 401
   - [ ] 4.18 [supabase, panel] Manual/UI Testing: two browser tabs and `curl` pushes
-  - [ ] 4.19 [supabase, panel] Edge-Case Matrix: stream drops mid-refetch; push for a collapsed repository; push for a repository registered after page load; 50 pushes in one second
-  - [ ] 4.20 [supabase, panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-15 → `tower-live.spec.ts`)
-  - [ ] 4.21 [supabase, panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
-  - [ ] 4.22 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 4.19 [supabase, panel] Edge-Case Matrix: stream drops mid-refetch; push for a collapsed repository; push for a repository registered after page load; 50 pushes in one second
+  - [x] 4.20 [supabase, panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-15 → `tower-live.spec.ts`)
+  - [x] 4.21 [supabase, panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
+  - [x] 4.22 [supabase, panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 5.0 Implement Story S-233: Stale repositories and the Recent / Everything scope — [#501](https://github.com/llipe/dev-tasks-agent-fleet/issues/501)
 
