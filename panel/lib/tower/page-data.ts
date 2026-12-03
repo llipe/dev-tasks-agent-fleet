@@ -6,9 +6,10 @@
  * the two read endpoints (`TowerReadSource`, `lib/tower/queries.ts`), so what
  * it renders has the endpoints' shape: one summary per repository, and the
  * tree of each repository the URL opens, built with that repository's
- * `show_hidden` from the URL and scope `recent` (S-233 adds the scope
- * control). A collapsed repository's tree is not read; the browser fetches it
- * from the tree endpoint when the block is first expanded.
+ * `show_hidden` and, since S-233 (#501), its scope (Recent unless the URL
+ * says Everything), so a reload keeps the chosen scope (S-233-AC-3). A
+ * collapsed repository's tree is not read; the browser fetches it from the
+ * tree endpoint when the block is first expanded.
  *
  * A tree that cannot be read here is left out, and the browser loads it, so
  * one repository's failure never takes the page down. Only the error's name
@@ -20,14 +21,17 @@ import {
   buildRepositorySummaries,
   buildRepositoryTree,
   type RepositoryTree,
+  type TowerScope,
 } from "@/lib/tower/read";
 import type { TowerRepositoryView } from "@/lib/tower/ui";
-import { towerRowId, type TowerUrlState } from "@/lib/tower/url-state";
+import { towerRowId, towerScopeOf, type TowerUrlState } from "@/lib/tower/url-state";
 
-/** One repository's tree and the `show_hidden` it was built with. */
+/** One repository's tree and the `show_hidden` and scope it was built with. */
 export interface TowerTreeView {
   tree: RepositoryTree;
   showHidden: boolean;
+  /** S-233: the scope it was built with; absent means `recent`. */
+  scope?: TowerScope;
 }
 
 export interface TowerPageData {
@@ -55,12 +59,14 @@ export async function loadTowerPageData(
   await Promise.all(
     open.map(async (name) => {
       const showHidden = state.showHidden.has(name);
+      const scope = towerScopeOf(state, name);
       try {
         const repoRows = await source.repositoryRows(name, now);
         if (repoRows === null) return;
         trees[name] = {
-          tree: buildRepositoryTree(repoRows, now, "recent", showHidden),
+          tree: buildRepositoryTree(repoRows, now, scope, showHidden),
           showHidden,
+          scope,
         };
       } catch (err) {
         console.error(

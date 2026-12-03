@@ -25,6 +25,8 @@
 | 1.17    | 2026-12-03 | **§5.10 Control Tower, Wave B hierarchy** (Story S-230 / issue #498, spec §10.3, control-tower D-09, D-44, D-58, D-60, D-73, D-83, D-85). The repository card becomes a §3.12 disclosure (the name is the button; only a repository with an accepted push can open) holding the PRD → wave → issue tree: PRD rows (status pill, waves and issues shipped, a progress bar, last activity), wave rows (the §3.11 stage track with `n of m issues shipped` on Build, the scope line), issue rows (the §3.11 step track with sub-tasks on Build, drift findings on Fidelity audit, the coverage value and reason on Coverage gate; pull requests as text, a link only to `https://github.com/`; workflow agents), the **No wave** group inside each PRD and the **No PRD** group after the PRDs. Per-item **Hide** / **Unhide** (ghost, no confirmation, a `hidden` text tag) and a per-repository **Show hidden** toggle (`aria-pressed`). Open rows and Show hidden live in the URL. The Wave A next-wave note is removed (verifier A-62). No new token or component: §3.4, §3.11–§3.14 and the §5.9 primitives. | developer |
 | 1.18    | 2026-12-03 | **§5.10 Control Tower, Wave B times and counts** (Story S-231 / issue #499, spec §10.3, FR-18, FR-23–FR-26, FR-30; control-tower D-13, D-82, D-83, D-87). Issue rows draw each connector's gap label (§3.11, §7.2 form) and gain a **Metrics** description list: Elapsed, Waiting on you (`not reported` with no block ever reported; frozen at shipped, D-87), Rework, Pull requests (moved into the list; `none` when empty), Events (`12 ev`, §7.3) and Workflow agents (`none` when empty). Wave rows gain Elapsed, Blocked, Oldest open issue (`no open issue`), Rework and Pull requests. A **Ticking** rule: one page clock, every 15 s, from the server's time for hydration; a hidden tab skips ticks; shipped items never tick. No new token or component: §3.13, §7.2, §7.3 and the existing `metaLabel` and tag styles. | developer |
 | 1.19    | 2026-12-03 | **§5.10 Control Tower, Wave B live updates** (Story S-232 / issue #500, spec §9, §10.3; control-tower D-24, D-84, D-86). A pushed change reaches an open `/tower` page without a reload, so the section gains a **Live updates** paragraph: while the stream is down, a `role="status"` banner under the header, *Live updates paused. Checking for changes every 30 seconds; the page reconnects when it can.*, on a 10% `--st-timeout` tint (the §5.9 banner shape); it goes when the stream resumes. A live read that fails keeps the block's last data and adds a `role="status"` line under the card stats in `--st-fail` 12px, the message (*Could not refresh this repository. Showing the last data received.*, or *This repository is no longer registered. Reload the page.* after a 404) and *Failed at* the browser-local `HH:MM:SS` (§7.1) in mono `--muted` inside a `<time>`. An ended session is the §5.9 alert banner with a *Sign in again* link (`--color-accent-300`, underlined) to `/login`. A collapsed card updates its stats only; a repository registered after load arrives collapsed. **No new token or component.** | developer |
+| 1.20    | 2026-12-03 | **§3.14 Stale Treatment implemented and §5.10 scope** (Story S-233 / issue #501, spec §10.3, FR-28, FR-31; control-tower D-14, D-15, D-35, D-44, D-88). §3.14 now says what is dimmed: the card's stats and tree, through a `data-stale` wrapper with `display: contents` that redefines `--color-text` and `--faint` as `--muted`, so the metric values and stat labels follow (S-231 DR-4); the head and the settings row are not dimmed; the lowest dimmed pair is 4.58:1. The contract decides staleness, and the never-pushed empty state wins over it. §5.10 gains the per-repository **Recent / Everything** scope, the §5.9 segmented control as a radio group in the expanded card's toolbar, kept in the URL as `scope=<owner/name>~all`; the header's `N repositories · M stale` now follows the live list (S-232 DR-4). **No new token or component**: §2.5 tokens and the §5.9 `.seg` pattern. | developer |
+| 1.21    | 2026-12-03 | S-233 fix round (issue #501, verifier DR-1, DR-2). §5.10 *Live updates*: a quiet page re-reads the list one second after the earliest stale-threshold crossing the summaries allow, and every 10 minutes; the server's `stale` flag still decides. §5.10 *Scope*: after a scope change the block shows the loading line or the error, never the previous scope's tree. No new token or component. | developer |
 
 ---
 
@@ -424,6 +426,8 @@ A repository whose last accepted push is older than its threshold is **stale** (
 - **Dimmed body.** Body text is recolored from `--color-text` to `--muted`. The block is never dimmed with `opacity` or a `filter`: opacity multiplies with every color under it, and `--muted` at 60% opacity falls to 2.70:1. `--faint` is never used for dimmed text.
 - **Contrast level.** Dimmed text meets **WCAG 2.1 AA, 4.5:1** against its effective background (control-tower D-88): `--muted` is 5.19:1 on `--color-bg` and 4.83:1 on `--color-surface`; `--faint` (3.16:1) would fail. Result icons and status colors keep their hue (non-text contrast, 3:1).
 - **Behavior.** A stale block still expands and its tracks stay focusable; stale is a reading cue, not a disabled state.
+- **What is dimmed (S-233).** The card's body: its stats and its tree (`data-stale` on a `display: contents` wrapper, so layout is unchanged). The head (the name and the pill) and the settings row are not dimmed. The wrapper redefines the two text tokens it dims, `--color-text` and `--faint`, as `--muted`, so every text color written with them follows, the metric values (`.metricValue`) and the stat labels included; nothing is listed selector by selector. Status and accent hues (`Pushes rejected since` in `--st-fail`, links, result nodes, the chosen scope option) keep their color. The lowest dimmed pair is `--muted` on a 14% status-pill tint, 4.58:1.
+- **Who decides.** The read contract's `stale` flag, never the browser (D-35). A repository with no accepted push shows the §5.10 empty state, which wins over stale.
 
 ---
 
@@ -942,8 +946,9 @@ track), §3.12 (hierarchy row), §3.13 ("not reported" value) and §3.14 (stale
 treatment).
 
 **Page header.** `h1` "Control Tower" (the §5.7 heading), the mono/`--faint` stat line
-`N repositories · M stale`, a right-aligned primary **Register repository** button
-(`Plus`). (The Wave A `--muted` next-wave note is gone since Wave B, verifier A-62.)
+`N repositories · M stale` (drawn from the page's live list since S-233, so a live
+read that changes a summary changes it without a reload), a right-aligned primary
+**Register repository** button (`Plus`). (The Wave A `--muted` next-wave note is gone since Wave B, verifier A-62.)
 
 **List (`<ul aria-label="Tower repositories">`).** One bordered card per repository
 (`<article>` named by the repository), not a wide table, so the page fits a narrow
@@ -965,8 +970,8 @@ time: "No accepted push yet", then `dev-tasks tower login --url <origin> --token
 **Hierarchy (Wave B, S-230).** A repository with an accepted push has a §3.12
 disclosure: the name in the card head is the button (`aria-expanded`), and the
 card stats gain **Reported** (`N PRDs · M issues`). Expanded, the card shows a
-ghost **Show hidden** toggle (`aria-pressed`) and the tree, in this order: the
-PRDs, then a **No PRD** group. While a collapsed card's tree loads, a
+toolbar with the **scope** control and a ghost **Show hidden** toggle
+(`aria-pressed`), then the tree, in this order: the PRDs, then a **No PRD** group. While a collapsed card's tree loads, a
 `role="status"` line reads "Loading the hierarchy…"; a failure is the §5.9 alert
 banner with **Retry**.
 
@@ -1008,13 +1013,27 @@ banner with **Retry**.
   confirmation; hiding deletes nothing. A hidden item shown through **Show
   hidden** carries a mono `--muted` `hidden` tag (bordered with `--rule`) and, when hidden on its own,
   **Unhide**. A failed hide is the §5.9 alert banner.
-- **URL state**: the open rows (`open=`) and the repositories showing hidden items
-  (`show_hidden=`) are query parameters, so a reload, history move or shared link
-  restores the view.
+- **Scope (S-233)**: per repository, **Recent** (the default: open work and
+  anything shipped inside the 14-day window) or **Everything**. The §5.9
+  segmented control (`.seg`/`.segOpt`, mono 11.5px) as a WAI-ARIA radio group
+  named `Scope of <owner/name>`: the chosen option in `--color-accent` on a 12%
+  accent tint (4.63:1), the other `--muted`; one tab stop, the arrow keys move
+  and choose, Space chooses. Changing it reads that repository's tree once and
+  keeps the open rows; until that tree arrives the block shows the loading
+  line (or the error), never the previous scope's tree. Counts never change
+  with the scope (D-44).
+- **Stale (S-233)**: the head's `stale` pill and the §3.14 dimmed body.
+- **URL state**: the open rows (`open=`), the repositories showing hidden items
+  (`show_hidden=`) and the repositories on Everything (`scope=<owner/name>~all`;
+  Recent is never written, and an unknown value reads as Recent) are query
+  parameters, so a reload, history move or shared link restores the view.
 - **Live updates (S-232)**: a push changes the page without a reload. Signals
   inside one second are one read per repository; a collapsed card updates its
   stats only, an expanded one its tree too, and a repository registered after
   load arrives collapsed. Nothing moves the page clock or the open rows.
+  A quiet page still sees a repository go stale (S-233): it reads the list
+  again a second after the earliest threshold crossing the summaries allow,
+  and every 10 minutes; the server's `stale` flag decides.
   - *Paused*: while the stream is down, a `role="status"` banner under the
     header on a 10% `--st-timeout` tint, in the §5.9 banner shape: "Live
     updates paused. Checking for changes every 30 seconds; the page

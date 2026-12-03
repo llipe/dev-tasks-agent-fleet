@@ -11,7 +11,9 @@
  * and which repositories show hidden items (S-230-AC-7, D-85); the trees of
  * the open repositories are read here, so a reload or a shared link renders
  * them in the first HTML, and the client fetches a tree only when a block
- * collapsed at load is expanded. No token, hash or secret is read here. The
+ * collapsed at load is expanded. Since S-233 (#501) the URL also holds each
+ * repository's scope, and the header's "N repositories · M stale" is drawn by
+ * `TowerClient` from its list, so it follows live updates (S-232 DR-4). No token, hash or secret is read here. The
  * origin is the host the operator is using, for the display-only CLI line.
  * Never cached.
  *
@@ -46,19 +48,19 @@ export default async function TowerPage({
     loadTowerPageData(towerReadSource(createServerClient()), now, state),
     headers(),
   ]);
-  const stale = repositories.filter((r) => r.summary.stale).length;
 
   return (
     <div className={styles.page} data-testid="tower-page">
       <h1 className={styles.heading}>Control Tower</h1>
-      <p className={styles.stat}>
-        {repositories.length} repositor{repositories.length === 1 ? "y" : "ies"} · {stale} stale
-      </p>
       <TowerClient
         repositories={repositories}
         origin={requestOrigin(h)}
         nowMs={now.getTime()}
-        urlState={{ open: [...state.open], showHidden: [...state.showHidden] }}
+        urlState={{
+          open: [...state.open],
+          showHidden: [...state.showHidden],
+          scopeAll: [...(state.scopeAll ?? [])],
+        }}
         trees={trees}
       />
     </div>

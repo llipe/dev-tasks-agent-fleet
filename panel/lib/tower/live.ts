@@ -34,6 +34,55 @@ export const TOWER_SIGNAL_WINDOW_MS = 1_000;
 /** While the stream is down, the page polls this often (D-24, S-232-AC-6). */
 export const TOWER_POLL_INTERVAL_MS = 30_000;
 
+// ---------------------------------------------------------------------------
+// S-233 (#501) fix round, DR-1: staleness on a quiet page
+// ---------------------------------------------------------------------------
+
+/** The page re-reads the list this often whatever else happens, so a threshold edited elsewhere shows. */
+export const TOWER_LIST_REREAD_MS = 10 * 60_000;
+/** The longest wait for a stale check: within `setTimeout`'s range. */
+export const TOWER_STALE_CHECK_MAX_MS = 24 * 60 * 60_000;
+/** The wait when a crossing is already past by the browser's clock but the server said not stale. */
+export const TOWER_STALE_CHECK_SKEW_MS = 30_000;
+const STALE_CHECK_MARGIN_MS = 1_000;
+const HOUR_MS = 60 * 60_000;
+
+/**
+ * How long until the page should read the list again because a repository
+ * may have crossed its stale threshold, or null when none can. The page never
+ * decides staleness (D-35, TC-233-05): the contract's `last_accepted_at`,
+ * `stale_threshold_hours` and `has_open_work` only time one read of the list,
+ * and the server's `stale` flag in its answer decides.
+ *
+ * The earliest crossing among repositories with open work that are not stale,
+ * plus one second (a repository exactly at its threshold is not stale). A
+ * crossing already past by this clock means the server's clock disagrees, so
+ * the page waits `TOWER_STALE_CHECK_SKEW_MS` rather than reading in a tight
+ * loop. Never more than `TOWER_STALE_CHECK_MAX_MS`.
+ */
+export function towerStaleCheckDelayMs(
+  summaries: readonly {
+    last_accepted_at: string | null;
+    stale_threshold_hours: number;
+    has_open_work: boolean;
+    stale: boolean;
+  }[],
+  nowMs: number,
+): number | null {
+  let earliest: number | null = null;
+  for (const s of summaries) {
+    if (!s.has_open_work || s.stale || s.last_accepted_at === null) continue;
+    const accepted = Date.parse(s.last_accepted_at);
+    if (!Number.isFinite(accepted) || !Number.isFinite(s.stale_threshold_hours)) continue;
+    const crossing = accepted + s.stale_threshold_hours * HOUR_MS;
+    if (earliest === null || crossing < earliest) earliest = crossing;
+  }
+  if (earliest === null) return null;
+  const delay = earliest + STALE_CHECK_MARGIN_MS - nowMs;
+  if (delay <= 0) return TOWER_STALE_CHECK_SKEW_MS;
+  return Math.min(delay, TOWER_STALE_CHECK_MAX_MS);
+}
+
 export interface TowerSignal {
   repository: string;
   seq: number;

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import readList from "../fixtures/tower/read-list.json";
 import readTree from "../fixtures/tower/read-tree.json";
+import { TOWER_LIST_REREAD_MS } from "@/lib/tower/live";
 import type { TowerTreeView } from "@/lib/tower/page-data";
 import type { RepositorySummary, RepositoryTree } from "@/lib/tower/read";
 import type { TowerRepositoryView } from "@/lib/tower/ui";
@@ -26,6 +27,10 @@ import { serializeTowerUrlState, towerRowId } from "@/lib/tower/url-state";
  * TC-232-15, -16, -17, -20, -21, -24, -25, -26, -27; §4 CT-B-05; §5 SN-24
  * (page half); §6 EC-49, EC-50, EC-51, EC-53, EC-54; SC-19 (component half);
  * the S-231 carry-forward that a refetch does not reset the page clock.
+ *
+ * S-233 (#501), §3.5: TC-233-11 and TC-233-16 (every live read carries the
+ * repository's scope, S-233-AC-5), and the S-232 DR-4 carry-forward (the
+ * header's "N repositories · M stale" follows the live list).
  */
 
 const actions = vi.hoisted(() => ({
@@ -142,13 +147,18 @@ function renderPage(
   repositories: TowerRepositoryView[],
   open: string[] = [],
   trees: Record<string, TowerTreeView> = {},
+  { showHidden = [], scopeAll = [] }: { showHidden?: string[]; scopeAll?: string[] } = {},
 ) {
-  const q = serializeTowerUrlState({ open: new Set(open), showHidden: new Set() });
+  const q = serializeTowerUrlState({
+    open: new Set(open),
+    showHidden: new Set(showHidden),
+    scopeAll: new Set(scopeAll),
+  });
   window.history.replaceState(null, "", q ? `/tower?${q}` : "/tower");
   const props = {
     origin: "https://panel.example.com",
     nowMs: NOW,
-    urlState: { open, showHidden: [] as string[] },
+    urlState: { open, showHidden, scopeAll },
     trees,
   };
   const r = render(<TowerClient repositories={repositories} {...props} />);
@@ -684,5 +694,275 @@ describe("unmount", () => {
     page.unmount();
     expect(FakeEventSource.all.every((e) => e.closed)).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// S-233 (#501): a live read keeps the selected scope (S-233-AC-5)
+// ---------------------------------------------------------------------------
+
+const scopeOf = (url: string) => new URL(url, "http://x").searchParams.get("scope");
+const radio = (name: "Recent" | "Everything") =>
+  within(block(CONSOLE)).getByRole("radio", { name });
+
+describe("S-233-AC-5: every live read carries the repository's scope", () => {
+  it("TC-233-11: with Everything and show hidden on, a signal's refetch is scope=all&show_hidden=true", async () => {
+    const f = stubFetch({
+      list: () => listBody([summary()]),
+      tree: () => treeBody(treeOf(CONSOLE, "Ops console v2")),
+    });
+    renderPage(
+      [view("1", summary())],
+      [repoRow(CONSOLE)],
+      { [CONSOLE]: { tree: treeOf(), showHidden: true, scope: "all" } },
+      { showHidden: [CONSOLE], scopeAll: [CONSOLE] },
+    );
+    await liveStream();
+    expect(f.trees()).toBe(0);
+    await signal(CONSOLE);
+    const trees = f.calls.filter((u) => u.startsWith(`/api/tower/repositories/${CONSOLE}?`));
+    expect(trees).toEqual([`/api/tower/repositories/${CONSOLE}?scope=all&show_hidden=true`]);
+    expect(screen.getByText("Ops console v2")).toBeInTheDocument();
+    expect(radio("Everything")).toHaveAttribute("aria-checked", "true");
+    expect(radio("Recent")).toHaveAttribute("aria-checked", "false");
+    expect(new URLSearchParams(window.location.search).getAll("scope")).toEqual([`${CONSOLE}~all`]);
+  });
+
+  it("TC-233-16: the poll's refetch and the reconnect's refetch both carry scope=all; the control stays on Everything", async () => {
+    let moved = false;
+    const f = stubFetch({
+      list: () => listBody([moved ? summary(CONSOLE, { issue_count: 9 }) : summary()]),
+      tree: () => treeBody(treeOf()),
+    });
+    renderPage(
+      [view("1", summary())],
+      [repoRow(CONSOLE)],
+      { [CONSOLE]: { tree: treeOf(), showHidden: false, scope: "all" } },
+      { scopeAll: [CONSOLE] },
+    );
+    const es = await liveStream();
+    await fire(es, "error");
+    moved = true;
+    await advance(30_000);
+    expect(f.trees(CONSOLE)).toBe(1);
+    await fire(FakeEventSource.latest(), "open");
+    await advance();
+    const trees = f.calls.filter((u) => u.startsWith(`/api/tower/repositories/${CONSOLE}?`));
+    expect(trees.length).toBe(2);
+    expect(trees.map(scopeOf)).toEqual(["all", "all"]);
+    expect(radio("Everything")).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("a repository on Recent beside one on Everything: each live read keeps its own scope", async () => {
+    const B = "acme/b";
+    const f = stubFetch({
+      list: () => listBody([summary(), summary(B)]),
+      tree: (name) => treeBody(treeOf(name)),
+    });
+    renderPage(
+      [view("1", summary()), view("2", summary(B))],
+      [repoRow(CONSOLE), repoRow(B)],
+      {
+        [CONSOLE]: { tree: treeOf(), showHidden: false, scope: "all" },
+        [B]: { tree: treeOf(B), showHidden: false, scope: "recent" },
+      },
+      { scopeAll: [CONSOLE] },
+    );
+    await liveStream();
+    await fire(FakeEventSource.latest(), "changed", { repository: CONSOLE, seq: 1 });
+    await fire(FakeEventSource.latest(), "changed", { repository: B, seq: 2 });
+    await advance(1_000);
+    expect(
+      f.calls.filter((u) => u.startsWith(`/api/tower/repositories/${CONSOLE}?`)).map(scopeOf),
+    ).toEqual(["all"]);
+    expect(
+      f.calls.filter((u) => u.startsWith(`/api/tower/repositories/${B}?`)).map(scopeOf),
+    ).toEqual(["recent"]);
+  });
+});
+
+describe("S-232 DR-4 carry-forward: the header follows the live list", () => {
+  const header = () => screen.getByTestId("tower-stat");
+
+  it("'N repositories · M stale' changes when a live read changes a summary, with no reload", async () => {
+    let fresh = false;
+    stubFetch({
+      list: () =>
+        listBody([
+          fresh
+            ? summary(CONSOLE, { stale: false, last_accepted_at: new Date(NOW).toISOString() })
+            : summary(),
+          summary("acme/b"),
+        ]),
+    });
+    renderPage([view("1", summary()), view("2", summary("acme/b"))]);
+    expect(header()).toHaveTextContent("2 repositories · 2 stale");
+    await liveStream();
+    fresh = true;
+    await signal(CONSOLE);
+    expect(header()).toHaveTextContent("2 repositories · 1 stale");
+    expect(refresh).not.toHaveBeenCalled();
+    expect(within(block(CONSOLE)).queryByTestId("stale-pill")).toBeNull();
+  });
+
+  it("one repository reads 'repository'; the server list replacing the live one resets the count", async () => {
+    stubFetch({});
+    const r = renderPage([view("1", summary(CONSOLE, { stale: false }))]);
+    expect(header()).toHaveTextContent("1 repository · 0 stale");
+    r.rerenderWith([view("1", summary()), view("2", summary("acme/b"))]);
+    expect(header()).toHaveTextContent("2 repositories · 2 stale");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// S-233 fix round (#501)
+// ---------------------------------------------------------------------------
+
+describe("DR-1: a repository crossing its threshold with no push turns stale on an open page", () => {
+  const HOUR = 3_600_000;
+  const fresh = (name = CONSOLE, over: Partial<RepositorySummary> = {}) =>
+    summary(name, {
+      stale: false,
+      has_open_work: true,
+      rejected_since: null,
+      // Crosses 24 hours five minutes from now, before the first slow re-read.
+      last_accepted_at: new Date(NOW - 24 * HOUR + 5 * 60_000).toISOString(),
+      stale_threshold_hours: 24,
+      ...over,
+    });
+
+  it("the list is read once, one second after the crossing; the server's flag turns the pill and the header", async () => {
+    let crossed = false;
+    const f = stubFetch({
+      list: () => listBody([crossed ? fresh(CONSOLE, { stale: true }) : fresh()]),
+    });
+    renderPage([view("1", fresh())]);
+    await liveStream();
+    expect(screen.getByTestId("tower-stat")).toHaveTextContent("1 repository · 0 stale");
+    await advance(5 * 60_000);
+    expect(f.lists()).toBe(0);
+    crossed = true;
+    await advance(1_000);
+    expect(f.lists()).toBe(1);
+    expect(within(block(CONSOLE)).getByTestId("stale-pill")).toBeInTheDocument();
+    expect(screen.getByTestId("tower-stat")).toHaveTextContent("1 repository · 1 stale");
+  });
+
+  it("TC-233-05 still holds: the page draws the server's answer, so a list still saying not stale keeps no pill", async () => {
+    const f = stubFetch({ list: () => listBody([fresh()]) });
+    renderPage([view("1", fresh())]);
+    await liveStream();
+    await advance(5 * 60_000 + 1_000);
+    expect(f.lists()).toBe(1);
+    expect(within(block(CONSOLE)).queryByTestId("stale-pill")).toBeNull();
+  });
+
+  it("no check when nothing can cross; the slow re-read comes every ten minutes", async () => {
+    const f = stubFetch({
+      list: () =>
+        listBody([
+          summary(CONSOLE),
+          fresh("acme/done", { has_open_work: false }),
+          fresh("acme/never", { last_accepted_at: null }),
+        ]),
+    });
+    renderPage([
+      view("1", summary(CONSOLE)),
+      view("2", fresh("acme/done", { has_open_work: false })),
+      view("3", fresh("acme/never", { last_accepted_at: null })),
+    ]);
+    await liveStream();
+    await advance(10 * 60_000 - 1);
+    expect(f.lists()).toBe(0);
+    await advance(1);
+    expect(f.lists()).toBe(1);
+    await advance(10 * 60_000);
+    expect(f.lists()).toBe(2);
+  });
+
+  it("the slow re-read picks up a threshold lowered elsewhere", async () => {
+    // Accepted just now: no crossing for 24 hours, so only the slow re-read reads.
+    const now = { last_accepted_at: new Date(NOW).toISOString() };
+    let lowered = false;
+    const f = stubFetch({
+      list: () =>
+        listBody([
+          lowered
+            ? fresh(CONSOLE, { ...now, stale: true, stale_threshold_hours: 1 })
+            : fresh(CONSOLE, now),
+        ]),
+    });
+    renderPage([view("1", fresh(CONSOLE, now))]);
+    await liveStream();
+    lowered = true;
+    await advance(10 * 60_000);
+    expect(f.lists()).toBe(1);
+    expect(within(block(CONSOLE)).getByTestId("stale-pill")).toBeInTheDocument();
+  });
+
+  it("timers are cleared on unmount", async () => {
+    const f = stubFetch({ list: () => listBody([fresh()]) });
+    const page = renderPage([view("1", fresh())]);
+    await liveStream();
+    page.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(25 * HOUR);
+    expect(f.calls).toEqual([]);
+  });
+
+  it("a signed-out page schedules nothing (S-232 DR-6)", async () => {
+    // The first-open catch-up's list read answers 401: the page is signed out.
+    const f = stubFetch({ list: () => json({ error: "UNAUTHENTICATED" }, 401) });
+    renderPage([view("1", fresh())]);
+    await liveStream();
+    expect(screen.getByText(/session has ended/i)).toBeInTheDocument();
+    // Past the fixture's crossing (five minutes) and the first slow re-read (ten).
+    // Not 25 hours: the relative-time clock still ticks and would re-render for each.
+    await advance(TOWER_LIST_REREAD_MS + 1_000);
+    expect(f.calls).toEqual([]);
+  });
+});
+
+describe("DR-3: the header counts with the pill's rule", () => {
+  it("a summary marked stale with no accepted push is neither a pill nor counted", () => {
+    stubFetch({});
+    renderPage([
+      view("1", summary(CONSOLE)),
+      view("2", summary("acme/never", { last_accepted_at: null, stale: true })),
+    ]);
+    expect(screen.getByTestId("tower-stat")).toHaveTextContent("2 repositories · 1 stale");
+    expect(within(block("acme/never")).queryByTestId("stale-pill")).toBeNull();
+  });
+});
+
+describe("item 7: a live read of the old scope that answers after a scope change is discarded", () => {
+  it("Everything, a signal's read held, switch to Recent: the Recent tree stays", async () => {
+    const held = deferred<Response>();
+    const f = stubFetch({
+      list: () => listBody([summary()]),
+      tree: (_, url) =>
+        scopeOf(url) === "all" ? held.promise : treeBody(treeOf(CONSOLE, "Recent tree")),
+    });
+    renderPage(
+      [view("1", summary())],
+      [repoRow(CONSOLE)],
+      { [CONSOLE]: { tree: treeOf(CONSOLE, "Everything tree"), showHidden: false, scope: "all" } },
+      { scopeAll: [CONSOLE] },
+    );
+    await liveStream();
+    await signal(CONSOLE);
+    expect(f.trees(CONSOLE)).toBe(1);
+    await act(async () => {
+      radio("Recent").click();
+    });
+    await advance();
+    expect(screen.getByText("Recent tree")).toBeInTheDocument();
+    await act(async () => {
+      held.resolve(treeBody(treeOf(CONSOLE, "Everything tree v2")));
+    });
+    await advance();
+    expect(screen.getByText("Recent tree")).toBeInTheDocument();
+    expect(screen.queryByText("Everything tree v2")).toBeNull();
+    expect(radio("Recent")).toHaveAttribute("aria-checked", "true");
   });
 });

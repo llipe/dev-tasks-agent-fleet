@@ -1,6 +1,7 @@
 "use client";
 
 import type { TowerHideTarget } from "@/lib/domain/tower-hide";
+import type { TowerScope } from "@/lib/tower/read";
 import type { TowerRepositoryView } from "@/lib/tower/ui";
 
 import { RepositoryBlock, type TowerRefreshError, type TowerTreeState } from "./RepositoryBlock";
@@ -21,7 +22,9 @@ import styles from "./Tower.module.css";
  * first render hydrates without a mismatch, then ticks, so relative times and
  * the tree's elapsed and waiting values advance with no refetch. The `stale`
  * pill does not tick: it is the server's verdict from the summary and changes
- * only when the summary is read again.
+ * only when the summary is read again (a live read or a reload, S-232).
+ * S-233 (issue 501): each repository's scope, Recent unless it is in
+ * `scopeAll` (kept in the URL).
  */
 export type RepositoryListProps = {
   repositories: TowerRepositoryView[];
@@ -37,6 +40,9 @@ export type RepositoryListProps = {
   /** Repositories whose "show hidden" is on. */
   showHidden?: ReadonlySet<string>;
   onShowHidden?: (repository: TowerRepositoryView, on: boolean) => void;
+  /** S-233: repositories whose scope is Everything. */
+  scopeAll?: ReadonlySet<string>;
+  onScope?: (repository: TowerRepositoryView, scope: TowerScope) => void;
   onRetry?: (repository: TowerRepositoryView) => void;
   onHide?: (repository: TowerRepositoryView, target: TowerHideTarget, hidden: boolean) => void;
   busy?: boolean;
@@ -48,6 +54,8 @@ export function RepositoryList({
   refreshErrors,
   showHidden,
   onShowHidden,
+  scopeAll,
+  onScope,
   onRetry,
   onHide,
   ...rest
@@ -65,6 +73,8 @@ export function RepositoryList({
               refreshError={refreshErrors?.[name]}
               showHidden={showHidden?.has(name) ?? false}
               onShowHidden={onShowHidden && ((on) => onShowHidden(r, on))}
+              scope={scopeAll?.has(name) ? "all" : "recent"}
+              onScope={onScope && ((scope) => onScope(r, scope))}
               onRetry={onRetry && (() => onRetry(r))}
               onHide={onHide && ((target, hidden) => onHide(r, target, hidden))}
             />

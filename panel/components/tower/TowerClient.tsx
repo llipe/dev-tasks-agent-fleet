@@ -17,7 +17,12 @@ import {
 } from "@/app/(panel)/tower/actions";
 import type { TowerHideTarget } from "@/lib/domain/tower-hide";
 import type { TowerTreeView } from "@/lib/tower/page-data";
-import type { RepositoryListBody, RepositorySummary, RepositoryTreeBody } from "@/lib/tower/read";
+import type {
+  RepositoryListBody,
+  RepositorySummary,
+  RepositoryTreeBody,
+  TowerScope,
+} from "@/lib/tower/read";
 import {
   TOKEN_PLACEHOLDER,
   TOWER_LIVE_PAUSED,
@@ -26,6 +31,7 @@ import {
   towerHideErrorMessage,
   towerLoginLine,
   towerRefreshErrorMessage,
+  towerShowsStale,
   towerTreeErrorMessage,
   type TowerRepositoryView,
 } from "@/lib/tower/ui";
@@ -33,9 +39,12 @@ import {
   parseTowerUrlState,
   serializeTowerUrlState,
   towerRowId,
+  towerScopeOf,
   towerTreeUrl,
   type TowerUrlState,
 } from "@/lib/tower/url-state";
+
+import { TOWER_LIST_REREAD_MS, towerStaleCheckDelayMs } from "@/lib/tower/live";
 
 import { RegisterRepositoryDialog } from "./RegisterRepositoryDialog";
 import type { TowerRefreshError, TowerTreeState } from "./RepositoryBlock";
@@ -70,6 +79,26 @@ import styles from "./Tower.module.css";
  *  - hide and unhide (D-85): no confirmation; the action runs once, then the
  *    repository's tree is read again. A failure shows the alert banner.
  *
+ * S-233 (issue 501): each repository's scope, Recent or Everything, lives in
+ * the URL beside the open rows and "show hidden" (S-233-AC-3); the server
+ * renders an open tree with it. A tree is held with the scope and "show
+ * hidden" it was read with, so changing either reads that one expanded tree
+ * again (a collapsed one waits until it is expanded), and every read, live
+ * reads included, uses the repository's current scope (S-233-AC-5). The
+ * header's "N repositories · M stale" is drawn here from the page's list, so a
+ * live read that changes a summary changes it too (S-232 DR-4), counted with
+ * the pill's rule (`towerShowsStale`). After a scope change the tree read
+ * with the previous scope is not shown: the block shows the loading state,
+ * or the error, until the new scope's tree arrives.
+ *
+ * S-233 fix round, DR-1: a quiet page still sees a repository go stale. The
+ * page never decides staleness; it reads the list again (`catchUp`) one
+ * second after the earliest threshold crossing the summaries allow
+ * (`towerStaleCheckDelayMs`), rescheduled whenever the list changes, and
+ * every 10 minutes whatever happens, so a threshold edited elsewhere shows.
+ * Both timers stop on unmount and once the page is signed out, and do not
+ * run in a browser with no EventSource.
+ *
  * S-231 (issue 499): one clock for the page (`useTowerClock`), starting at the
  * server's `nowMs` so the first render hydrates, then following the browser's
  * time. Elapsed and waiting tick from it with no refetch (FR-30).
@@ -97,7 +126,7 @@ export interface TowerClientProps {
   origin: string;
   nowMs: number;
   /** The URL state the server parsed (row ids and repository names). */
-  urlState?: { open: string[]; showHidden: string[] };
+  urlState?: { open: string[]; showHidden: string[]; scopeAll?: string[] };
   /** The trees the server read, by `full_name`. */
   trees?: Record<string, TowerTreeView>;
 }
@@ -144,7 +173,16 @@ function initialUrlState(fromServer: TowerClientProps["urlState"]): TowerUrlStat
   return {
     open: new Set(fromServer?.open ?? []),
     showHidden: new Set(fromServer?.showHidden ?? []),
+    scopeAll: new Set(fromServer?.scopeAll ?? []),
   };
+}
+
+/** The tree `view` was read with the repository's current "show hidden" and scope. */
+function viewMatches(view: TowerTreeView, url: TowerUrlState, name: string): boolean {
+  return (
+    view.showHidden === url.showHidden.has(name) &&
+    (view.scope ?? "recent") === towerScopeOf(url, name)
+  );
 }
 
 function writeUrl(state: TowerUrlState): void {
@@ -185,14 +223,14 @@ export function TowerClient({
     Object.fromEntries(Object.entries(trees).map(([name, view]) => [name, { view }])),
   );
   // A server refresh (after a Wave A action) brings new trees: take each one
-  // whose "show hidden" still matches the page's.
+  // whose "show hidden" and scope still match the page's.
   const [served, setServed] = useState(trees);
   if (served !== trees) {
     setServed(trees);
     setEntries((prev) => {
       const next = { ...prev };
       for (const [name, view] of Object.entries(trees)) {
-        if (view.showHidden === url.showHidden.has(name)) next[name] = { view };
+        if (viewMatches(view, url, name)) next[name] = { view };
       }
       return next;
     });
@@ -241,10 +279,11 @@ export function TowerClient({
   const fetchTree = useCallback(function read(
     name: string,
     showHidden: boolean,
+    scope: TowerScope,
     fresh = false,
     live = false,
   ): Promise<void> {
-    const key = `${name}|${showHidden}`;
+    const key = `${name}|${showHidden}|${scope}`;
     const running = inflight.current.get(key);
     if (running !== undefined) {
       if (!fresh) return running;
@@ -253,7 +292,7 @@ export function TowerClient({
       if (follow === undefined) {
         follow = running.then(() => {
           followUp.current.delete(key);
-          return read(name, showHidden, false, live);
+          return read(name, showHidden, scope, false, live);
         });
         followUp.current.set(key, follow);
       }
@@ -265,11 +304,11 @@ export function TowerClient({
       let next: Entry;
       let status = 0;
       try {
-        const res = await fetch(towerTreeUrl(name, showHidden), READ_INIT);
+        const res = await fetch(towerTreeUrl(name, showHidden, scope), READ_INIT);
         status = res.ok ? 0 : res.status;
         const body: unknown = res.ok ? await res.json() : null;
         next = isTreeBody(body, name)
-          ? { view: { tree: body.repository, showHidden } }
+          ? { view: { tree: body.repository, showHidden, scope } }
           : { error: towerTreeErrorMessage(status) };
       } catch {
         next = { error: towerTreeErrorMessage(0) };
@@ -301,17 +340,16 @@ export function TowerClient({
   }, []);
 
   // An open repository with no tree, or with a tree for the other "show
-  // hidden", is read. Failures wait for Retry.
+  // hidden" or scope, is read. Failures wait for Retry.
   useEffect(() => {
     for (const r of views) {
       const name = r.summary.full_name;
       if (r.summary.last_accepted_at === null) continue;
       if (!url.open.has(towerRowId({ kind: "repository", repository: name }))) continue;
       const e = entries[name];
-      const showHidden = url.showHidden.has(name);
       if (e?.error !== undefined) continue;
-      if (e?.view === undefined || e.view.showHidden !== showHidden)
-        void fetchTree(name, showHidden);
+      if (e?.view === undefined || !viewMatches(e.view, url, name))
+        void fetchTree(name, url.showHidden.has(name), towerScopeOf(url, name));
     }
   }, [views, url, entries, fetchTree]);
 
@@ -336,8 +374,12 @@ export function TowerClient({
     );
   }, []);
 
+  // S-233-AC-5: a live read uses the repository's current "show hidden" and scope.
   const refetchLive = useCallback(
-    (name: string) => fetchTree(name, current.current.url.showHidden.has(name), true, true),
+    (name: string) => {
+      const u = current.current.url;
+      return fetchTree(name, u.showHidden.has(name), towerScopeOf(u, name), true, true);
+    },
     [fetchTree],
   );
 
@@ -447,6 +489,31 @@ export function TowerClient({
   );
   const liveView = sessionEnded ? "signed-out" : liveState;
 
+  // DR-1: the timers call the latest catch-up through a ref, so a re-render
+  // (the page clock ticks every 15 s) never restarts them.
+  const catchUpRef = useRef(catchUp);
+  useEffect(() => {
+    catchUpRef.current = catchUp;
+  });
+  // Like the stream and the poll, they run only where live updates do: a
+  // browser with no EventSource keeps the page as it was before S-232.
+  const liveOn = liveState !== "off";
+  useEffect(() => {
+    if (sessionEnded || !liveOn) return;
+    const id = setInterval(() => catchUpRef.current(), TOWER_LIST_REREAD_MS);
+    return () => clearInterval(id);
+  }, [sessionEnded, liveOn]);
+  useEffect(() => {
+    if (sessionEnded || !liveOn) return;
+    const delay = towerStaleCheckDelayMs(
+      views.map((v) => v.summary),
+      Date.now(),
+    );
+    if (delay === null) return;
+    const id = setTimeout(() => catchUpRef.current(), delay);
+    return () => clearTimeout(id);
+  }, [views, sessionEnded, liveOn]);
+
   function updateUrl(next: TowerUrlState) {
     setUrl(next);
     writeUrl(next);
@@ -466,6 +533,18 @@ export function TowerClient({
     updateUrl({ ...url, showHidden: names });
   }
 
+  function setScope(r: TowerRepositoryView, scope: TowerScope) {
+    const name = r.summary.full_name;
+    const names = new Set(url.scopeAll ?? []);
+    if (scope === "all") names.add(name);
+    else names.delete(name);
+    // A failure under the previous scope says nothing about this one: read again.
+    setEntries((prev) =>
+      prev[name]?.error === undefined ? prev : { ...prev, [name]: { view: prev[name]?.view } },
+    );
+    updateUrl({ ...url, scopeAll: names });
+  }
+
   const retry = useCallback((r: TowerRepositoryView) => {
     const name = r.summary.full_name;
     setEntries((prev) => ({ ...prev, [name]: { view: prev[name]?.view } }));
@@ -479,7 +558,7 @@ export function TowerClient({
     try {
       const res = hidden ? await hideTowerItem(r.id, target) : await unhideTowerItem(r.id, target);
       if (!res.ok) setAlert(towerHideErrorMessage(res.code, hidden));
-      else await fetchTree(name, url.showHidden.has(name), true);
+      else await fetchTree(name, url.showHidden.has(name), towerScopeOf(url, name), true);
     } catch {
       setAlert(towerHideErrorMessage("database_error", hidden));
     } finally {
@@ -491,7 +570,12 @@ export function TowerClient({
   for (const r of views) {
     const name = r.summary.full_name;
     const e = entries[name];
-    if (e?.view) treeStates[name] = { status: "ready", view: e.view, error: e.error };
+    // DR-2: a tree read with another scope is never shown under this one.
+    const view =
+      e?.view !== undefined && (e.view.scope ?? "recent") === towerScopeOf(url, name)
+        ? e.view
+        : undefined;
+    if (view) treeStates[name] = { status: "ready", view, error: e?.error };
     else if (e?.error !== undefined) treeStates[name] = { status: "error", message: e.error };
     else treeStates[name] = { status: "loading" };
   }
@@ -546,8 +630,13 @@ export function TowerClient({
     </Button>
   );
 
+  const staleCount = views.filter((r) => towerShowsStale(r.summary)).length;
+
   return (
     <>
+      <p className={styles.pageStat} data-testid="tower-stat">
+        {views.length} repositor{views.length === 1 ? "y" : "ies"} · {staleCount} stale
+      </p>
       <div className={styles.actionsBar} data-tower-live={liveView}>
         {registerButton}
       </div>
@@ -597,6 +686,8 @@ export function TowerClient({
           refreshErrors={refreshErrors}
           showHidden={url.showHidden}
           onShowHidden={setShowHidden}
+          scopeAll={url.scopeAll}
+          onScope={setScope}
           onRetry={retry}
           onHide={(r, target, hidden) => void hide(r, target, hidden)}
           busy={busy}

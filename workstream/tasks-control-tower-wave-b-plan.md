@@ -14,6 +14,8 @@
 | 1.7     | 2026-12-03 | Drift write-back from the S-231 audit: 3.10 reads `< 1m` for a reported zero wait, per D-82, not `0m` (DR-2). S-231 merged via PR #553. | planner |
 | 1.8     | 2026-12-03 | Task 4.0 (S-232, #500) implemented: 4.1–4.17 and 4.19–4.22 done (unit and component locally; Layer 2.5 and E2E green in CI on PR #554); 4.18's two-tab manual test stays open for the owner. The migration (`20261203130000_tower_realtime.sql`) is idempotent and publishes only `tower_change_markers`; the migration guard allows exactly that one statement (A-48). The stream answers only once its Realtime channel is subscribed (503 JSON when it cannot), so a page that sees it open cannot miss a change, and its body starts with a `: open` comment so the headers flush at once. The pure parts live in `panel/lib/tower/live.ts` (signal parsing, grouping, the stream/poll state machine) and `panel/lib/tower/stream.ts` (the relay); the read contract gains a Stream section (v1.2, A-56) with no body change. The two tower E2E specs that waited for `networkidle` now wait for the live connection to settle. Relevant Files updated. | developer |
 | 1.9     | 2026-12-03 | S-232 (#500) fix round on PR #554 (qa PASS, verifier High/Minor): DR-1 the first stream open reads the list once and refetches only expanded trees whose summary moved (SC-13 holds); DR-5 each stream name lookup is bounded at 5 s and a failure or timeout logs `tower_stream_lookup_failed` with an error name only; DR-6 a 401 stops polling and stream retries and shows the signed-out state (`data-tower-live="signed-out"`); unmount test (no open EventSource, no timers); CT-B-06 test on the read contract's Stream section (contract v1.3 wording); SC-22 waits on the delivered seq and a stable tree-request count instead of a fixed sleep; SN-17 asserts the anon channel reached `SUBSCRIBED`; DR-7 runbook `docs/runbooks/control-tower.md` section 8 (publication check, "Live updates paused", rollback). | developer |
+| 1.10    | 2026-12-03 | Task 5.0 (S-233, #501) implemented: 5.1–5.12 and 5.14–5.17 done (unit and component locally; Layer 2.5 and E2E in CI on the S-233 PR); 5.13's manual check (a last push dated 25 hours back) stays open for the owner. The scope is per repository, as spec §10.3 and TC-233-08 have it, kept in the URL as `scope=<owner/name>~all` (Recent is never written; an unknown value or a repository named twice reads as Recent). The stale body is a `data-stale` wrapper (`display: contents`) that redefines `--color-text` and `--faint` as `--muted`, so `.metricValue` follows (S-231 DR-4); the head and the settings row are not dimmed; an empty state wins over a `stale` flag. The header's "N repositories · M stale" moved from `page.tsx` into `TowerClient`, so it follows live reads (S-232 DR-4). The #541 `rejected_since` fallback was already rendered by Wave A; S-233 adds its named tests (TC-233-12, -13, -14, SC-30). E2E backdates `last_accepted_at` by SQL only (A-58). No migration. `/DESIGN.md` v1.20; runbook §5 gains the live-stale note and the scope. | developer |
+| 1.11    | 2026-12-03 | S-233 (#501) fix round on PR #555 (qa PASS, verifier High, one Major). DR-1: a quiet page now sees a repository go stale. `TowerClient` reads the list again one second after the earliest threshold crossing the summaries allow (`towerStaleCheckDelayMs` in `lib/tower/live.ts`; at least 1 s, at most 24 h, 30 s when the browser's clock is already past the crossing), and every 10 minutes. Both timers stop on unmount, when signed out, and without EventSource. The server's flag still decides (TC-233-05). DR-2: after a scope change the block shows the loading line or the error, never the previous scope's tree. DR-3: the header and the pill share `towerShowsStale`. `scope` values are capped at 500. Tests: SC-23 includes `rejected_since`; SC-27 waits for the Recent tree and asserts no request after the reload; two-repository, held-read, hide and Retry cases on Everything; `Tower.module.css` added to the colour allow-list. DESIGN v1.21; runbook §5 adjusted. | developer |
 
 Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specification-control-tower.md` v1.4, `docs/requirements/prd-control-tower.md` v1.6, `workstream/decisions-control-tower.md` (D-01–D-79). Wave A plan: `workstream/tasks-control-tower-plan.md`.
 
@@ -51,8 +53,10 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 - `panel/components/tower/useTowerLive.ts` (and `TowerClient.tsx`, `RepositoryBlock.tsx`, `RepositoryList.tsx`, `Tower.module.css` changed by S-232)
 - `panel/tests/unit/tower-live.test.ts`, `panel/tests/unit/tower-stream.test.ts`, `panel/tests/component/tower-live.test.tsx`, `panel/tests/component/proxy-gate.test.ts` (SN-14, SN-15), `panel/tests/integration/tower-stream.test.ts`
 - `panel/tests/e2e/tower-live.spec.ts`, `panel/tests/e2e/tower-read-auth.spec.ts` (SC-17), `panel/tests/e2e/tower-hierarchy.spec.ts` and `tower-repositories.spec.ts` (no `networkidle`)
-- `panel/components/tower/RepositoryBlock.tsx`, `ScopeToggle.tsx`
-- `panel/tests/e2e/tower-stale-scope.spec.ts`
+- `panel/components/tower/ScopeToggle.tsx` (and `RepositoryBlock.tsx`, `RepositoryList.tsx`, `TowerClient.tsx`, `Tower.module.css`, `TowerTree.module.css` changed by S-233), `panel/app/(panel)/tower/page.tsx`, `page.module.css` (the header stat line moved into `TowerClient`)
+- `panel/lib/tower/url-state.ts` (`scope=<owner/name>~all`, `towerScopeOf`, `towerTreeUrl` scope), `panel/lib/tower/page-data.ts` (per-repository scope)
+- `panel/tests/e2e/tower-stale-scope.spec.ts`, `panel/tests/e2e/fixtures/tower-seed.ts` (`towerBackdateLastAccepted`)
+- `panel/tests/component/tower-stale-scope.test.tsx`, `panel/tests/component/tower-live.test.tsx` (TC-233-11, TC-233-16, live header), `panel/tests/unit/tower-stale-treatment.test.ts`, `panel/tests/unit/tower-url-state.test.ts`, `panel/tests/unit/tower-page-data.test.ts`, `panel/tests/integration/tower-read.test.ts` (TC-233-13, TC-233-14, #541)
 - `panel/tests/e2e/tower-*.spec.ts`, `panel/tests/integration/tower-timing.test.ts`
 - `docs/tech.md`, `docs/product.md`, `docs/runbooks/control-tower.md`, `docs/roadmap.md`
 - `infra/changes/<date>-control-tower-wave-b/`
@@ -162,23 +166,23 @@ Source: `workstream/user-stories-control-tower.md` v1.5, `workstream/specificati
 
   > Note: As the owner, I want a repository that has gone quiet to be marked stale, and finished work to stay out of my way unless I ask for it, so that I trust what is on screen and it stays readable.
 
-  - [ ] 5.1 [panel] Write `panel/tests/e2e/tower-stale-scope.spec.ts` first (D-14, D-15, D-29, D-35, D-44)
-  - [ ] 5.2 [panel] Show the stale treatment on a repository whose last accepted push is older than its threshold (panel default, or the repository's override), driven by `last_accepted_at` only (D-35)
-  - [ ] 5.3 [panel] Add the Recent / Everything scope control and keep it in the URL
-  - [ ] 5.4 [panel] Carry-forward from Wave A (S-225 D-5, [#541](https://github.com/llipe/dev-tasks-agent-fleet/issues/541)): render the `rejected_since` fallback for a repository that never had a push accepted, as the read contract documents it
-  - [ ] 5.5 [panel] Migration: none. UI only
-  - [ ] 5.6 [panel] Verify Acceptance Criterion: A repository the contract marks `stale` shows a "stale" pill and its last-reported time, and its body is dimmed but readable and expandable (AC-16).
-  - [ ] 5.7 [panel] Verify Acceptance Criterion: A repository with no open work is never shown stale (AC-17).
-  - [ ] 5.8 [panel] Verify Acceptance Criterion: The scope control defaults to Recent and offers Everything; the choice is in the URL and survives a reload.
-  - [ ] 5.9 [panel] Verify Acceptance Criterion: With Recent, an issue shipped more than 14 days ago is hidden; with Everything it is shown with its times and counts (AC-18).
-  - [ ] 5.10 [panel] Verify Acceptance Criterion: A live refetch keeps the selected scope.
-  - [ ] 5.11 [panel] Unit Tests: stale rendering; scope in URL
-  - [ ] 5.12 [panel] Integration Tests: covered by S-225
+  - [x] 5.1 [panel] Write `panel/tests/e2e/tower-stale-scope.spec.ts` first (D-14, D-15, D-29, D-35, D-44)
+  - [x] 5.2 [panel] Show the stale treatment on a repository whose last accepted push is older than its threshold (panel default, or the repository's override), driven by `last_accepted_at` only (D-35)
+  - [x] 5.3 [panel] Add the Recent / Everything scope control and keep it in the URL
+  - [x] 5.4 [panel] Carry-forward from Wave A (S-225 D-5, [#541](https://github.com/llipe/dev-tasks-agent-fleet/issues/541)): render the `rejected_since` fallback for a repository that never had a push accepted, as the read contract documents it
+  - [x] 5.5 [panel] Migration: none. UI only
+  - [x] 5.6 [panel] Verify Acceptance Criterion: A repository the contract marks `stale` shows a "stale" pill and its last-reported time, and its body is dimmed but readable and expandable (AC-16).
+  - [x] 5.7 [panel] Verify Acceptance Criterion: A repository with no open work is never shown stale (AC-17).
+  - [x] 5.8 [panel] Verify Acceptance Criterion: The scope control defaults to Recent and offers Everything; the choice is in the URL and survives a reload.
+  - [x] 5.9 [panel] Verify Acceptance Criterion: With Recent, an issue shipped more than 14 days ago is hidden; with Everything it is shown with its times and counts (AC-18).
+  - [x] 5.10 [panel] Verify Acceptance Criterion: A live refetch keeps the selected scope.
+  - [x] 5.11 [panel] Unit Tests: stale rendering; scope in URL
+  - [x] 5.12 [panel] Integration Tests: covered by S-225
   - [ ] 5.13 [panel] Manual/UI Testing: date a fixture's last push 25 hours back
-  - [ ] 5.14 [panel] Edge-Case Matrix: stale and never pushed (empty state wins); stale with Everything; override threshold of 1 hour
-  - [ ] 5.15 [panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-16, AC-17, AC-18 → `tower-stale-scope.spec.ts`)
-  - [ ] 5.16 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
-  - [ ] 5.17 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
+  - [x] 5.14 [panel] Edge-Case Matrix: stale and never pushed (empty state wins); stale with Everything; override threshold of 1 hour
+  - [x] 5.15 [panel] Write this story's cases in the Wave B test plan (`workstream/test-plan-control-tower-wave-b.md`, from `/verifier-design`) before the implementation, and map each acceptance criterion to its case ids in the PR (AC-16, AC-17, AC-18 → `tower-stale-scope.spec.ts`)
+  - [x] 5.16 [panel] Run Tests: `pnpm --filter panel run test:unit`, `pnpm --filter panel run test:e2e`
+  - [x] 5.17 [panel] Quality gates: `pnpm --filter panel run validate` (lint, format:check, typecheck, test, audit)
 
 - [ ] 6.0 Implement Story S-234: Wave B close: full E2E pass, documentation, live deploy — [#502](https://github.com/llipe/dev-tasks-agent-fleet/issues/502)
 

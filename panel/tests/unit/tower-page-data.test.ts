@@ -30,9 +30,14 @@ function source(over: Partial<TowerReadSource> = {}) {
   return { listRows, repositoryRows, ...over };
 }
 
-const state = (open: string[], showHidden: string[] = []): TowerUrlState => ({
+const state = (
+  open: string[],
+  showHidden: string[] = [],
+  scopeAll: string[] = [],
+): TowerUrlState => ({
   open: new Set(open),
   showHidden: new Set(showHidden),
+  scopeAll: new Set(scopeAll),
 });
 const repo = (name: string) => towerRowId({ kind: "repository", repository: name });
 
@@ -71,7 +76,38 @@ describe("loadTowerPageData", () => {
     expect(data.trees["acme/console"]).toEqual({
       tree: await endpointTree(src, "scope=recent&show_hidden=false"),
       showHidden: false,
+      scope: "recent",
     });
+  });
+
+  it("S-233 / CT-B-07: a repository the URL scopes to Everything is built with scope all", async () => {
+    const src = source();
+    const data = await loadTowerPageData(
+      src,
+      NOW,
+      state([repo("acme/console")], ["acme/console"], ["acme/console"]),
+    );
+    const tree = data.trees["acme/console"]!;
+    expect(tree.scope).toBe("all");
+    expect(tree.showHidden).toBe(true);
+    expect(tree.tree).toEqual(await endpointTree(src, "scope=all&show_hidden=true"));
+    // Issue 914 (shipped 20 days ago) is listed only with Everything.
+    const recent = await endpointTree(src, "scope=recent&show_hidden=true");
+    const has914 = (t: RepositoryTree) =>
+      [
+        ...t.no_prd_issues,
+        ...t.prds.flatMap((p) => [...p.waves.flatMap((w) => w.issues), ...p.no_wave_issues]),
+      ].some((i) => i.number === 914);
+    expect([has914(tree.tree), has914(recent)]).toEqual([true, false]);
+  });
+
+  it("S-233: Everything for one repository does not change another's scope", async () => {
+    const data = await loadTowerPageData(
+      source(),
+      NOW,
+      state([repo("acme/console")], [], ["acme/idle"]),
+    );
+    expect(data.trees["acme/console"]?.scope).toBe("recent");
   });
 
   it("TC-230-28 / CT-B-07: with show hidden on, it equals the endpoint's show_hidden=true body", async () => {

@@ -7,15 +7,18 @@ import { CaretRightIcon } from "@/components/icons";
 import type { TowerHideTarget } from "@/lib/domain/tower-hide";
 import { formatClock, formatRelative } from "@/lib/format";
 import type { TowerTreeView } from "@/lib/tower/page-data";
+import type { TowerScope } from "@/lib/tower/read";
 import {
   TOKEN_PLACEHOLDER,
   towerCount,
   towerLoginLine,
+  towerShowsStale,
   type TowerRepositoryView,
 } from "@/lib/tower/ui";
 import { towerRowId } from "@/lib/tower/url-state";
 
 import { RepositorySettings, type RepositorySettingsProps } from "./RepositorySettings";
+import { ScopeToggle } from "./ScopeToggle";
 import { TowerTree } from "./TowerTree";
 import styles from "./Tower.module.css";
 import tree from "./TowerTree.module.css";
@@ -55,6 +58,9 @@ export type RepositoryBlockProps = {
   /** "Show hidden" is on for this repository (D-85, kept in the URL). */
   showHidden?: boolean;
   onShowHidden?: (on: boolean) => void;
+  /** S-233: the repository's scope, Recent by default (kept in the URL). */
+  scope?: TowerScope;
+  onScope?: (scope: TowerScope) => void;
   onRetry?: () => void;
   onHide?: (target: TowerHideTarget, hidden: boolean) => void;
   busy?: boolean;
@@ -73,6 +79,13 @@ const EMPTY: ReadonlySet<string> = new Set();
  * next CLI step instead (FR-32). The counts are the summary's, or the loaded
  * tree's when there is one (fresher, and with "show hidden" they count what
  * is listed). Everything shown comes from the read contract as text.
+ *
+ * S-233 (issue 501): a repository the contract marks `stale` shows a "stale"
+ * text pill beside its name, and its body (stats, tree) is dimmed by color
+ * only (`data-stale`, /DESIGN.md §3.14): it stays readable, expandable and
+ * focusable. The page never decides staleness (D-35). A repository with no
+ * accepted push shows the empty state, which wins over stale (FR-32). Expanded,
+ * the toolbar holds the Recent / Everything scope beside "Show hidden".
  */
 export function RepositoryBlock({
   repository,
@@ -84,6 +97,8 @@ export function RepositoryBlock({
   refreshError,
   showHidden = false,
   onShowHidden,
+  scope = "recent",
+  onScope,
   onRetry,
   onHide,
   busy,
@@ -95,6 +110,9 @@ export function RepositoryBlock({
   const rowId = towerRowId({ kind: "repository", repository: name });
   const isOpen = open.has(rowId);
   const expandable = s.last_accepted_at !== null;
+  // The empty state wins over stale (FR-32): a repository with no accepted push
+  // is never stale in the contract, and is not drawn stale if it ever said so.
+  const stale = towerShowsStale(s);
   const counts = state?.status === "ready" ? state.view.tree : s;
   const bodyId = `${uid}-body`;
 
@@ -119,10 +137,11 @@ export function RepositoryBlock({
             name
           )}
         </h2>
-        {s.stale && (
+        {stale && (
           <span
             className={styles.pill}
             style={{ "--st-color": "var(--st-timeout)" } as CSSProperties}
+            data-testid="stale-pill"
           >
             <span className={styles.dot} aria-hidden="true" />
             stale
@@ -130,105 +149,112 @@ export function RepositoryBlock({
         )}
       </div>
 
-      <dl className={styles.stats}>
-        <div className={styles.stat}>
-          <dt>Reported</dt>
-          <dd>
-            <span data-testid="prd-count">{towerCount(counts.prd_count, "PRD", "PRDs")}</span>
-            {" · "}
-            <span data-testid="issue-count">
-              {towerCount(counts.issue_count, "issue", "issues")}
-            </span>
-          </dd>
-        </div>
-        {s.last_accepted_at !== null && (
+      <div className={styles.body} data-stale={stale ? "" : undefined}>
+        <dl className={styles.stats}>
           <div className={styles.stat}>
-            <dt>Last reported</dt>
-            <dd data-testid="last-reported" title={s.last_accepted_at}>
-              {formatRelative(s.last_accepted_at, nowMs)}
+            <dt>Reported</dt>
+            <dd>
+              <span data-testid="prd-count">{towerCount(counts.prd_count, "PRD", "PRDs")}</span>
+              {" · "}
+              <span data-testid="issue-count">
+                {towerCount(counts.issue_count, "issue", "issues")}
+              </span>
             </dd>
           </div>
-        )}
-        {s.last_push_outcome !== null && (
-          <div className={styles.stat}>
-            <dt>Last push</dt>
-            <dd data-testid="last-outcome">{s.last_push_outcome}</dd>
-          </div>
-        )}
-        {s.rejected_since !== null && (
-          <div className={`${styles.stat} ${styles.rejected}`}>
-            <dt>Pushes rejected since</dt>
-            <dd data-testid="rejected-since" title={s.rejected_since}>
-              {formatRelative(s.rejected_since, nowMs)}
-            </dd>
-          </div>
-        )}
-        <div className={styles.stat}>
-          <dt>Last day</dt>
-          <dd data-testid="pushes-last-day">
-            {s.pushes_last_day.accepted} accepted · {s.pushes_last_day.rejected} rejected
-          </dd>
-        </div>
-        <div className={styles.stat}>
-          <dt>Held events</dt>
-          <dd data-testid="held-events">{s.held_events}</dd>
-        </div>
-      </dl>
-
-      {refreshError && (
-        <p className={styles.refreshError} role="status" data-testid="refresh-error">
-          {refreshError.message}{" "}
-          <span className={styles.refreshTime}>
-            Failed at{" "}
-            <time dateTime={new Date(refreshError.at).toISOString()}>
-              {formatClock(refreshError.at, localTimeZone())}
-            </time>
-            .
-          </span>
-        </p>
-      )}
-
-      {!expandable && (
-        <div className={styles.empty}>
-          <p className={styles.emptyBody}>
-            No accepted push yet. In a clone of this repository, run the line shown when it was
-            registered (rotate the token if you no longer have it), then sync:
-          </p>
-          <code className={styles.code}>{towerLoginLine(origin, TOKEN_PLACEHOLDER)}</code>
-          <code className={styles.code}>dev-tasks tower sync</code>
-        </div>
-      )}
-
-      {expandable && (
-        <div id={bodyId} className={tree.blockBody} hidden={!isOpen}>
-          {isOpen && (
-            <>
-              <div className={tree.toolbar}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-pressed={showHidden}
-                  onClick={() => onShowHidden?.(!showHidden)}
-                >
-                  Show hidden
-                </Button>
-              </div>
-              <TreeBody
-                state={state}
-                onRetry={onRetry}
-                ctx={{
-                  repository: name,
-                  open,
-                  onToggle: (id, o) => onToggle?.(id, o),
-                  nowMs,
-                  onHide,
-                  busy,
-                }}
-              />
-            </>
+          {s.last_accepted_at !== null && (
+            <div className={styles.stat}>
+              <dt>Last reported</dt>
+              <dd data-testid="last-reported" title={s.last_accepted_at}>
+                {formatRelative(s.last_accepted_at, nowMs)}
+              </dd>
+            </div>
           )}
-        </div>
-      )}
+          {s.last_push_outcome !== null && (
+            <div className={styles.stat}>
+              <dt>Last push</dt>
+              <dd data-testid="last-outcome">{s.last_push_outcome}</dd>
+            </div>
+          )}
+          {s.rejected_since !== null && (
+            <div className={`${styles.stat} ${styles.rejected}`}>
+              <dt>Pushes rejected since</dt>
+              <dd data-testid="rejected-since" title={s.rejected_since}>
+                {formatRelative(s.rejected_since, nowMs)}
+              </dd>
+            </div>
+          )}
+          <div className={styles.stat}>
+            <dt>Last day</dt>
+            <dd data-testid="pushes-last-day">
+              {s.pushes_last_day.accepted} accepted · {s.pushes_last_day.rejected} rejected
+            </dd>
+          </div>
+          <div className={styles.stat}>
+            <dt>Held events</dt>
+            <dd data-testid="held-events">{s.held_events}</dd>
+          </div>
+        </dl>
+
+        {refreshError && (
+          <p className={styles.refreshError} role="status" data-testid="refresh-error">
+            {refreshError.message}{" "}
+            <span className={styles.refreshTime}>
+              Failed at{" "}
+              <time dateTime={new Date(refreshError.at).toISOString()}>
+                {formatClock(refreshError.at, localTimeZone())}
+              </time>
+              .
+            </span>
+          </p>
+        )}
+
+        {!expandable && (
+          <div className={styles.empty}>
+            <p className={styles.emptyBody}>
+              No accepted push yet. In a clone of this repository, run the line shown when it was
+              registered (rotate the token if you no longer have it), then sync:
+            </p>
+            <code className={styles.code}>{towerLoginLine(origin, TOKEN_PLACEHOLDER)}</code>
+            <code className={styles.code}>dev-tasks tower sync</code>
+          </div>
+        )}
+
+        {expandable && (
+          <div id={bodyId} className={tree.blockBody} hidden={!isOpen}>
+            {isOpen && (
+              <>
+                <div className={tree.toolbar}>
+                  <ScopeToggle
+                    repository={name}
+                    scope={scope}
+                    onChange={(next) => onScope?.(next)}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={showHidden}
+                    onClick={() => onShowHidden?.(!showHidden)}
+                  >
+                    Show hidden
+                  </Button>
+                </div>
+                <TreeBody
+                  state={state}
+                  onRetry={onRetry}
+                  ctx={{
+                    repository: name,
+                    open,
+                    onToggle: (id, o) => onToggle?.(id, o),
+                    nowMs,
+                    onHide,
+                    busy,
+                  }}
+                />
+              </>
+            )}
+          </div>
+        )}
+      </div>
 
       <RepositorySettings repository={repository} {...settings} />
     </article>

@@ -155,3 +155,12 @@ export function towerRefreshErrorMessage(status: number): string {
   if (status === 401) return "Your session has ended. Sign in again to refresh.";
   return "Could not refresh this repository. Showing the last data received.";
 }
+
+/**
+ * S-233 (#501): a repository is drawn stale, and counted stale in the page
+ * header, when the contract says `stale` and it has an accepted push: the
+ * never-pushed empty state wins over stale (FR-32). One rule for both (DR-3).
+ */
+export function towerShowsStale(s: { stale: boolean; last_accepted_at: string | null }): boolean {
+  return s.stale && s.last_accepted_at !== null;
+}
