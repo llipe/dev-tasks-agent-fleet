@@ -379,8 +379,9 @@ describe("TC-233-10: switching the scope of an expanded block", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("radio", { name: "Everything" }));
-    // While the read runs the last tree stays on screen.
-    expect(screen.getByText("Ops console")).toBeInTheDocument();
+    // DR-2: while the read runs, the Recent tree is not shown under Everything.
+    expect(screen.queryByText("Ops console")).toBeNull();
+    expect(screen.getByText("Loading the hierarchy…")).toBeInTheDocument();
     await screen.findByText("Ops console (everything)");
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(String((fetchSpy.mock.calls[0] as unknown[])[0])).toBe(
@@ -448,5 +449,112 @@ describe("TC-233-15 / EC-58: stale with Everything", () => {
       "aria-checked",
       "true",
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Fix round (#501): DR-2, two open repositories, hide and retry on Everything
+// ---------------------------------------------------------------------------
+
+describe("DR-2: the previous scope's tree is never shown under the new selection", () => {
+  it("a failed read shows the error without the old tree; Retry reads scope=all again", async () => {
+    let fail = true;
+    const fetchSpy = vi.fn(async () =>
+      fail
+        ? new Response(JSON.stringify({ error: "INTERNAL" }), {
+            status: 500,
+            headers: { "content-type": "application/json" },
+          })
+        : okTree(),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    renderClient(summary(), [repoRow], {
+      [CONSOLE]: { tree: tree(), showHidden: false, scope: "recent" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Everything" }));
+    await flush();
+    expect(within(article()).getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("Ops console")).toBeNull();
+    expect(screen.queryByText("Loading the hierarchy…")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Everything" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    fail = false;
+    fireEvent.click(within(article()).getByRole("button", { name: "Retry" }));
+    await screen.findByText("Ops console");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(String((fetchSpy.mock.calls[1] as unknown[])[0])).toBe(
+      `/api/tower/repositories/${CONSOLE}?scope=all&show_hidden=false`,
+    );
+  });
+});
+
+describe("item 6: two open repositories", () => {
+  it("switching A to Everything reads A once with scope=all and B not at all", async () => {
+    const B = "acme/b";
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const t = tree();
+      t.full_name = String(input).includes("/acme/b?") ? B : CONSOLE;
+      return okTree(t);
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+    const rowB = towerRowId({ kind: "repository", repository: B });
+    window.history.replaceState(
+      null,
+      "",
+      `/tower?${serializeTowerUrlState({ open: new Set([repoRow, rowB]), showHidden: new Set() })}`,
+    );
+    const treeB = tree();
+    treeB.full_name = B;
+    render(
+      <TowerClient
+        repositories={[
+          { id: ID1, summary: summary() },
+          { id: "2", summary: summary({ full_name: B }) },
+        ]}
+        origin="https://panel.example.com"
+        nowMs={NOW}
+        urlState={{ open: [repoRow, rowB], showHidden: [] }}
+        trees={{
+          [CONSOLE]: { tree: tree(), showHidden: false, scope: "recent" },
+          [B]: { tree: treeB, showHidden: false, scope: "recent" },
+        }}
+      />,
+    );
+    fireEvent.click(within(article()).getByRole("radio", { name: "Everything" }));
+    await flush();
+    await flush();
+    expect(fetchSpy.mock.calls.map((c) => String((c as unknown[])[0]))).toEqual([
+      `/api/tower/repositories/${CONSOLE}?scope=all&show_hidden=false`,
+    ]);
+    const bBlock = screen.getByRole("article", { name: B });
+    expect(within(bBlock).getByRole("radio", { name: "Recent" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+});
+
+describe("item 9: hide with Everything selected", () => {
+  it("the tree read after a hide carries scope=all", async () => {
+    const fetchSpy = vi.fn(async () => okTree());
+    vi.stubGlobal("fetch", fetchSpy);
+    actions.hideTowerItem.mockResolvedValue({ ok: true });
+    renderClient(
+      summary(),
+      [repoRow],
+      { [CONSOLE]: { tree: tree(), showHidden: false, scope: "all" } },
+      [CONSOLE],
+    );
+    const slug = tree().prds[0]!.slug;
+    fireEvent.click(screen.getByRole("button", { name: `Hide PRD ${slug}` }));
+    await flush();
+    await flush();
+    expect(actions.hideTowerItem).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls.map((c) => String((c as unknown[])[0]))).toEqual([
+      `/api/tower/repositories/${CONSOLE}?scope=all&show_hidden=false`,
+    ]);
   });
 });

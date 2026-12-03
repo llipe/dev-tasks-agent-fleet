@@ -79,6 +79,7 @@ describe("§3.14: the stale body recolors its text to --muted", () => {
       /^(var\(--(color-text|faint|muted|st-(ok|fail|timeout)|color-accent(-\d00)?|node-color)\)|inherit|currentColor|transparent)$/;
     const files: (readonly [string, string])[] = [
       ["components/tower/TowerTree.module.css", treeCss],
+      ["components/tower/Tower.module.css", towerCss],
       ...trackCss,
     ];
     for (const [file, css] of files) {

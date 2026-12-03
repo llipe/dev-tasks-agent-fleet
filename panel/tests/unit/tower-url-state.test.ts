@@ -360,3 +360,12 @@ describe("TC-233-09 / EC-60: a scope value the page does not know is Recent", ()
     }
   });
 });
+
+describe("the scope list is capped like the open rows", () => {
+  it("reads at most 500 repositories from `scope`", () => {
+    const p = new URLSearchParams();
+    for (let i = 0; i < 2_000; i++) p.append("scope", `r${i}/n~all`);
+    const s = parseTowerUrlState(p);
+    expect(s.scopeAll?.size).toBe(500);
+  });
+});

@@ -198,10 +198,14 @@ test.describe("tower — stale repositories and the scope (S-233)", () => {
     const NAME = "e2e/stale";
     const { token } = await seedTowerToken(NAME);
     await post(request, token, retimedPush("valid-snapshot-hierarchy.json", NAME));
+    // A 422 after the accepted push, so "Pushes rejected since" (--st-fail) is
+    // part of the contrast walk too.
+    await post(request, token, { ...towerSnapshot(NAME), issues: "not a list" }, 422);
     await towerBackdateLastAccepted(NAME, 25 * HOUR);
 
     await page.goto("/tower");
     await expect(stalePill(page, NAME)).toHaveText("stale");
+    await expect(block(page, NAME).getByTestId("rejected-since")).toBeVisible();
     await expect(block(page, NAME).getByTestId("last-reported")).toHaveText("yesterday");
 
     // Expandable: the tree opens down to an issue with its metrics.
@@ -312,6 +316,8 @@ test.describe("tower — stale repositories and the scope (S-233)", () => {
     await page.goto("/tower");
     await open(page, NAME, NAME);
     await expect(scopeRadio(page, NAME, "Recent")).toBeChecked();
+    // The Recent tree has rendered, so its read is over before recording starts.
+    await expect(block(page, NAME).getByTestId("group-no-prd")).toBeVisible();
     const trees = recordTreeRequests(page, NAME);
     await scopeRadio(page, NAME, "Everything").click();
     await expect(scopeRadio(page, NAME, "Everything")).toBeChecked();
@@ -328,8 +334,8 @@ test.describe("tower — stale repositories and the scope (S-233)", () => {
     await open(page, NAME, /^No PRD/);
     await expect(block(page, NAME).getByTestId("issue-3")).toBeVisible();
     await expect(page.locator(LIVE)).toBeAttached();
-    // The tree came with the page (scope all); nothing asked for scope=recent.
-    for (const u of trees) expect(new URL(u).searchParams.get("scope")).toBe("all");
+    // The tree came with the page, built with scope all (SC-13): no tree request.
+    expect(trees).toHaveLength(0);
   });
 
   test("SC-28: Recent hides the 15-day issue; Everything shows it with its times; counts never change (AC-18)", async ({

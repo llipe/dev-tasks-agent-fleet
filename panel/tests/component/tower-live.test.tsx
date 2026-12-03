@@ -812,3 +812,154 @@ describe("S-232 DR-4 carry-forward: the header follows the live list", () => {
     expect(header()).toHaveTextContent("2 repositories · 2 stale");
   });
 });
+
+// ---------------------------------------------------------------------------
+// S-233 fix round (#501)
+// ---------------------------------------------------------------------------
+
+describe("DR-1: a repository crossing its threshold with no push turns stale on an open page", () => {
+  const HOUR = 3_600_000;
+  const fresh = (name = CONSOLE, over: Partial<RepositorySummary> = {}) =>
+    summary(name, {
+      stale: false,
+      has_open_work: true,
+      rejected_since: null,
+      // Crosses 24 hours five minutes from now, before the first slow re-read.
+      last_accepted_at: new Date(NOW - 24 * HOUR + 5 * 60_000).toISOString(),
+      stale_threshold_hours: 24,
+      ...over,
+    });
+
+  it("the list is read once, one second after the crossing; the server's flag turns the pill and the header", async () => {
+    let crossed = false;
+    const f = stubFetch({
+      list: () => listBody([crossed ? fresh(CONSOLE, { stale: true }) : fresh()]),
+    });
+    renderPage([view("1", fresh())]);
+    await liveStream();
+    expect(screen.getByTestId("tower-stat")).toHaveTextContent("1 repository · 0 stale");
+    await advance(5 * 60_000);
+    expect(f.lists()).toBe(0);
+    crossed = true;
+    await advance(1_000);
+    expect(f.lists()).toBe(1);
+    expect(within(block(CONSOLE)).getByTestId("stale-pill")).toBeInTheDocument();
+    expect(screen.getByTestId("tower-stat")).toHaveTextContent("1 repository · 1 stale");
+  });
+
+  it("TC-233-05 still holds: the page draws the server's answer, so a list still saying not stale keeps no pill", async () => {
+    const f = stubFetch({ list: () => listBody([fresh()]) });
+    renderPage([view("1", fresh())]);
+    await liveStream();
+    await advance(5 * 60_000 + 1_000);
+    expect(f.lists()).toBe(1);
+    expect(within(block(CONSOLE)).queryByTestId("stale-pill")).toBeNull();
+  });
+
+  it("no check when nothing can cross; the slow re-read comes every ten minutes", async () => {
+    const f = stubFetch({
+      list: () =>
+        listBody([
+          summary(CONSOLE),
+          fresh("acme/done", { has_open_work: false }),
+          fresh("acme/never", { last_accepted_at: null }),
+        ]),
+    });
+    renderPage([
+      view("1", summary(CONSOLE)),
+      view("2", fresh("acme/done", { has_open_work: false })),
+      view("3", fresh("acme/never", { last_accepted_at: null })),
+    ]);
+    await liveStream();
+    await advance(10 * 60_000 - 1);
+    expect(f.lists()).toBe(0);
+    await advance(1);
+    expect(f.lists()).toBe(1);
+    await advance(10 * 60_000);
+    expect(f.lists()).toBe(2);
+  });
+
+  it("the slow re-read picks up a threshold lowered elsewhere", async () => {
+    // Accepted just now: no crossing for 24 hours, so only the slow re-read reads.
+    const now = { last_accepted_at: new Date(NOW).toISOString() };
+    let lowered = false;
+    const f = stubFetch({
+      list: () =>
+        listBody([
+          lowered
+            ? fresh(CONSOLE, { ...now, stale: true, stale_threshold_hours: 1 })
+            : fresh(CONSOLE, now),
+        ]),
+    });
+    renderPage([view("1", fresh(CONSOLE, now))]);
+    await liveStream();
+    lowered = true;
+    await advance(10 * 60_000);
+    expect(f.lists()).toBe(1);
+    expect(within(block(CONSOLE)).getByTestId("stale-pill")).toBeInTheDocument();
+  });
+
+  it("timers are cleared on unmount", async () => {
+    const f = stubFetch({ list: () => listBody([fresh()]) });
+    const page = renderPage([view("1", fresh())]);
+    await liveStream();
+    page.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(25 * HOUR);
+    expect(f.calls).toEqual([]);
+  });
+
+  it("a signed-out page schedules nothing (S-232 DR-6)", async () => {
+    // The first-open catch-up's list read answers 401: the page is signed out.
+    const f = stubFetch({ list: () => json({ error: "UNAUTHENTICATED" }, 401) });
+    renderPage([view("1", fresh())]);
+    await liveStream();
+    expect(screen.getByText(/session has ended/i)).toBeInTheDocument();
+    await advance(25 * HOUR);
+    expect(f.calls).toEqual([]);
+  });
+});
+
+describe("DR-3: the header counts with the pill's rule", () => {
+  it("a summary marked stale with no accepted push is neither a pill nor counted", () => {
+    stubFetch({});
+    renderPage([
+      view("1", summary(CONSOLE)),
+      view("2", summary("acme/never", { last_accepted_at: null, stale: true })),
+    ]);
+    expect(screen.getByTestId("tower-stat")).toHaveTextContent("2 repositories · 1 stale");
+    expect(within(block("acme/never")).queryByTestId("stale-pill")).toBeNull();
+  });
+});
+
+describe("item 7: a live read of the old scope that answers after a scope change is discarded", () => {
+  it("Everything, a signal's read held, switch to Recent: the Recent tree stays", async () => {
+    const held = deferred<Response>();
+    const f = stubFetch({
+      list: () => listBody([summary()]),
+      tree: (_, url) =>
+        scopeOf(url) === "all" ? held.promise : treeBody(treeOf(CONSOLE, "Recent tree")),
+    });
+    renderPage(
+      [view("1", summary())],
+      [repoRow(CONSOLE)],
+      { [CONSOLE]: { tree: treeOf(CONSOLE, "Everything tree"), showHidden: false, scope: "all" } },
+      { scopeAll: [CONSOLE] },
+    );
+    await liveStream();
+    await signal(CONSOLE);
+    expect(f.trees(CONSOLE)).toBe(1);
+    await act(async () => {
+      radio("Recent").click();
+    });
+    await advance();
+    expect(screen.getByText("Recent tree")).toBeInTheDocument();
+    await act(async () => {
+      held.resolve(treeBody(treeOf(CONSOLE, "Everything tree v2")));
+    });
+    await advance();
+    expect(screen.getByText("Recent tree")).toBeInTheDocument();
+    expect(screen.queryByText("Everything tree v2")).toBeNull();
+    expect(radio("Recent")).toHaveAttribute("aria-checked", "true");
+  });
+});
