@@ -134,6 +134,29 @@ export function retimedPush(
 }
 
 // ---------------------------------------------------------------------------
+// S-233 (#501) — the one SQL set-up the staleness cases need
+// ---------------------------------------------------------------------------
+
+/**
+ * Move `fullName`'s last accepted push `agoMs` into the past, by the
+ * database's clock. The test plan allows this one write (verifier A-58): the
+ * received time is the database's own clock and no push can make it older, so
+ * waiting out a 24-hour threshold is the only other way. Nothing else changes:
+ * staleness is computed on read from `last_accepted_at` (D-35).
+ */
+export async function towerBackdateLastAccepted(fullName: string, agoMs: number): Promise<void> {
+  await withDb(async (c) => {
+    const r = await c.query(
+      `update tower_repositories
+          set last_accepted_at = now() - make_interval(secs => $2::double precision / 1000)
+        where full_name = $1 and last_accepted_at is not null`,
+      [fullName, agoMs],
+    );
+    if (r.rowCount !== 1) throw new Error(`no accepted push to backdate for ${fullName}`);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // S-231 (#499) — event pushes for the times and counts cases
 // ---------------------------------------------------------------------------
 
