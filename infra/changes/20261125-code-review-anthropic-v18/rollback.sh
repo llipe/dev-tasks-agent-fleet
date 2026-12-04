@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # 20261125-code-review-anthropic-v18 — reverse order. Usage: rollback.sh --from N
-# Regenerated after each applied step. Applied: steps 2, 5, 7, 11, 14.
+# Regenerated after each applied step. Applied: steps 2, 5, 7, 11, 14, 15.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 ROOT="$PWD"
 D=infra/changes/20261125-code-review-anthropic-v18/backup
-FROM="${2:-14}"
+FROM="${2:-15}"
+if [ "$FROM" -ge 15 ]; then
+  # Step 15: restore the riel "Auto Code Review" rule's params from the step 1 backup (150000 / 10000).
+  P="$(jq -c '.rows[0].params' "$D/webhook-rule-review.before.json")"
+  supabase db query --linked "update webhook_rules set params = '$P'::jsonb where id = '15a63a22-cd27-46c3-b87c-81b04bd8142c';"
+fi
 if [ "$FROM" -ge 14 ]; then
   # Step 14: re-apply the v1.4 seed (old params_schema/default_params/description; runtime_arn and is_enabled
   # untouched), then mark 20261125120000 reverted. Any rule above the old bounds (step 15) must be restored first.

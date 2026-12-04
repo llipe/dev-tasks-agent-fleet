@@ -67,3 +67,6 @@ supabase db push --linked --yes > $D/push.txt 2>&1
 supabase db query --linked "select slug, is_enabled, runtime_arn, version, default_params, params_schema->'properties'->'max_context_tokens' as mct, params_schema->'properties'->'max_diff_lines' as mdl from agents where slug = 'code-review';" -o json > $D/agents-code-review.after.json
 supabase db query --linked "select version, name from supabase_migrations.schema_migrations order by version desc limit 5;" -o json > $D/schema_migrations.after.json
 # -> max 900000 / default 900000, max_diff_lines max 20000, enabled, ARN unchanged; head 20261125120000
+# Step 15 (2026-12-04T19:58:47Z): riel rule params (live params == step 1 backup before apply).
+supabase db query --linked "update webhook_rules set params = jsonb_set(jsonb_set(params, '{static,max_context_tokens}', '900000'), '{static,max_diff_lines}', '20000') where id = '15a63a22-cd27-46c3-b87c-81b04bd8142c' and params->'static'->>'max_context_tokens' = '150000' and params->'static'->>'max_diff_lines' = '10000' returning id, params;" -o json
+supabase db query --linked "select r.* from webhook_rules r where r.id = '15a63a22-cd27-46c3-b87c-81b04bd8142c';" -o json > $D/webhook-rule-review.after.json
