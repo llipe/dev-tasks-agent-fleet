@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # 20261125-code-review-anthropic-v18 — reverse order. Usage: rollback.sh --from N
-# Regenerated after each applied step. Applied: steps 2, 5, 7, 11.
+# Regenerated after each applied step. Applied: steps 2, 5, 7, 11, 14.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 ROOT="$PWD"
 D=infra/changes/20261125-code-review-anthropic-v18/backup
-FROM="${2:-11}"
+FROM="${2:-14}"
+if [ "$FROM" -ge 14 ]; then
+  # Step 14: re-apply the v1.4 seed (old params_schema/default_params/description; runtime_arn and is_enabled
+  # untouched), then mark 20261125120000 reverted. Any rule above the old bounds (step 15) must be restored first.
+  supabase db query --linked -f supabase/migrations/20261103120000_seed_code_review_agent.sql
+  supabase migration repair --linked --status reverted 20261125120000
+fi
 if [ "$FROM" -ge 11 ]; then
   # Step 11: restore the interim policy (pinned v1.8 + InvokeDeepSeekV32); step 7's v5 redeploy needs it.
   aws iam put-role-policy --role-name agent-fleet-code-review-runtime --policy-name code-review-runtime \

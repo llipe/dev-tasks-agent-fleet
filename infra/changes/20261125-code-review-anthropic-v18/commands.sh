@@ -62,3 +62,8 @@ supabase db query --linked "select slug, is_enabled, runtime_arn, version, defau
 supabase db query --linked "select version, name from supabase_migrations.schema_migrations order by version desc limit 5;" -o json > $D/schema_migrations.pre-push.json
 # Step 13 (2026-12-04T19:42:29Z): migration dry run (read). G-C: exactly 20261125120000_seed_code_review_agent.sql -> pass.
 supabase db push --dry-run --linked > $D/dry-run.txt 2>&1
+# Step 14 (2026-12-04T19:44:17Z): database migration, typed confirmation. Pre-apply head 20261103120000.
+supabase db push --linked --yes > $D/push.txt 2>&1
+supabase db query --linked "select slug, is_enabled, runtime_arn, version, default_params, params_schema->'properties'->'max_context_tokens' as mct, params_schema->'properties'->'max_diff_lines' as mdl from agents where slug = 'code-review';" -o json > $D/agents-code-review.after.json
+supabase db query --linked "select version, name from supabase_migrations.schema_migrations order by version desc limit 5;" -o json > $D/schema_migrations.after.json
+# -> max 900000 / default 900000, max_diff_lines max 20000, enabled, ARN unchanged; head 20261125120000
