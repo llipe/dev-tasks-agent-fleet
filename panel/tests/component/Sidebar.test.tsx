@@ -150,3 +150,24 @@ describe("Sidebar — Control Tower (S-226, #494)", () => {
     expect(link).not.toHaveAttribute("tabindex", "-1");
   });
 });
+
+describe("Sidebar — Repositories is active by prefix (S-225, TC-225-02)", () => {
+  it.each([
+    "/repositories",
+    "/repositories/3f9b1c2e-8a4d-4c6b-9e1f-2a3b4c5d6e7f",
+    "/repositories/3f9b1c2e-8a4d-4c6b-9e1f-2a3b4c5d6e7f?tab=graph",
+  ])("is active on %s", (p) => {
+    pathname = p;
+    renderSidebar();
+    expect(screen.getByRole("link", { name: /repositories/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it.each(["/runs", "/repositoriesx", "/"])("is not active on %s", (p) => {
+    pathname = p;
+    renderSidebar();
+    expect(screen.getByRole("link", { name: /repositories/i })).not.toHaveAttribute("aria-current");
+  });
+});

@@ -35,6 +35,7 @@ const OK = {
   webhookProbe: { status: 401 },
   towerIngestProbe: { status: 401, body: '{"status":"unauthorized"}' },
   towerReadProbe: { status: 401, body: '{"error":"UNAUTHORIZED"}' },
+  fieldGuideProbes: { index: { status: 401 }, image: { status: 401 } },
 };
 
 beforeAll(() => {
@@ -133,6 +134,35 @@ describe("panel-auth-check CLI — exit-code contract (release gate)", () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/BLOCKED/i);
     expect(r.stderr).toMatch(reason);
+  });
+
+  it("exits 1 when the field-guide probes answer 404 — check 9 is active (S-222)", () => {
+    const p = join(dir, "field-guide-404.json");
+    writeFileSync(
+      p,
+      JSON.stringify({
+        ...OK,
+        fieldGuideProbes: { index: { status: 404 }, image: { status: 404 } },
+      }),
+    );
+    const r = run(p);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/field-guide/i);
+    expect(r.stdout + r.stderr).not.toMatch(/PENDING/);
+  });
+
+  it("exits 1 when a field-guide file is served to an unauthenticated request (S-222)", () => {
+    const p = join(dir, "field-guide-200.json");
+    writeFileSync(
+      p,
+      JSON.stringify({
+        ...OK,
+        fieldGuideProbes: { index: { status: 401 }, image: { status: 200 } },
+      }),
+    );
+    const r = run(p);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/field-guide/i);
   });
 
   it("is fail-closed: unreadable/garbage input exits non-zero", () => {

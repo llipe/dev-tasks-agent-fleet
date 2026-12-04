@@ -1,4 +1,15 @@
+---
+name: runbook-panel-deployment
+trigger: Deploying or redeploying the panel to Fly.io, running the auth release gate against a deployed panel, changing the panel's AWS OIDC role or trust policy, or running the OIDC socket probe
+owner: operator (repository owner)
+last_verified: 2026-09-11
+related: ["scripts/verify-panel-auth.sh", "panel/scripts/panel-auth-check.mjs", "scripts/deploy-panel.sh", "panel/fly.toml", "Dockerfile.panel", "panel/scripts/fly-oidc-probe.mjs"]
+---
+
 # Operator Runbook — Panel deployment, auth release gate, and OIDC probe (auth wave: #128/S-115 + #161/S-122; go-public: #162/S-123)
+
+> **Verification record:** last end-to-end auth release gate run 2026-09-11 (public host, exit 0; see the Phase B row in the checklist). The check 9 (field-guide; numbered check 7 before the merge with the control-tower checks 7 and 8) and capability-URL sections were added on 2026-12-02 and have not yet been run against a deployed panel.
+
 
 > **What this runbook now covers.** It began as the S-115 deploy + privacy-gate + OIDC-probe
 > procedure. The Phase 2 **auth wave** (S-116…S-122) reversed the original "privacy is the only
@@ -505,7 +516,9 @@ window entirely (spec §15.1, R10): a public app never exists without a proven g
    SUPABASE_SERVICE_ROLE_KEY='<service role key>'   `# optional: lets the gate auto-delete a stray signup account` \
      scripts/verify-panel-auth.sh http://localhost:8080 -a dt-agent-fleet-panel
    # PASS (exit 0): env names present, protected UI → 302 /login, SSE → 401, signUp REJECTED,
-   # internal endpoint → 401, unsigned webhook → 401 (check 6 fails if WEBHOOK_PROBE_TOKEN is unset).
+   # internal endpoint → 401, unsigned webhook → 401 (check 6 fails if WEBHOOK_PROBE_TOKEN is unset),
+   # tower ingest → 401 {"status":"unauthorized"}, tower read → 401 JSON (checks 7-8, S-227),
+   # field-guide index.html and a.webp → 401 (check 9 — see below).
    # FAIL (exit 1): any check fails — FIX and redeploy. The app is still private; zero exposure.
    ```
    The gate’s check 4 attempts a `signUp` for a disposable `…@release-gate.invalid` address; if
@@ -637,7 +650,8 @@ running today on the legacy anon key. `fly.toml` already declares the public `[h
    ./scripts/verify-panel-auth.sh https://dt-agent-fleet-panel.fly.dev -a dt-agent-fleet-panel
    # PASS (exit 0): env names present, protected UI → 302 /login, SSE → 401, signUp REJECTED,
    # internal → 401, unsigned webhook → 401, tower ingest → 401 {"status":"unauthorized"},
-   # tower read → 401 JSON (checks 7-8, S-227: see docs/runbooks/control-tower.md).
+   # tower read → 401 JSON (checks 7-8, S-227: see docs/runbooks/control-tower.md),
+   # field-guide files → 401 (check 9, S-222).
    ```
    > **Gotcha (recorded from a real run).** A fail-closed check 4 with the "not set" WARN almost always
    > means the vars were *set but not exported* into the gate's shell — not an app problem (checks 1–3
@@ -738,6 +752,69 @@ export SUPABASE_SERVICE_ROLE_KEY='<service role key>'   # optional, lets the gat
 
 scripts/deploy-panel.sh            # or --dry-run to print the commands without deploying
 ```
+
+### Gate check 9 — field-guide files require a session (S-222, #516)
+
+`verify-panel-auth.sh` check 9 sends two unauthenticated GETs, with no cookie:
+
+- `/api/repositories/<zero-uuid>/field-guide/<40 zeros>/index.html`
+- `/api/repositories/<zero-uuid>/field-guide/<40 zeros>/a.webp`
+
+Both must return **401**. The proxy answers 401 from the missing session before
+any routing happens, so the placeholder repository and SHA are enough and
+nothing is read. The `a.webp` probe proves the proxy matcher gates image paths
+under `/api/`. Before S-222 the matcher skipped every path ending in an image
+extension, so that request reached routing with no auth check.
+
+**Active since S-222.** Only 401 passes. A correct deployment returns 401 on
+both probes, with or without the field-guide route (S-223), because the proxy
+rejects the request before routing. A local `next start` dry run on 2026-12-02
+returned 401 for both. Any other result fails the gate:
+
+| Result | What it means | What to do |
+| ------ | ------------- | ---------- |
+| 401 | The proxy rejected the anonymous request. | Nothing — pass. |
+| 404 | The request reached routing with no auth decision: the proxy matcher is skipping `/api` paths again (the regression S-222 fixed). | Do not release. Check the `config.matcher` in `panel/proxy.ts` and run `pnpm --filter panel exec vitest run tests/unit/proxy-matcher.test.ts`. |
+| 200 | A field-guide file was served to an anonymous request. | Contain first (`fly ips release` if the app is public), then diagnose. |
+| 302 | The path was treated as a UI page (redirect to `/login`) instead of an API route, so `fetch` callers would get HTML instead of a 401. | Check `classifyRoute` in `panel/lib/auth/route-policy.ts`. |
+| 5xx, timeout, connection error | The check could not confirm the boundary. | Fix the host or network, then rerun the gate. |
+
+The probe paths live in `panel/scripts/panel-auth-check.mjs`
+(`FIELD_GUIDE_PROBE_PATHS`), so the wrapper and the verdict cannot drift.
+
+#### Capability URLs — the one proxy exemption (S-223, #517, D-38, ADR-012)
+
+The sandboxed field-guide frame cannot send the session cookie, so the panel
+gives it a short-lived **capability** in the URL:
+`/api/repositories/<id>/field-guide/<sha>/~cap.<exp>.<mac>/<path>`. The proxy
+matcher skips **only** paths that start with
+`/api/repositories/<36 of [0-9a-f-]>/field-guide/<40 lowercase hex>/~cap.`;
+for those, the route itself verifies the capability and answers 401
+`FG_CAPABILITY_INVALID` when it does not verify. Check 9 is **unchanged**: its
+probe paths carry no `~cap.` segment, so they stay gated and still expect 401.
+A 404 on check 9 still means the matcher is skipping more than it should.
+
+**The capability key comes from `SUPABASE_SERVICE_ROLE_KEY`.** Each panel
+process derives it once at start-up (HKDF-SHA256, `info` `field-guide-cap-v1`).
+There is no separate secret to set or rotate. Consequences for operators:
+
+- **Rotating `SUPABASE_SERVICE_ROLE_KEY` invalidates every open capability.**
+  After the new secret is deployed, any field guide already open in a browser
+  gets 401 `FG_CAPABILITY_INVALID` on its next file or link, and shows that
+  code. Reloading the repository page (or "Open full screen") mints a new
+  capability with the new key. Nothing else needs to be done, but expect
+  operator reports of a broken guide right after a rotation.
+- Capabilities expire after 60 minutes anyway, so an open guide also needs a
+  reload after an hour.
+- Machines on different secret versions during a rolling deploy reject each
+  other's capabilities until every machine runs the new secret.
+- **A missing `SUPABASE_SERVICE_ROLE_KEY` fails closed:** every capability URL
+  answers 401 and "Open full screen" answers 500 `FG_INTERNAL` (log cause
+  `CAPABILITY_KEY_MISSING`). The rest of the panel needs this secret anyway.
+- The capability is never logged. A `[field-guide]` log line records
+  `auth: "capability"` or `auth: "session"`, never the URL. Do not paste a full
+  capability URL into an issue: it reads that guide without a session until it
+  expires.
 
 **One-time setup for the GitHub Actions path** (operator, in repo settings —
 not code):
