@@ -45,10 +45,10 @@ environments:
       secrets_prefix: agent-fleet/prod/ # Secrets Manager, referenced by name only
 
     fly:
-      org: personal
+      org: felipe-mallea # OIDC issuer oidc.fly.io/felipe-mallea; verified 2026-12-04 (#513)
       app: dt-agent-fleet-panel
       primary_region: iad
-      # Fly OIDC → AWS role: infra/trust-policy.json (sub personal:dt-agent-fleet-panel:*)
+      # Fly OIDC → AWS role: infra/trust-policy.json (sub felipe-mallea:dt-agent-fleet-panel:*)
 
     supabase:
       project_ref: hegxeycmbmjfgzqpdiik # "dev-tasks-agent-fleet", us-west-2; matches SUPABASE_URL in panel/.env.local

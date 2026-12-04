@@ -1,0 +1,97 @@
+{
+    "EvaluationResults": [
+        {
+            "EvalActionName": "secretsmanager:GetSecretValue",
+            "EvalResourceName": "arn:aws:secretsmanager:${Region}:${Account}:secret:${SecretId}",
+            "EvalDecision": "implicitDeny",
+            "MatchedStatements": [
+                {
+                    "SourcePolicyId": "PolicyInputList.1",
+                    "SourcePolicyType": "IAM Policy",
+                    "StartPosition": {
+                        "Line": 1,
+                        "Column": 989
+                    },
+                    "EndPosition": {
+                        "Line": 1,
+                        "Column": 1192
+                    }
+                }
+            ],
+            "MissingContextValues": [],
+            "EvalDecisionDetails": {},
+            "ResourceSpecificResults": [
+                {
+                    "EvalResourceName": "arn:aws:secretsmanager:us-east-1:755641879575:secret:agent-fleet/prod/GITHUB_APP_PRIVATE_KEY-t4sXT2",
+                    "EvalResourceDecision": "allowed",
+                    "MatchedStatements": [
+                        {
+                            "SourcePolicyId": "PolicyInputList.1",
+                            "SourcePolicyType": "IAM Policy",
+                            "StartPosition": {
+                                "Line": 1,
+                                "Column": 989
+                            },
+                            "EndPosition": {
+                                "Line": 1,
+                                "Column": 1192
+                            }
+                        }
+                    ]
+                },
+                {
+                    "EvalResourceName": "arn:aws:secretsmanager:us-east-1:755641879575:secret:agent-fleet/prod/SUPABASE_SERVICE_ROLE_KEY-wS5xrJ",
+                    "EvalResourceDecision": "implicitDeny"
+                },
+                {
+                    "EvalResourceName": "arn:aws:secretsmanager:us-east-1:755641879575:secret:agent-fleet/prod/GITHUB_APP_PRIVATE_KEY",
+                    "EvalResourceDecision": "implicitDeny"
+                }
+            ]
+        },
+        {
+            "EvalActionName": "secretsmanager:PutSecretValue",
+            "EvalResourceName": "arn:aws:secretsmanager:${Region}:${Account}:secret:${SecretId}",
+            "EvalDecision": "implicitDeny",
+            "MatchedStatements": [],
+            "MissingContextValues": [],
+            "EvalDecisionDetails": {},
+            "ResourceSpecificResults": [
+                {
+                    "EvalResourceName": "arn:aws:secretsmanager:us-east-1:755641879575:secret:agent-fleet/prod/GITHUB_APP_PRIVATE_KEY-t4sXT2",
+                    "EvalResourceDecision": "implicitDeny"
+                },
+                {
+                    "EvalResourceName": "arn:aws:secretsmanager:us-east-1:755641879575:secret:agent-fleet/prod/SUPABASE_SERVICE_ROLE_KEY-wS5xrJ",
+                    "EvalResourceDecision": "implicitDeny"
+                },
+                {
+                    "EvalResourceName": "arn:aws:secretsmanager:us-east-1:755641879575:secret:agent-fleet/prod/GITHUB_APP_PRIVATE_KEY",
+                    "EvalResourceDecision": "implicitDeny"
+                }
+            ]
+        },
+        {
+            "EvalActionName": "secretsmanager:DescribeSecret",
+            "EvalResourceName": "arn:aws:secretsmanager:${Region}:${Account}:secret:${SecretId}",
+            "EvalDecision": "implicitDeny",
+            "MatchedStatements": [],
+            "MissingContextValues": [],
+            "EvalDecisionDetails": {},
+            "ResourceSpecificResults": [
+                {
+                    "EvalResourceName": "arn:aws:secretsmanager:us-east-1:755641879575:secret:agent-fleet/prod/GITHUB_APP_PRIVATE_KEY-t4sXT2",
+                    "EvalResourceDecision": "implicitDeny"
+                },
+                {
+                    "EvalResourceName": "arn:aws:secretsmanager:us-east-1:755641879575:secret:agent-fleet/prod/SUPABASE_SERVICE_ROLE_KEY-wS5xrJ",
+                    "EvalResourceDecision": "implicitDeny"
+                },
+                {
+                    "EvalResourceName": "arn:aws:secretsmanager:us-east-1:755641879575:secret:agent-fleet/prod/GITHUB_APP_PRIVATE_KEY",
+                    "EvalResourceDecision": "implicitDeny"
+                }
+            ]
+        }
+    ]
+}
