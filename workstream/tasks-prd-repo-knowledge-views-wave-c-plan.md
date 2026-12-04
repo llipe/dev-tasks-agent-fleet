@@ -1,7 +1,7 @@
 # Implementation Plan - Repository Knowledge Views, Wave C (viewers)
 
 Source: `workstream/user-stories-prd-repo-knowledge-views.md` (v1.6), S-226–S-229
-PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/specification-prd-repo-knowledge-views.md` v1.6 · decisions `workstream/decisions-repo-knowledge-views.md` · test plan `workstream/test-plan-prd-repo-knowledge-views.md` (Design refresh before S-226)
+PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/specification-prd-repo-knowledge-views.md` v1.6 · decisions `workstream/decisions-repo-knowledge-views.md` · test plan `workstream/test-plan-prd-repo-knowledge-views.md` v1.2 and matrix v1.2 (verifier Design refresh 2026-12-04)
 
 > Note: Integration branch `integration/repo-knowledge-wave-c` (from `main` at `c0ea0c6`), one PR per story into it. Strictly sequential: S-226 → S-227 → S-228 → S-229. Package: `panel` (from the `docs/tech.md` Package Map); CI and `TESTING.md` use `[repo root]`. No infra scope in this wave: no migration, no platform write.
 
@@ -33,7 +33,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
 - `panel/playwright.config.ts` - Stub wiring (S-229)
 - `.github/workflows/ci.yml` - `RUN_BUNDLE_SECRET_TEST=1` in the panel job (OI-12, S-229)
 - `TESTING.md` - GitHub stub and fixture layout (S-229)
-- Tests: `panel/tests/unit/**/FieldGuideTab.test.tsx`, `StalenessLabel.test.tsx`, `repository-page.test.tsx`, `csp.test.ts`, `graph-model.test.ts`, `GraphViewer.test.tsx`, `graph-route.test.ts`, `ArtifactState.test.tsx`, `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`, `search.test.ts`, `filter.test.ts`, `links.test.ts`
+- Tests (DF-47): node-side `.ts` tests under `panel/tests/unit/**` (`csp.test.ts`, `graph-model.test.ts`, `graph-route.test.ts`, `search.test.ts`, `filter.test.ts`, `links.test.ts`); jsdom `.tsx` component tests under `panel/tests/component/**` (`FieldGuideTab.test.tsx`, `StalenessLabel.test.tsx`, `repository-page.test.tsx`, `ArtifactState.test.tsx`, `GraphViewer.test.tsx`, `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`). Test plan v1.2 §2.4 is authoritative for locations
 
 ## Tasks
 
@@ -64,7 +64,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
   - [ ] 1.18 Edge cases: guide at HEAD (0 behind); guide absent; retry after upstream error; tab first shown after the capability expired
   - [ ] 1.19 Manual: riel-shaped fixture renders; full screen opens in a new tab (`next build` + `next start`)
   - [ ] 1.20 AC-to-test mapping: AC1–AC9 → `FieldGuideTab.test.tsx`, `StalenessLabel.test.tsx`, `repository-page.test.tsx`, field-guide route tests; E2E in S-229
-  - [ ] 1.21 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+  - [ ] 1.21 Run Tests: `pnpm run test` (all vitest projects; `test:unit` alone skips `tests/component/**`), `pnpm run validate`
 
 - [ ] 2.0 Implement Story S-227 - https://github.com/llipe/dev-tasks-agent-fleet/issues/521: Graph viewer core — rendering, community view, layout, tokens
   - [ ] 2.1 [panel] Add `sigma`, `graphology`, `graphology-layout-forceatlas2` exact-pinned; `pnpm run audit` clean (D-26)
@@ -92,7 +92,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
   - [ ] 2.23 Verify Acceptance Criterion: no `pending` anywhere (D-42)
   - [ ] 2.24 Manual: this repository's graph (≈5,500–6,000 nodes) interactive within 2 s on a laptop
   - [ ] 2.25 AC-to-test mapping: AC1–AC8 → `graph-model.test.ts`, `GraphViewer.test.tsx`; AC9 → `GraphViewer.test.tsx`, `repository-page.test.tsx`; AC10 → `graph-route.test.ts`; AC11 → static scan; visual check in S-229 (TC-227-28…32)
-  - [ ] 2.26 Run Tests: `pnpm run test:unit`, `pnpm run audit`, `pnpm run validate`
+  - [ ] 2.26 Run Tests: `pnpm run test`, `pnpm run audit`, `pnpm run validate`
 
 - [ ] 3.0 Implement Story S-228 - https://github.com/llipe/dev-tasks-agent-fleet/issues/522: Graph viewer interactions — search, filters, focus, report
   - [ ] 3.1 [panel] Add one Markdown renderer exact-pinned with raw HTML disabled; `pnpm run audit` clean (FR-20)
@@ -111,7 +111,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
   - [ ] 3.14 Verify Acceptance Criterion: keyboard-operable; 1,024 px layout (D-35)
   - [ ] 3.15 Edge cases: no hits; regex characters in a label; node with no neighbours; report absent, too large or unreadable; external node; empty or missing location
   - [ ] 3.16 AC-to-test mapping: AC1–AC6 → `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`, `search.test.ts`, `filter.test.ts`, `links.test.ts`
-  - [ ] 3.17 Run Tests: `pnpm run test:unit`, `pnpm run audit`, `pnpm run validate`
+  - [ ] 3.17 Run Tests: `pnpm run test`, `pnpm run audit`, `pnpm run validate`
 
 - [ ] 4.0 Implement Story S-229 - https://github.com/llipe/dev-tasks-agent-fleet/issues/523: E2E with a GitHub stub and security-negative scenarios
   - [ ] 4.1 [panel] Implement `tests/e2e/github-stub.ts`: local HTTP stub for token mint, commits, compare and raw contents; panel points at it via configuration; Secrets Manager faked at the existing E2E boundary (D-29)
@@ -121,7 +121,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
   - [ ] 4.5 [panel] Route wiring scenario: anonymous → 401, signed in → served, for the field-guide and graph routes (S-224 F-08)
   - [ ] 4.6 [panel] Live gzip check through the running server (S-224 F-09, TC-224-19)
   - [ ] 4.7 [panel] Run the D-40 checks in the browser: no graph request until the Graph tab opens; no iframe until the Field guide tab shows
-  - [ ] 4.8 [repo root] `.github/workflows/ci.yml`: set `RUN_BUNDLE_SECRET_TEST=1` for the panel job so `bundle-secrets.test.ts` runs in CI (OI-12)
+  - [ ] 4.8 [repo root] `.github/workflows/ci.yml`: set `RUN_BUNDLE_SECRET_TEST=1` for the panel job so `bundle-secrets.test.ts` runs in CI, and run the S-227 bundle-split scan (2.13) in the same job after it, sequentially, since both build `.next` (OI-12, DF-53, TC-229-32)
   - [ ] 4.9 [repo root] Test plan / matrix: rows still written for 390 px → 1,024 px (D-35, OI-07), if the Design refresh left any
   - [ ] 4.10 [repo root] `TESTING.md`: the GitHub stub and its fixture layout
   - [ ] 4.11 Verify Acceptance Criterion: stub and configuration (D-29)
