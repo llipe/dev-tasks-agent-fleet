@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -38,23 +38,20 @@ function label(): HTMLElement {
 }
 
 describe("RKV TC-226-06 / -09 label text per row (§4.11.1)", () => {
-  it.each(ROWS)(
-    "RKV %s: %i days, %i commits → %#",
-    (_row, ageDays, commitsBehind, warning, text) => {
-      render(
-        <StalenessLabel
-          ageDays={ageDays}
-          commitsBehind={commitsBehind}
-          warning={warning}
-          committedAt={COMMITTED_AT}
-        />,
-      );
-      // Exact text, middle dot U+00B7 with a space either side.
-      expect(screen.getByText(text, { exact: true })).toBeInTheDocument();
-      expect(text).toContain(" · ");
-      expect(label().textContent).not.toMatch(/NaN|undefined|-\d/);
-    },
-  );
+  it.each(ROWS)("RKV %s: %i days, %i commits", (_row, ageDays, commitsBehind, warning, text) => {
+    render(
+      <StalenessLabel
+        ageDays={ageDays}
+        commitsBehind={commitsBehind}
+        warning={warning}
+        committedAt={COMMITTED_AT}
+      />,
+    );
+    // Exact text, middle dot U+00B7 with a space either side.
+    expect(screen.getByText(text, { exact: true })).toBeInTheDocument();
+    expect(text).toContain(" · ");
+    expect(label().textContent).not.toMatch(/NaN|undefined|-\d/);
+  });
 
   it.each([
     [Number.NaN, 2],
@@ -75,25 +72,26 @@ describe("RKV TC-226-06 / -09 label text per row (§4.11.1)", () => {
 });
 
 describe("RKV TC-226-07 treatment follows the server's warning flag", () => {
-  it.each(ROWS)("RKV %s: warning=%#", (_row, ageDays, commitsBehind, warning) => {
-    render(
-      <StalenessLabel
-        ageDays={ageDays}
-        commitsBehind={commitsBehind}
-        warning={warning}
-        committedAt={COMMITTED_AT}
-      />,
-    );
-    expect(label()).toHaveAttribute("data-warning", String(warning));
-    if (warning) expect(label().className).toMatch(/warning/);
-    else expect(label().className).not.toMatch(/warning/);
-  });
+  it.each(ROWS)(
+    "RKV %s: %i days, %i commits, warning %s",
+    (_row, ageDays, commitsBehind, warning) => {
+      render(
+        <StalenessLabel
+          ageDays={ageDays}
+          commitsBehind={commitsBehind}
+          warning={warning}
+          committedAt={COMMITTED_AT}
+        />,
+      );
+      expect(label()).toHaveAttribute("data-warning", String(warning));
+      if (warning) expect(label().className).toMatch(/warning/);
+      else expect(label().className).not.toMatch(/warning/);
+    },
+  );
 
   it("RKV TC-226-07 the warning class uses the DESIGN.md warning token --st-timeout", () => {
     const css = readFileSync(
-      fileURLToPath(
-        new URL("../../../components/repositories/StalenessLabel.module.css", import.meta.url),
-      ),
+      join(process.cwd(), "components/repositories/StalenessLabel.module.css"),
       "utf8",
     );
     const block = /\.warning\s*\{([^}]*)\}/.exec(css);
