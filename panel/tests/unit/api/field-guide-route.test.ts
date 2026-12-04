@@ -535,6 +535,26 @@ describe("success (TC-223-16, -17, -27; DR-05)", () => {
     }
   });
 
+  it("RKV TC-226-24 index.html twice through the real reader: overwriting the first body leaves the second and the cache intact", async () => {
+    const upstream = new TextEncoder().encode("<!doctype html><title>riel</title><p>guide</p>");
+    const expected = upstream.slice();
+    const h = routeHarness();
+    serveFile(h, "index.html", bytesResponder(upstream));
+    const first = new Uint8Array(await (await h.get("index.html")).arrayBuffer());
+    expect(first).toEqual(expected);
+    first.fill(0x41);
+    const second = new Uint8Array(await (await h.get("index.html")).arrayBuffer());
+    expect(second).toEqual(expected);
+    // The reader's cached entry (served again here) is unchanged.
+    const cached = await h.k.reader.readArtifact(
+      RIEL,
+      HEAD_SHA,
+      "docs/field-guide/index.html",
+      FIELD_GUIDE_FILE_CAP_BYTES,
+    );
+    expect(cached).toEqual(expected);
+  });
+
   it("DR-05 serving never mutates or detaches the reader's (cached) bytes", async () => {
     const original = new TextEncoder().encode("cached guide bytes");
     const copy = original.slice();
@@ -690,12 +710,13 @@ describe("TC-223-25 / D-39 Access-Control-Allow-Origin on capability font respon
   });
 
   it.each(["a.ttf", "a.otf"])(
-    "%s is outside the D-23 allowlist → 415 with no Access-Control-Allow-*",
+    "RKV TC-226-27 %s is outside the D-23 allowlist → 415 FG_TYPE with no Access-Control-Allow-*",
     async (file) => {
       const h = routeHarness({ reader: fontBytes(), session: false });
       const res = await h.get([cap(), "fonts", file]);
       expect(res.status).toBe(415);
       expectNoCors(res);
+      expect(await res.text()).toBe("FG_TYPE");
     },
   );
 

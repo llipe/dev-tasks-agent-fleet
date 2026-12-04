@@ -34,13 +34,38 @@ vi.mock("@/lib/supabase/queries", () => q);
 const r = vi.hoisted(() => ({
   resolveHead: vi.fn(),
   staleness: vi.fn(),
+  readArtifact: vi.fn(),
+  commitDate: vi.fn(),
 }));
 vi.mock("@/lib/knowledge/reader", () => r);
+
+// S-226 (G-32): the page mints the field-guide capability at render. The real
+// signer is used, wrapped so each `mint` call is recorded; `cap.signer = null`
+// stands in for a missing key.
+const cap = vi.hoisted(() => ({
+  signer: undefined as
+    | undefined
+    | null
+    | { mint: ReturnType<typeof vi.fn>; verify: (...a: never[]) => boolean },
+}));
+vi.mock("@/lib/knowledge/capability", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/knowledge/capability")>();
+  return {
+    ...real,
+    capabilitySignerFromEnv: () => {
+      if (cap.signer !== undefined) return cap.signer;
+      const inner = real.createCapabilitySigner(real.deriveCapabilityKey(CAP_KEY));
+      cap.signer = { mint: vi.fn(inner.mint), verify: inner.verify as never };
+      return cap.signer;
+    },
+  };
+});
 
 import RepositoryPage from "@/app/(panel)/repositories/[id]/page";
 import { CredentialError, UpstreamError } from "@/lib/github/errors";
 import { NotPresentError } from "@/lib/knowledge/errors";
 
+const CAP_KEY = "repository-page-test-capability-key";
 const ID = "3f9b1c2e-8a4d-4c6b-9e1f-2a3b4c5d6e7f";
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
 const TELEMETRY = "Workflow telemetry — not yet collected. Planned in a separate PRD.";
@@ -117,6 +142,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const fn of [...Object.values(q), ...Object.values(r)]) fn.mockReset();
+  cap.signer = undefined;
 });
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -269,14 +295,14 @@ describe("Agent activity (TC-225-08, -10, -11, -25)", () => {
   });
 });
 
-describe("artifact tabs in Wave B (TC-225-14, -17, -18)", () => {
-  it("Field guide and Graph render a placeholder ArtifactState", async () => {
+describe("artifact tabs (TC-225-14, -17, -18; S-226)", () => {
+  it("RKV TC-226-25 Field guide renders the frame, never pending; Graph keeps its placeholder (S-227)", async () => {
     await renderPage();
-    for (const tab of ["guide", "graph"] as const) {
-      const status = within(panel(tab)).getByRole("status", { hidden: true });
-      expect(status).toHaveAttribute("data-variant", "pending");
-      expect(status).toHaveTextContent("0123456");
-    }
+    expect(panel("guide").querySelectorAll("iframe")).toHaveLength(1);
+    expect(panel("guide").querySelector('[data-variant="pending"]')).toBeNull();
+    const graph = within(panel("graph")).getByRole("status", { hidden: true });
+    expect(graph).toHaveAttribute("data-variant", "pending");
+    expect(graph).toHaveTextContent("0123456");
   });
 
   it("resolveHead and the runs read start before either resolves; staleness follows HEAD", async () => {
@@ -351,7 +377,7 @@ describe("artifact tabs in Wave B (TC-225-14, -17, -18)", () => {
     );
   });
 
-  it("a staleness upstream failure → Field guide error; Graph stays pending", async () => {
+  it("RKV TC-226-15 a staleness upstream failure → Field guide error; Graph stays pending", async () => {
     r.staleness.mockRejectedValue(new UpstreamError("UPSTREAM_SERVER", 502));
     await renderPage();
     expect(within(panel("guide")).getByRole("alert")).toHaveTextContent("UPSTREAM_SERVER");
@@ -567,5 +593,183 @@ describe("security-negative: id, ?tab=, and stored values (qa gate)", () => {
     });
     render(await page(ID, { tab: "activity" }));
     expect(within(panel("activity")).getAllByRole("row")).toHaveLength(2);
+  });
+});
+
+// ------------------------------------------------------------- S-226 (#520)
+
+/**
+ * S-226 — the Field guide tab on the page (G-32, D-38, D-40).
+ * RKV TC-226-04, -11, -13, -15, -17, -20, -26.
+ */
+describe("RKV TC-226-26 capability minted at page render (G-32)", () => {
+  const NOW = Date.parse("2026-12-04T12:00:00Z");
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([{ tab: "guide" }, { tab: "graph" }, { tab: "activity" }, {}] as SearchParams[])(
+    "RKV TC-226-26 %j: one mint for (id, HEAD) at now + 3,600 s; no read beyond HEAD, staleness and runs",
+    async (sp) => {
+      const ui = await page(ID, sp);
+      const mint = cap.signer!.mint;
+      expect(mint).toHaveBeenCalledTimes(1);
+      expect(mint).toHaveBeenCalledWith(ID, HEAD, NOW);
+      const capability = mint.mock.results[0]!.value as string;
+      expect(Number(capability.split(".")[0])).toBe(Math.floor(NOW / 1000) + 3_600);
+
+      expect(r.resolveHead).toHaveBeenCalledTimes(1);
+      expect(r.staleness).toHaveBeenCalledTimes(1);
+      expect(r.readArtifact).not.toHaveBeenCalled();
+      expect(r.commitDate).not.toHaveBeenCalled();
+
+      render(ui);
+      const frames = panel("guide").querySelectorAll("iframe");
+      if ((sp.tab ?? "guide") === "guide") {
+        expect(frames).toHaveLength(1);
+        const src = frames[0]!.getAttribute("src")!;
+        expect(src).toBe(
+          `/api/repositories/${ID}/field-guide/${HEAD}/~cap.${capability}/index.html`,
+        );
+        // The minted capability verifies for the route's (id, sha) with the real signer.
+        expect(
+          cap.signer!.verify(capability as never, ID as never, HEAD as never, NOW as never),
+        ).toBe(true);
+      } else {
+        expect(frames).toHaveLength(0);
+      }
+    },
+  );
+
+  it("RKV TC-226-26 the page module exports no server action for minting", async () => {
+    const mod = await import("@/app/(panel)/repositories/[id]/page");
+    expect(Object.keys(mod).sort()).toEqual(["default", "dynamic", "fetchCache", "revalidate"]);
+  });
+
+  it("RKV TC-226-26 HEAD failed → no mint, Field guide error", async () => {
+    r.resolveHead.mockRejectedValue(new UpstreamError("UPSTREAM_SERVER", 503));
+    await renderPage();
+    expect(cap.signer?.mint ?? vi.fn()).not.toHaveBeenCalled();
+    expect(within(panel("guide")).getByRole("alert")).toHaveTextContent("UPSTREAM_SERVER");
+    expect(panel("guide").querySelector("iframe")).toBeNull();
+  });
+
+  it("RKV TC-226-26 guide not-present → no iframe (mint count recorded, not asserted)", async () => {
+    r.staleness.mockRejectedValue(new NotPresentError());
+    await renderPage();
+    expect(panel("guide").querySelector("iframe")).toBeNull();
+    // G-32 is silent on minting for an absent guide; this implementation does not.
+    expect(cap.signer?.mint.mock.calls.length ?? 0).toBe(0);
+  });
+
+  it("RKV TC-226-26 a missing capability key → Field guide error with a code, never a thrown page", async () => {
+    cap.signer = null;
+    await renderPage(ID, { tab: "activity" });
+    const alert = within(panel("guide")).getByRole("alert", { hidden: true });
+    expect(alert).toHaveTextContent("CAPABILITY_KEY_UNAVAILABLE");
+    expect(panel("guide").querySelector("iframe")).toBeNull();
+    expect(within(panel("activity")).getByRole("table", { name: "Run history" })).toBeVisible();
+  });
+});
+
+describe("RKV TC-226-04 the frame src takes only the server-resolved HEAD and the route id", () => {
+  it("RKV TC-226-04 ?sha= and ?id= in the query never reach the src", async () => {
+    const otherSha = "f".repeat(40);
+    const otherId = "11111111-2222-4333-8444-555555555555";
+    await renderPage(ID, { tab: "guide", sha: otherSha, id: otherId });
+    const src = panel("guide").querySelector("iframe")!.getAttribute("src")!;
+    expect(src.startsWith(`/api/repositories/${ID}/field-guide/${HEAD}/~cap.`)).toBe(true);
+    expect(src).not.toContain(otherSha);
+    expect(src).not.toContain(otherId);
+    const open = within(panel("guide")).getByRole("link", { name: "Open full screen" });
+    expect(open).toHaveAttribute("href", `/repositories/${ID}/field-guide/open?sha=${HEAD}`);
+  });
+});
+
+describe("RKV TC-226-11 / -13 / -15 Field guide states from HEAD and staleness", () => {
+  it("RKV TC-226-11 NotPresent → not-present naming docs/field-guide/index.html; no label", async () => {
+    r.staleness.mockRejectedValue(new NotPresentError());
+    await renderPage();
+    const status = within(panel("guide")).getByRole("status");
+    expect(status).toHaveAttribute("data-variant", "not-present");
+    expect(status).toHaveTextContent("docs/field-guide/index.html");
+    expect(panel("guide").querySelector("[data-staleness-label]")).toBeNull();
+  });
+
+  it.each([
+    [
+      "HEAD 429",
+      () => r.resolveHead.mockRejectedValue(new UpstreamError("UPSTREAM_RATE_LIMITED", 429)),
+      "UPSTREAM_RATE_LIMITED",
+    ],
+    [
+      "HEAD credential",
+      () => r.resolveHead.mockRejectedValue(new CredentialError("INSTALLATION_KEY_UNAVAILABLE")),
+      "INSTALLATION_KEY_UNAVAILABLE",
+    ],
+    [
+      "staleness 503",
+      () => r.staleness.mockRejectedValue(new UpstreamError("UPSTREAM_SERVER", 503)),
+      "UPSTREAM_SERVER",
+    ],
+  ] as const)(
+    "RKV TC-226-13 / -15 %s → error with Retry and code; no iframe; never not-present",
+    async (_n, arrange, code) => {
+      arrange();
+      await renderPage();
+      const alert = within(panel("guide")).getByRole("alert");
+      expect(alert).toHaveTextContent(code);
+      expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+      expect(panel("guide").querySelector("iframe")).toBeNull();
+      expect(panel("guide").querySelector('[data-variant="not-present"]')).toBeNull();
+    },
+  );
+});
+
+describe("RKV TC-226-20 the label gets the staleness payload as returned (CT-10)", () => {
+  it("RKV TC-226-20 45 days with warning=false from the server renders normal", async () => {
+    r.staleness.mockResolvedValue({ ...STALENESS, ageDays: 45, commitsBehind: 7, warning: false });
+    await renderPage();
+    const label = panel("guide").querySelector("[data-staleness-label]")!;
+    expect(label).toHaveAttribute("data-warning", "false");
+    expect(label).toHaveTextContent("Updated 45 days ago · 7 commits behind");
+  });
+
+  it("RKV TC-226-20 2 days with warning=true from the server renders the warning", async () => {
+    r.staleness.mockResolvedValue({ ...STALENESS, ageDays: 2, commitsBehind: 0, warning: true });
+    await renderPage();
+    expect(panel("guide").querySelector("[data-staleness-label]")).toHaveAttribute(
+      "data-warning",
+      "true",
+    );
+  });
+});
+
+describe("RKV TC-226-17 no secret reaches the Field guide tab's HTML or props", () => {
+  it("RKV TC-226-17 sentinels on the staleness payload and the row stay on the server", async () => {
+    q.getRepositoryById.mockResolvedValue(
+      repository({ installation_id: SENTINEL_INSTALLATION, metadata: { token: SENTINEL_TOKEN } }),
+    );
+    r.staleness.mockResolvedValue({
+      ...STALENESS,
+      token: SENTINEL_TOKEN,
+      arn: SENTINEL_ARN,
+      installation_id: SENTINEL_INSTALLATION,
+    });
+    const ui = await page(ID, { tab: "guide" });
+    const html = renderToStaticMarkup(ui);
+    const props = serialiseProps(ui);
+    for (const sentinel of [SENTINEL_TOKEN, SENTINEL_ARN, SENTINEL_INSTALLATION]) {
+      expect(html).not.toContain(sentinel);
+      expect(props).not.toContain(sentinel);
+    }
+    expect(html).not.toContain(CAP_KEY);
+    expect(props).not.toContain(CAP_KEY);
   });
 });
