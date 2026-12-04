@@ -300,6 +300,30 @@ describe("RKV TC-226-16 / -21 mount on show (D-40)", () => {
   });
 });
 
+/**
+ * Counts iframes added to the DOM while watching. Records are read with
+ * `takeRecords()`: MutationObserver delivers asynchronously, and
+ * `disconnect()` alone would drop the pending records.
+ */
+function watchIframes(): { stop: () => number } {
+  const observer = new MutationObserver(() => {});
+  observer.observe(document.body, { childList: true, subtree: true });
+  return {
+    stop() {
+      let added = 0;
+      for (const r of observer.takeRecords()) {
+        for (const n of Array.from(r.addedNodes)) {
+          if (n instanceof Element && (n.tagName === "IFRAME" || n.querySelector("iframe"))) {
+            added += 1;
+          }
+        }
+      }
+      observer.disconnect();
+      return added;
+    },
+  };
+}
+
 describe("RKV TC-226-23 Reload once the capability has expired (D-38, G-32)", () => {
   function reload(): HTMLElement | null {
     return screen.queryByRole("button", { name: "Reload" });
@@ -337,14 +361,28 @@ describe("RKV TC-226-23 Reload once the capability has expired (D-38, G-32)", ()
   it("RKV TC-226-23 (b) a page rendered after expiry shows Reload without ever mounting the frame", () => {
     const props = readyProps();
     vi.setSystemTime(props.exp * 1000 + 5_000);
-    const seen: number[] = [];
-    const observer = new MutationObserver(() =>
-      seen.push(document.querySelectorAll("iframe").length),
-    );
-    observer.observe(document.body, { childList: true, subtree: true });
+    const watch = watchIframes();
     render(<FieldGuideTab {...props} />);
-    observer.disconnect();
-    expect(Math.max(0, ...seen)).toBe(0);
+    expect(watch.stop()).toBe(0);
+    expect(reload()).not.toBeNull();
+  });
+
+  it("RKV TC-226-23 (a) shown before exp, hidden while exp passes, shown again: Reload, no frame ever re-added", () => {
+    const props = readyProps();
+    vi.setSystemTime(props.exp * 1000 - 10_000);
+    render(<Page initialTab="guide" guide={<FieldGuideTab {...props} />} />);
+    expect(frames()).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Agent activity" }));
+    expect(frames()).toHaveLength(0);
+    act(() => {
+      vi.setSystemTime(props.exp * 1000 + 60_000);
+    });
+
+    const watch = watchIframes();
+    fireEvent.click(screen.getByRole("tab", { name: "Field guide" }));
+    expect(watch.stop()).toBe(0);
+    expect(frames()).toHaveLength(0);
     expect(reload()).not.toBeNull();
   });
 
