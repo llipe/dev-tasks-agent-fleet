@@ -16,7 +16,9 @@
   - `supabase` lists `hegxeycmbmjfgzqpdiik` as linked.
   - `gh` is `llipe`.
 - **Cost:** no new recurring cost. The schema is additive, the machine size is unchanged, and `tower-prune` runs a few seconds a day.
-- **Approval:** **pending (v1.1).** Each step still needs its own approval.
+- **Approval:** **v1.1 approved by Llipe, 2026-12-04** ("approved 1.1 plan, then release"), including the SonarCloud condition (risk 3). Each step still needs its own approval.
+  - Owner actions 2 (#513 in the dependency-graph session) and 3 (App **Contents: Read**) confirmed "ok" by Llipe, 2026-12-04.
+  - CI attempt 2 on `c0ea0c6` failed in `test:e2e` with `EADDRINUSE 127.0.0.1:54390`, after 242 unit files passed. `git diff c5c559d c0ea0c6` is empty, and `c5c559d` passed CI (run 47097400576). Attempt 3 was requested.
 
 ## Three coordinated changes (one panel release)
 
