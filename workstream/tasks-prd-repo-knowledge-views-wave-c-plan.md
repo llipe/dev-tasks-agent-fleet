@@ -1,0 +1,149 @@
+# Implementation Plan - Repository Knowledge Views, Wave C (viewers)
+
+Source: `workstream/user-stories-prd-repo-knowledge-views.md` (v1.6), S-226–S-229
+PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/specification-prd-repo-knowledge-views.md` v1.6 · decisions `workstream/decisions-repo-knowledge-views.md` · test plan `workstream/test-plan-prd-repo-knowledge-views.md` (Design refresh before S-226)
+
+> Note: Integration branch `integration/repo-knowledge-wave-c` (from `main` at `c0ea0c6`), one PR per story into it. Strictly sequential: S-226 → S-227 → S-228 → S-229. Package: `panel` (from the `docs/tech.md` Package Map); CI and `TESTING.md` use `[repo root]`. No infra scope in this wave: no migration, no platform write.
+
+> Note: Decisions pinned at planning (2026-12-04, Llipe approved with the Wave C plan):
+> - **G-32 → mint at page render.** The page server component mints the capability for the server-resolved HEAD SHA (an HMAC, no I/O) and passes `src` and `exp` to the client tab. The `<iframe>` mounts only when the Field guide tab is shown (D-40). If `exp ≤ now` when the tab is shown or later, the tab renders the Reload control instead of (or over) the frame; Reload re-renders the page (`router.refresh()`), which mints a fresh capability. No server action.
+> - **G-31 → `no-store`.** The degraded graph 200 (`report: null, reportOmitted: "upstream_error"`, D-41) sends `Cache-Control: no-store`, so neither the browser nor the server remembers the failure. A full success keeps `private, max-age=300`.
+> - **G-33 → `^L[1-9][0-9]*$`.** A `#L` anchor only for a positive line number without leading zeros; `L0`, `L01`, `L12-L20`, `null`, `""` and absent → the link without an anchor.
+> - **New dependencies allowed**, exact-pinned, `pnpm run audit` clean: `sigma`, `graphology`, `graphology-layout-forceatlas2` (S-227, D-26); one Markdown renderer with raw HTML disabled (S-228, FR-20). Any other new runtime dependency needs a planner decision first.
+> - Carry from Wave B: **never mutate reader bytes** (S-221 DR-05); whichever of S-226/S-227 lands second removes `pending` (D-42) — S-227 by sequence.
+
+## Relevant Files
+
+- `panel/components/repositories/FieldGuideTab.tsx` - Field guide frame, header strip, Reload, opener link (S-226)
+- `panel/components/repositories/StalenessLabel.tsx` - `Updated {n} days ago · {m} commits behind`, warning token (S-226)
+- `panel/app/(panel)/repositories/[id]/page.tsx` - Mints the capability at render (G-32); server-renders HEAD, staleness and runs only (D-40)
+- `panel/lib/knowledge/capability.ts` - Existing signer (`CAPABILITY_TTL_SECONDS = 3,600`); read-only use from the page
+- `panel/lib/knowledge/csp.ts` - Drop `ttf`/`otf` from `FIELD_GUIDE_FONT_EXTENSIONS` (D-43 clean-up)
+- `panel/components/graph/GraphViewer.tsx`, `GraphCanvas.tsx` - Dynamic-imported client viewer (S-227)
+- `panel/lib/graph/model.ts`, `community.ts`, `layout.worker.ts` - graphology model, community collapse, ForceAtlas2 worker (S-227)
+- `panel/lib/knowledge/graph.ts` - D-41 report-failure 200 and G-31 cache header (S-227)
+- `panel/lib/knowledge/artifact-state.ts`, `panel/components/ArtifactState.tsx` - Remove `pending` (D-42, S-227)
+- `panel/styles/tokens.css`, `DESIGN.md` - Graph tokens (S-227), staleness label (S-226), §3.12 without `pending`
+- `panel/package.json`, `pnpm-lock.yaml` - Exact pins (S-227, S-228)
+- `panel/components/graph/GraphToolbar.tsx`, `NodePanel.tsx`, `ReportPanel.tsx` - Search, filters, focus, side panel (S-228)
+- `panel/lib/graph/search.ts`, `filter.ts`, `links.ts` - Ranking, filter predicate, source-link builder (S-228)
+- `panel/tests/e2e/github-stub.ts` - Local `api.github.com` stub (S-229)
+- `panel/tests/e2e/fixtures/repo-knowledge/**` - riel-shaped guide, 2,000- and 200-node graphs, report (S-229)
+- `panel/tests/e2e/repository-*.spec.ts` - Wave C E2E and security-negative scenarios (S-229)
+- `panel/playwright.config.ts` - Stub wiring (S-229)
+- `.github/workflows/ci.yml` - `RUN_BUNDLE_SECRET_TEST=1` in the panel job (OI-12, S-229)
+- `TESTING.md` - GitHub stub and fixture layout (S-229)
+- Tests: `panel/tests/unit/**/FieldGuideTab.test.tsx`, `StalenessLabel.test.tsx`, `repository-page.test.tsx`, `csp.test.ts`, `graph-model.test.ts`, `GraphViewer.test.tsx`, `graph-route.test.ts`, `ArtifactState.test.tsx`, `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`, `search.test.ts`, `filter.test.ts`, `links.test.ts`
+
+## Tasks
+
+- [ ] 1.0 Implement Story S-226 - https://github.com/llipe/dev-tasks-agent-fleet/issues/520: Field guide tab — frame, header strip and staleness
+  - [ ] 1.1 [panel] Write failing tests first (test plan TC-226-*, incl. TC-226-21…25):
+    - `StalenessLabel`: text and warning class at 30/31 days and 100/101 commits; 0 behind;
+    - `FieldGuideTab`: iframe `src` is the capability URL, `sandbox="allow-scripts allow-popups"` (never `allow-same-origin`), `referrerpolicy="no-referrer"`, descriptive `title`;
+    - no `<iframe>` and no field-guide request while another tab is selected (D-40);
+    - Reload shown once `exp` has passed, with an injected clock, including the tab first shown after expiry (D-38, G-32);
+    - opener link `/repositories/{id}/field-guide/open?sha={sha}`, `target=_blank rel="noopener noreferrer"`, and no raw capability URL rendered as text or link;
+    - `not-present` names `docs/field-guide/index.html`; `error` with Retry; never `pending` (D-42)
+  - [ ] 1.2 [panel] Mint the capability in `page.tsx` at render for the server-resolved HEAD SHA and pass `src`/`exp` to the tab; no GitHub read is added for the guide (G-32, D-38, D-40)
+  - [ ] 1.3 [panel] Implement `StalenessLabel.tsx` from the existing staleness result (warning token above the threshold, D-11)
+  - [ ] 1.4 [panel] Implement `FieldGuideTab.tsx`: header strip (linked short SHA, commit date, staleness label, "Open full screen" via the opener); frame mounted on show; Reload control re-renders with a fresh capability (D-38, D-40, FR-14, FR-15)
+  - [ ] 1.5 [panel] Layout: frame fills the content region and scrolls internally; no sideways page scroll at 1,024 px (D-35, AC-13)
+  - [ ] 1.6 [panel] Bytes are never mutated: no rewriting in the tab or route, nothing writes into the shared cache entry (FR-13, S-221 DR-05)
+  - [ ] 1.7 [panel] D-43 clean-up: `FIELD_GUIDE_FONT_EXTENSIONS` = `["woff", "woff2"]`; test asserts the list and that `.ttf`/`.otf` still answer 415 (D-43)
+  - [ ] 1.8 [repo root] `DESIGN.md`: staleness label (normal and warning)
+  - [ ] 1.9 Verify Acceptance Criterion: capability `src`, sandbox, referrer policy, title; never `allow-same-origin` (FR-13)
+  - [ ] 1.10 Verify Acceptance Criterion: header strip and opener link; no raw capability URL for copying (FR-14, FR-15, D-38)
+  - [ ] 1.11 Verify Acceptance Criterion: `not-present` path and retryable `error` (FR-10, AC-2)
+  - [ ] 1.12 Verify Acceptance Criterion: fills content region; no sideways scroll at 1,024 px (AC-13, D-35)
+  - [ ] 1.13 Verify Acceptance Criterion: DESIGN.md staleness label documented
+  - [ ] 1.14 Verify Acceptance Criterion: mount on show; page server-renders HEAD, staleness and runs only (D-40)
+  - [ ] 1.15 Verify Acceptance Criterion: Reload after expiry (D-38)
+  - [ ] 1.16 Verify Acceptance Criterion: bytes never mutated
+  - [ ] 1.17 Verify Acceptance Criterion: no `pending` in the Field guide tab (D-42)
+  - [ ] 1.18 Edge cases: guide at HEAD (0 behind); guide absent; retry after upstream error; tab first shown after the capability expired
+  - [ ] 1.19 Manual: riel-shaped fixture renders; full screen opens in a new tab (`next build` + `next start`)
+  - [ ] 1.20 AC-to-test mapping: AC1–AC9 → `FieldGuideTab.test.tsx`, `StalenessLabel.test.tsx`, `repository-page.test.tsx`, field-guide route tests; E2E in S-229
+  - [ ] 1.21 Run Tests: `pnpm run test:unit`, `pnpm run validate`
+
+- [ ] 2.0 Implement Story S-227 - https://github.com/llipe/dev-tasks-agent-fleet/issues/521: Graph viewer core — rendering, community view, layout, tokens
+  - [ ] 2.1 [panel] Add `sigma`, `graphology`, `graphology-layout-forceatlas2` exact-pinned; `pnpm run audit` clean (D-26)
+  - [ ] 2.2 [panel] Write failing L1 tests (`graph-model.test.ts`): undirected build; links with missing endpoints dropped and counted; community collapse (member counts, highest-degree label, aggregated weighted edges); threshold 1,500 vs 1,501 (FR-19, D-20); zero nodes; single community; one huge community
+  - [ ] 2.3 [panel] Write failing route tests (`graph-route.test.ts`, D-41): report read failing with 503, `CredentialError`, `TokenScopeError` → 200 with `report: null, reportOmitted: "upstream_error"` and `Cache-Control: no-store` (G-31); not remembered (next request reads again); `graph.json` and commit-date failures still 502 `GRAPH_UPSTREAM`; full success keeps `private, max-age=300`
+  - [ ] 2.4 [panel] Write failing jsdom tests (`GraphViewer.test.tsx`, sigma mocked at the module boundary): state per envelope (`too-large` with size, `unsupported` with versions, `malformed` with path); `GRAPH_NOT_FOUND`/`GRAPH_UNAUTHORIZED` → `error` with code, never `not-present` (spec §8.4); fetch on first open only, and on mount for `?tab=graph`; switching away and back makes no second request (D-40)
+  - [ ] 2.5 [panel] Write failing page test (`repository-page.test.tsx`): server render makes no graph read for every `?tab=` (D-40)
+  - [ ] 2.6 [panel] Implement `lib/graph/model.ts` and `community.ts`
+  - [ ] 2.7 [panel] Implement `layout.worker.ts`: ForceAtlas2 in a web worker, stop on settle or at 3 s; positions cached per `(repoId, sha)` for the session
+  - [ ] 2.8 [panel] Implement `GraphViewer.tsx` (client, dynamic import on the Graph tab only) and `GraphCanvas.tsx`; header strip: short SHA, commit date, `graphify_version` (D-26)
+  - [ ] 2.9 [panel] Tokens `--graph-node-{code,rationale,concept,other}`, `--graph-edge-{extracted,inferred,ambiguous}`, `--graph-focus`, `--graph-dim` (dark values) in `tokens.css`; colour by `file_type`, edge style by `confidence` (FR-21, D-21)
+  - [ ] 2.10 [panel] Implement D-41 in `lib/knowledge/graph.ts` with the G-31 header
+  - [ ] 2.11 [panel] Remove `pending` from `ArtifactStateProps`, `artifact-state.ts`, `ArtifactState.tsx` and their tests (D-42)
+  - [ ] 2.12 [repo root] `DESIGN.md`: graph tokens; §3.12 without `pending` (D-42)
+  - [ ] 2.13 Verify Acceptance Criterion: dynamic import; no sigma/graphology in other pages' bundles (static scan of `.next` chunks) (D-26)
+  - [ ] 2.14 Verify Acceptance Criterion: exact pins; audit clean
+  - [ ] 2.15 Verify Acceptance Criterion: missing endpoints dropped and counted in the footer
+  - [ ] 2.16 Verify Acceptance Criterion: community view above 1,500 nodes; expand by Enter or click (FR-19, D-20)
+  - [ ] 2.17 Verify Acceptance Criterion: worker layout, 3 s stop, per-`(repoId, sha)` cache
+  - [ ] 2.18 Verify Acceptance Criterion: tokens in `tokens.css` and DESIGN.md (FR-21, D-21)
+  - [ ] 2.19 Verify Acceptance Criterion: error states via `ArtifactState` (FR-17, AC-8)
+  - [ ] 2.20 Verify Acceptance Criterion: header strip
+  - [ ] 2.21 Verify Acceptance Criterion: on-demand load (D-40)
+  - [ ] 2.22 Verify Acceptance Criterion: report upstream failure (D-41, G-31)
+  - [ ] 2.23 Verify Acceptance Criterion: no `pending` anywhere (D-42)
+  - [ ] 2.24 Manual: this repository's graph (≈5,500–6,000 nodes) interactive within 2 s on a laptop
+  - [ ] 2.25 AC-to-test mapping: AC1–AC8 → `graph-model.test.ts`, `GraphViewer.test.tsx`; AC9 → `GraphViewer.test.tsx`, `repository-page.test.tsx`; AC10 → `graph-route.test.ts`; AC11 → static scan; visual check in S-229 (TC-227-28…32)
+  - [ ] 2.26 Run Tests: `pnpm run test:unit`, `pnpm run audit`, `pnpm run validate`
+
+- [ ] 3.0 Implement Story S-228 - https://github.com/llipe/dev-tasks-agent-fleet/issues/522: Graph viewer interactions — search, filters, focus, report
+  - [ ] 3.1 [panel] Add one Markdown renderer exact-pinned with raw HTML disabled; `pnpm run audit` clean (FR-20)
+  - [ ] 3.2 [panel] Write failing L1 tests: search ranking (case-insensitive prefix before substring, top 20, regex characters treated literally, no hits); filter predicate (`file_type`, `relation`, INFERRED/AMBIGUOUS hidden by default); link builder: `source_file: ""` → no link; `source_location` `null`, `""`, absent, `L0`, `L01`, `L12-L20` → no anchor; `L42` → `#L42` (OI-03, G-33)
+  - [ ] 3.3 [panel] Write failing jsdom tests: `/` focuses search; keyboard flow through toolbar and side panel; Esc clears focus; a `<script>` in the report renders as text, no element; report links `target=_blank rel="noopener noreferrer"`; `report: null` reasons for `reportOmitted` absent, `too_large`, `upstream_error` (D-41)
+  - [ ] 3.4 [panel] Implement `lib/graph/search.ts`, `filter.ts`, `links.ts` (spec §8.5; G-33 rule `^L[1-9][0-9]*$`)
+  - [ ] 3.5 [panel] Implement `GraphToolbar.tsx` (search, multi-select filters, INFERRED/AMBIGUOUS toggle) (FR-18)
+  - [ ] 3.6 [panel] Implement focus: node + 1-hop neighbourhood highlighted, the rest dimmed (`--graph-focus`, `--graph-dim`); Esc clears
+  - [ ] 3.7 [panel] Implement `NodePanel.tsx` (incoming/outgoing relations as text, GitHub link at the SHA) and `ReportPanel.tsx` (FR-18, FR-20, AC-7)
+  - [ ] 3.8 [panel] Layout: side panel beside the canvas at 1,024 px without sideways scroll (D-35)
+  - [ ] 3.9 Verify Acceptance Criterion: search (FR-18)
+  - [ ] 3.10 Verify Acceptance Criterion: filters and default-hidden INFERRED/AMBIGUOUS (FR-18)
+  - [ ] 3.11 Verify Acceptance Criterion: focus and Esc
+  - [ ] 3.12 Verify Acceptance Criterion: side panel relations and source link rule (FR-18, AC-7, OI-03, G-33)
+  - [ ] 3.13 Verify Acceptance Criterion: report rendering and `report: null` reasons (FR-20, D-41)
+  - [ ] 3.14 Verify Acceptance Criterion: keyboard-operable; 1,024 px layout (D-35)
+  - [ ] 3.15 Edge cases: no hits; regex characters in a label; node with no neighbours; report absent, too large or unreadable; external node; empty or missing location
+  - [ ] 3.16 AC-to-test mapping: AC1–AC6 → `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`, `search.test.ts`, `filter.test.ts`, `links.test.ts`
+  - [ ] 3.17 Run Tests: `pnpm run test:unit`, `pnpm run audit`, `pnpm run validate`
+
+- [ ] 4.0 Implement Story S-229 - https://github.com/llipe/dev-tasks-agent-fleet/issues/523: E2E with a GitHub stub and security-negative scenarios
+  - [ ] 4.1 [panel] Implement `tests/e2e/github-stub.ts`: local HTTP stub for token mint, commits, compare and raw contents; panel points at it via configuration; Secrets Manager faked at the existing E2E boundary (D-29)
+  - [ ] 4.2 [panel] Fixtures under `tests/e2e/fixtures/repo-knowledge/`: riel-shaped guide (`index.html`, `internals.html`, two WebP screens), 2,000-node and 200-node `graph.json`, `GRAPH_REPORT.md`
+  - [ ] 4.3 [panel] Scenarios named `AC-N …` covering PRD AC-1 to AC-8 and AC-13 (at 1,024 px, D-35)
+  - [ ] 4.4 [panel] Security-negative scenarios: traversal URLs → 4xx; guide script attempting `parent.document`, `document.cookie`, `fetch('/api/…')` fails; full-screen URL opened directly is sandboxed (`window.origin === "null"`); no response body or header contains the stub's token string (AC-4, AC-5, AC-9)
+  - [ ] 4.5 [panel] Route wiring scenario: anonymous → 401, signed in → served, for the field-guide and graph routes (S-224 F-08)
+  - [ ] 4.6 [panel] Live gzip check through the running server (S-224 F-09, TC-224-19)
+  - [ ] 4.7 [panel] Run the D-40 checks in the browser: no graph request until the Graph tab opens; no iframe until the Field guide tab shows
+  - [ ] 4.8 [repo root] `.github/workflows/ci.yml`: set `RUN_BUNDLE_SECRET_TEST=1` for the panel job so `bundle-secrets.test.ts` runs in CI (OI-12)
+  - [ ] 4.9 [repo root] Test plan / matrix: rows still written for 390 px → 1,024 px (D-35, OI-07), if the Design refresh left any
+  - [ ] 4.10 [repo root] `TESTING.md`: the GitHub stub and its fixture layout
+  - [ ] 4.11 Verify Acceptance Criterion: stub and configuration (D-29)
+  - [ ] 4.12 Verify Acceptance Criterion: fixture repository contents
+  - [ ] 4.13 Verify Acceptance Criterion: AC-1 to AC-8 and AC-13 scenarios
+  - [ ] 4.14 Verify Acceptance Criterion: security-negative scenarios
+  - [ ] 4.15 Verify Acceptance Criterion: `TESTING.md` documents the stub
+  - [ ] 4.16 AC-to-test mapping: each scenario named `AC-N …`; table in the PR body
+  - [ ] 4.17 Run Tests: `pnpm run test:e2e` locally (Chromium); the CI run on the PR into `integration/repo-knowledge-wave-c` green, including Layer 2.5 and E2E
+
+## Decisions Consumed
+
+| ID   | Decision (short form) |
+| ---- | --------------------- |
+| D-11 | Advisory staleness: >30 days or >100 commits |
+| D-20 | 15 MB graph cap; community view above 1,500 nodes |
+| D-21 | Dark-only tokens |
+| D-26 | sigma.js + graphology; ForceAtlas2 in a worker; community collapse |
+| D-29 | Testing layers; injected fetch and fake Secrets Manager; HTTP stubs in E2E |
+| D-35 | Page works at the panel's 1,024 px minimum; no 390 px requirement |
+| D-38 | Capability URL for the sandboxed frame; opener; Reload after expiry |
+| D-40 | Load per tab, on demand; frame mounts on show |
+| D-41 | Serve the graph without the report on report upstream failure |
+| D-42 | Remove the `pending` `ArtifactState` variant |
+| D-43 | Fonts woff/woff2 only |
