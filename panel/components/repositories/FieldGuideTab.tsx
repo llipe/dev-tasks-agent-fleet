@@ -30,9 +30,10 @@ import styles from "./FieldGuideTab.module.css";
  *     opener, never the capability URL (D-38);
  *   - swaps the frame for a Reload control once `exp ≤ now`, matching the
  *     route's `exp > now` acceptance, including when the tab is first shown
- *     after expiry. Expiry is derived from the current `exp` prop, checked when
- *     the tab is shown and by a timer at `exp`, so fresh props after Reload
- *     (`router.refresh()`, no server action) show the new frame at once;
+ *     after expiry or shown again after `exp` passed while hidden. Expiry is
+ *     derived from the current `exp` prop, checked on every show and by a
+ *     timer at `exp`, so fresh props after Reload (`router.refresh()`, no
+ *     server action) show the new frame at once;
  *   - shows `not-present` or `error` (Retry) as the page decided; never the
  *     Wave B `pending` placeholder (D-42).
  *
@@ -111,29 +112,8 @@ function FieldGuideViewer({
   staleness,
   now = systemNow,
 }: FieldGuideReadyProps) {
-  const router = useRouter();
   const selected = useSelectedRepositoryTab();
   const shown = selected === null || selected === GUIDE_TAB_ID;
-  // The `exp` the clock was last checked for, and whether it had passed. The
-  // frame mounts only once the current `exp` has been checked and found live.
-  const [checked, setChecked] = useState<{ exp: number; expired: boolean } | null>(null);
-
-  useEffect(() => {
-    if (!shown) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const check = () => {
-      const nowMs = now();
-      const expired = isExpired(exp, nowMs);
-      setChecked({ exp, expired });
-      if (!expired) {
-        timer = setTimeout(check, Math.min(Math.max(exp * 1_000 - nowMs, 0), MAX_TIMER_MS));
-      }
-    };
-    check();
-    return () => clearTimeout(timer);
-  }, [shown, exp, now]);
-
-  const current = checked !== null && checked.exp === exp ? checked : null;
   const date = formatUtcInstant(staleness.committedAt);
 
   return (
@@ -162,25 +142,67 @@ function FieldGuideViewer({
           Open full screen
         </a>
       </div>
-      {shown && current !== null && current.expired && (
-        <div className={styles.expired} role="status">
-          <p className={styles.expiredText}>
-            This view&apos;s access has expired. Reload to keep reading the guide.
-          </p>
-          <Button type="button" variant="secondary" size="sm" onClick={() => router.refresh()}>
-            Reload
-          </Button>
-        </div>
-      )}
-      {shown && current !== null && !current.expired && (
-        <iframe
-          className={styles.frame}
-          src={src}
-          sandbox="allow-scripts allow-popups"
-          referrerPolicy="no-referrer"
-          title={`Field guide for ${fullName}`}
-        />
-      )}
+      {shown && <GuideFrame fullName={fullName} src={src} exp={exp} now={now} />}
     </section>
+  );
+}
+
+/**
+ * The frame, or Reload once `exp` has passed. Rendered only while the tab is
+ * shown, so the expiry check dies with a hide and is redone on every show: a
+ * tab hidden while `exp` passes never re-mounts the frame with a dead
+ * capability. The frame mounts only once the current `exp` has been checked
+ * and found live.
+ */
+function GuideFrame({
+  fullName,
+  src,
+  exp,
+  now,
+}: {
+  fullName: string;
+  src: string;
+  exp: number;
+  now: () => number;
+}) {
+  const router = useRouter();
+  // The `exp` the clock was last checked for, and whether it had passed.
+  const [checked, setChecked] = useState<{ exp: number; expired: boolean } | null>(null);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      const nowMs = now();
+      const expired = isExpired(exp, nowMs);
+      setChecked({ exp, expired });
+      if (!expired) {
+        timer = setTimeout(check, Math.min(Math.max(exp * 1_000 - nowMs, 0), MAX_TIMER_MS));
+      }
+    };
+    check();
+    return () => clearTimeout(timer);
+  }, [exp, now]);
+
+  if (checked === null || checked.exp !== exp) return null;
+  if (checked.expired) {
+    return (
+      <div className={styles.expired} role="status">
+        <p className={styles.expiredText}>
+          This view&apos;s access has expired. Reload to keep reading the guide.
+        </p>
+        <Button type="button" variant="secondary" size="sm" onClick={() => router.refresh()}>
+          Reload
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <iframe
+      className={styles.frame}
+      src={src}
+      sandbox="allow-scripts allow-popups"
+      referrerPolicy="no-referrer"
+      title={`Field guide for ${fullName}`}
+    />
   );
 }
