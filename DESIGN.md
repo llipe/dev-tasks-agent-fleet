@@ -29,6 +29,7 @@
 | 1.21    | 2026-12-03 | S-233 fix round (issue #501, verifier DR-1, DR-2). §5.10 *Live updates*: a quiet page re-reads the list one second after the earliest stale-threshold crossing the summaries allow, and every 10 minutes; the server's `stale` flag still decides. §5.10 *Scope*: after a scope change the block shows the loading line or the error, never the previous scope's tree. No new token or component. | developer |
 | 1.22    | 2026-12-03 | Added the **repository page** (Story S-225 / issue #519, PRD `repo-knowledge-views`; D-05, D-21, D-28, D-35, DF-17, DF-24). New **§3.15 Tabs** (underline tabs on the `--rule` baseline; the active tab takes `--color-text` and a 2px `--color-accent` underline; arrow keys, Home/End and a roving `tabindex`; the tablist scrolls inside its own container) and **§3.16 ArtifactState** (the dashed panel for `not-present`, `too-large`, `unsupported`, `malformed` and the Wave B `pending` placeholder; a solid `--st-fail` tint with Retry and the code in `--faint` mono for `error`). New **§5.6.1 Repository page (`/repositories/[id]`)**: mono breadcrumb, `h1`, stat line, the three tabs with the tab in `?tab=`, the Agent activity run table with the agent column and the unlinked telemetry card, and the 1,024 px width rule. **§5.6**: the repository name now links to the page. **§4.1**: Repositories is active on `/repositories/*`. **§11.2** lists `Tabs` and `ArtifactState`. No new token: dark values only, every colour an existing token or a `color-mix()` of one (D-21). Renumbered from 1.15 when `main` (Control Tower 1.15) was merged in. | developer |
 | 1.23    | 2026-12-03 | Merged `main` (Control Tower Wave B, DESIGN 1.16–1.21) into the repo-knowledge Wave B branch (PR #549). The repository-page row, first numbered 1.16, is now 1.22; its sections moved from §3.11 Tabs and §3.12 Artifact State to **§3.15 Tabs** and **§3.16 Artifact State**, after main's §3.11–§3.14. Point-in-time fidelity reports keep the old numbers. |
+| 1.24    | 2026-12-04 | Added the **Field guide tab** (Story S-226 / issue #520, PRD `repo-knowledge-views`; D-07, D-11, D-21, D-35, D-38, D-40, D-42). New **§3.17 Staleness Label**: the line `Updated {n} days ago · {m} commits behind` in mono 12px `--muted`. The warning treatment uses `--st-timeout` plus a filled Warning icon and a `Stale` tag, so it is never colour alone. The singular is `1 day` / `1 commit`, zero stays plural, and the `title` gives the guide commit date in the §7.1 UTC form. The server's flag drives the treatment and the label never re-derives the rule. **§5.6.1** Field guide is no longer the Wave B placeholder: it has a header strip (short SHA linked to the commit, the guide commit date, the label, and "Open full screen" through the opener) over the sandboxed frame, which mounts only while the tab is shown. The frame is full content width and the viewport height minus the page chrome, and it scrolls inside. Once the capability expires, a dashed panel with **Reload** replaces it. **§11.2** lists `StalenessLabel`. No new token. Dark values only (D-21). `pending` stays in §3.16 until S-227. | developer |
 
 ---
 
@@ -474,6 +475,27 @@ artifact tab (Field guide, Dependency graph). Every variant is a column with a
 `not-present` and `error` never share a heading or a role, so "nothing there" is
 never read as "could not look" (AC-2). Every value renders as text.
 
+### 3.17 Staleness Label
+
+`components/repositories/StalenessLabel.tsx` (S-226, FR-15, D-11). It says how old the
+field guide is, on the Field guide tab's header strip (§5.6.1). It is advisory only and
+never blocks, notifies or overlays (BR-5).
+
+- **Text:** `Updated {n} days ago · {m} commits behind`. The middle dot is U+00B7 with a
+  space either side. `1 day` and `1 commit` are singular. Every other count, zero
+  included, is plural, so a guide at HEAD reads `0 commits behind`. A count that is not a
+  finite, non-negative number renders as `0`, never `NaN` or a negative.
+- **Normal:** mono `12px` `--muted`, single line (`white-space: nowrap`).
+- **Warning:** the text turns `--st-timeout` and is preceded by a filled Phosphor
+  `Warning` icon (13px, `aria-hidden`) and a `Stale` tag. The tag is mono `10.5px` 500
+  uppercase, on a 14% `--st-timeout` tint with radius `4px`. Colour is never the only
+  cue.
+- **Rule:** the treatment follows the `warning` flag from the server's `staleness()`
+  (`> 30` days or `> 100` commits behind, `lib/knowledge/staleness.ts`). The component
+  never re-derives it.
+- **Tooltip:** `title="Guide last committed YYYY-MM-DD HH:MM:SS UTC"` (§7.1), or no
+  title when the date does not parse.
+
 ---
 
 ## 4. Layout Architecture
@@ -674,10 +696,33 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
   "Repository views". The selection is in `?tab=guide|graph|activity` (default
   `guide`; any other value falls back to `guide`); a switch rewrites the URL without
   adding history, and a reload keeps it.
-- **Field guide and Dependency graph:** an `ArtifactState` (§3.16). In Wave B this is
-  `pending` once the default branch's HEAD resolves, `not-present` for a guide folder
-  with no commit, and `error` with its code when GitHub or the credentials fail. The
-  viewers (S-226, S-227) add their own sections here.
+- **Field guide (S-226):** once HEAD and the guide's staleness resolve, the tab shows a
+  header strip over the guide frame.
+  - **Header strip:** a wrapping mono `12px` `--faint` row containing:
+    - the short SHA (7 characters, `--color-accent-300`), linked to the commit on GitHub
+      in a new tab;
+    - `guide committed {YYYY-MM-DD HH:MM:SS UTC}`, the guide commit's date;
+    - the §3.17 staleness label;
+    - right-aligned, "Open full screen" (`12px` `--color-accent-300`). This links to the
+      opener `/repositories/{id}/field-guide/open?sha={sha}` with
+      `target="_blank" rel="noopener noreferrer"`. No raw capability URL is ever
+      rendered.
+  - **Frame:** the frame is sandboxed to scripts and popups, with
+    `referrerpolicy="no-referrer"` and the title "Field guide for {full_name}". It has a
+    `1px --rule` border, radius `10px` and a `--color-surface` background. It is full
+    content width, with height `calc(100dvh - 260px)` (the viewport minus the page
+    chrome) and a `360px` floor. The guide scrolls inside the frame, never the page.
+  - **Mounting:** the frame mounts only while the tab is shown, so a page opened on
+    another tab never loads the guide.
+  - **Reload:** once the capability expires, the frame is replaced by a dashed `--rule`
+    panel. It reads "This view's access has expired. Reload to keep reading the guide."
+    and has a secondary `sm` **Reload** button that re-renders the page with a fresh
+    capability.
+  - **Other states:** `not-present` when the guide folder has no commit, and `error` with
+    Retry when HEAD, staleness or the capability key fails.
+- **Dependency graph:** an `ArtifactState` (§3.16). It is `pending` once the default
+  branch's HEAD resolves and `error` with its code when GitHub or the credentials fail.
+  The viewer (S-227) adds its own section here.
 - **Agent activity:** the §5.2a run table with the Agent column, newest 25, inside an
   `overflow-x: auto` container (which is also the positioning context for the table's
   visually hidden header cell). The table has a `980px` floor so the flexible
@@ -688,8 +733,9 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
   exactly "Workflow telemetry — not yet collected. Planned in a separate PRD.", with no
   link until that PRD exists (FR-4).
 - **Width (D-35):** designed for the panel's 1,024 px minimum (§9). Every block has
-  `min-width: 0`; the tabs and the run table scroll inside their own containers, and
-  nothing scrolls the page sideways. Narrower widths stay undefined.
+  `min-width: 0`; the tabs and the run table scroll inside their own containers, the
+  Field guide strip wraps and its frame takes the content width, and nothing scrolls
+  the page sideways. Narrower widths stay undefined.
 
 ### 5.7 Schedules (`/schedules`)
 
@@ -1392,6 +1438,7 @@ The prototype maps cleanly to a small component set:
 | `NotReported` (§3.13) | what (optional qualifier: `reason`, `title`) |
 | `Tabs` | label, idPrefix, items: {id, label, panel}[], selected, onSelect (§3.15) |
 | `ArtifactState` | variant (not-present/too-large/unsupported/malformed/error/pending) + its fields (§3.16) |
+| `StalenessLabel` | ageDays, commitsBehind, warning, committedAt (§3.17) |
 
 ### 11.3 Key Behavioral Contracts
 
