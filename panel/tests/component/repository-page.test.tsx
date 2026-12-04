@@ -62,7 +62,7 @@ vi.mock("@/lib/knowledge/capability", async (importOriginal) => {
 });
 
 import RepositoryPage from "@/app/(panel)/repositories/[id]/page";
-import { CredentialError, UpstreamError } from "@/lib/github/errors";
+import { CredentialError, TokenScopeError, UpstreamError } from "@/lib/github/errors";
 import { NotPresentError } from "@/lib/knowledge/errors";
 
 const CAP_KEY = "repository-page-test-capability-key";
@@ -772,4 +772,93 @@ describe("RKV TC-226-17 no secret reaches the Field guide tab's HTML or props", 
     expect(html).not.toContain(CAP_KEY);
     expect(props).not.toContain(CAP_KEY);
   });
+});
+
+// ------------------------------------------- S-226 (#520) QA gap fill
+
+/** Every attribute value and text node in the whole document, head included. */
+function documentStrings(): string[] {
+  const out: string[] = [];
+  for (const el of Array.from(document.querySelectorAll("*"))) {
+    for (const attr of Array.from(el.attributes)) out.push(attr.value);
+  }
+  const walker = document.createTreeWalker(document, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n.nodeValue ?? "");
+  return out;
+}
+
+const FIELD_GUIDE_API = `/api/repositories/${ID}/field-guide/`;
+
+describe("RKV TC-226-21 / -22 the real page renders no capability URL outside the frame", () => {
+  it.each(["graph", "activity"])(
+    "RKV TC-226-21 ?tab=%s: no iframe anywhere, no ~cap. or field-guide API URL in any attribute or text",
+    async (tab) => {
+      await renderPage(ID, { tab });
+      expect(document.querySelectorAll("iframe")).toHaveLength(0);
+      for (const value of documentStrings()) {
+        expect(value).not.toContain("~cap.");
+        expect(value).not.toContain(FIELD_GUIDE_API);
+      }
+    },
+  );
+
+  it("RKV TC-226-22 ?tab=guide: exactly one iframe; ~cap. only in its src, never in an href or text", async () => {
+    await renderPage(ID, { tab: "guide" });
+    const frames = document.querySelectorAll("iframe");
+    expect(frames).toHaveLength(1);
+    const src = frames[0]!.getAttribute("src")!;
+    expect(src).toContain("~cap.");
+
+    const hits: string[] = [];
+    for (const el of Array.from(document.querySelectorAll("*"))) {
+      for (const attr of Array.from(el.attributes)) {
+        if (el === frames[0] && attr.name === "src") continue;
+        if (attr.value.includes("~cap.")) hits.push(`${el.tagName}[${attr.name}]`);
+      }
+    }
+    expect(hits).toEqual([]);
+    expect(document.body.textContent).not.toContain("~cap.");
+    for (const a of Array.from(document.querySelectorAll("a[href]"))) {
+      expect(a.getAttribute("href")).not.toContain(FIELD_GUIDE_API);
+    }
+  });
+});
+
+describe("RKV TC-226-12 a guide folder without index.html still mounts the frame (spec v1.6 §8.4)", () => {
+  it("RKV TC-226-12 staleness ok → the frame renders and the page never reads index.html", async () => {
+    // The page cannot tell whether index.html exists: it reads HEAD, staleness and
+    // runs only (D-40). The route answers FG_NOT_FOUND inside the frame
+    // (field-guide-route.test.ts). DF-26 residual: PRD AC-2 is unmet for this case.
+    await renderPage(ID, { tab: "guide" });
+    expect(panel("guide").querySelectorAll("iframe")).toHaveLength(1);
+    expect(panel("guide").querySelector('[data-variant="not-present"]')).toBeNull();
+    expect(r.readArtifact).not.toHaveBeenCalled();
+  });
+});
+
+describe("RKV TC-226-13 remaining HEAD failures → error, never not-present", () => {
+  it.each([
+    [
+      "HEAD 503",
+      () => r.resolveHead.mockRejectedValue(new UpstreamError("UPSTREAM_SERVER", 503)),
+      "UPSTREAM_SERVER",
+    ],
+    [
+      "HEAD token scope",
+      () => r.resolveHead.mockRejectedValue(new TokenScopeError()),
+      "TOKEN_SCOPE_REJECTED",
+    ],
+  ] as const)(
+    "RKV TC-226-13 %s → error with Retry and code; no iframe; no mint",
+    async (_n, arrange, code) => {
+      arrange();
+      await renderPage();
+      const alert = within(panel("guide")).getByRole("alert");
+      expect(alert).toHaveTextContent(code);
+      expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+      expect(panel("guide").querySelector("iframe")).toBeNull();
+      expect(panel("guide").querySelector('[data-variant="not-present"]')).toBeNull();
+      expect(cap.signer?.mint.mock.calls.length ?? 0).toBe(0);
+    },
+  );
 });

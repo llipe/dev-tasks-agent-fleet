@@ -405,6 +405,16 @@ describe("reader outcomes (TC-223-12…15, -35)", () => {
     await expectError(await h.get("index.html"), 404, "FG_NOT_FOUND");
   });
 
+  it("RKV TC-226-12 capability index.html absent at the SHA → plain-text 404 FG_NOT_FOUND, no CORS", async () => {
+    const h = routeHarness({
+      reader: stubReader(async () => Promise.reject(new NotPresentError())),
+      session: false,
+    });
+    const res = await h.get([cap(), "index.html"]);
+    expectNoCors(res);
+    await expectError(res, 404, "FG_NOT_FOUND", { capability: true });
+  });
+
   it("TC-223-35 GitHub 422 (SHA not in the repository) → 404, exactly one fetch", async () => {
     const h = routeHarness();
     serveFile(h, "index.html", statusResponder(422));

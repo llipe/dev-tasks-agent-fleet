@@ -52,6 +52,20 @@ describe("RKV TC-226-03 the field-guide frame cannot be widened", () => {
     expect(new Set(values)).toEqual(new Set(["allow-scripts allow-popups"]));
   });
 
+  it("RKV TC-226-03 every sandbox= is a string literal: no expression, spread or setAttribute can widen it", () => {
+    const literal = /sandbox=(?:\{\s*)?["'`]allow-scripts allow-popups["'`]/g;
+    const bad: string[] = [];
+    for (const f of FILES) {
+      const text = readFileSync(f, "utf8");
+      const all = text.match(/\bsandbox\s*=/g)?.length ?? 0;
+      const ok = text.match(literal)?.length ?? 0;
+      if (all !== ok) bad.push(f);
+      if (/setAttribute\(\s*["'`]sandbox|\.sandbox\b|["'`]?sandbox["'`]?\s*:/.test(text))
+        bad.push(f);
+    }
+    expect(bad).toEqual([]);
+  });
+
   it("RKV TC-226-02 the Field guide tab never uses srcdoc or a permissions-policy allow attribute", () => {
     const src = readFileSync(join(ROOT, "components/repositories/FieldGuideTab.tsx"), "utf8");
     expect(src).not.toMatch(/srcDoc|srcdoc/);
