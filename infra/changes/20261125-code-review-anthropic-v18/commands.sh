@@ -57,3 +57,6 @@ aws iam get-role-policy --role-name agent-fleet-code-review-runtime --policy-nam
 aws iam put-role-policy --role-name agent-fleet-code-review-runtime --policy-name code-review-runtime --policy-document file://agents/code-review/agentcore/iam/runtime-role-policy.json
 aws iam get-role-policy --role-name agent-fleet-code-review-runtime --policy-name code-review-runtime --query PolicyDocument --output json > $D/role-policy.after-step11.json
 # simulate-principal-policy, one ARN per call: 3 runtime secrets allowed, ANTHROPIC_API_KEY-Oo8jsf implicitDeny; bedrock:InvokeModel(+Stream) deepseek.v3.2 implicitDeny
+# Step 12 (2026-12-04T18:32Z): pre-push backup (read). Same queries as step 1 -> *.pre-push.json; both equal step 1.
+supabase db query --linked "select slug, is_enabled, runtime_arn, version, default_params, params_schema->'properties'->'max_context_tokens' as mct, params_schema->'properties'->'max_diff_lines' as mdl from agents where slug = 'code-review';" -o json > $D/agents-code-review.pre-push.json
+supabase db query --linked "select version, name from supabase_migrations.schema_migrations order by version desc limit 5;" -o json > $D/schema_migrations.pre-push.json
