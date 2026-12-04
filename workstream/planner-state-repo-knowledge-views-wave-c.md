@@ -34,3 +34,4 @@
 - New runtime dependencies allowed, exact-pinned: sigma, graphology, graphology-layout-forceatlas2 (S-227); one Markdown renderer (S-228). Lesson from S-220: do not forbid them in handoffs.
 - Verifier summaries are posted by planner with `--body-file` (the verifier lacked permission on #518; git-guard blocks inline `--body`).
 - Release note (not Wave C scope): WebKit never run (OI-11, Major-env) ahead of `panel-v1.3.0`; flagged to Llipe 2026-12-04.
+- 2026-12-04 Verifier Design refresh: test plan/matrix v1.2 (faed068), 435 cases, AC coverage complete. Llipe decided D-44 (loopback-only GitHub origin override), D-45 (no-index.html limitation), D-46 (MultiUndirectedGraph), D-47 (RKV test-title prefix). DF-47/DF-53 fixed in the task list. Write-back at rollup: DF-48/49/50/52 (spec §6.2 no-store, §8.6 mint timing, §8.5 anchor regex, §5.1 graphify_version), D-44–D-46 spec text, PRD AC-2 (D-45).

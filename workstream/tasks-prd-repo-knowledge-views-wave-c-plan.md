@@ -10,6 +10,10 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
 > - **G-31 → `no-store`.** The degraded graph 200 (`report: null, reportOmitted: "upstream_error"`, D-41) sends `Cache-Control: no-store`, so neither the browser nor the server remembers the failure. A full success keeps `private, max-age=300`.
 > - **G-33 → `^L[1-9][0-9]*$`.** A `#L` anchor only for a positive line number without leading zeros; `L0`, `L01`, `L12-L20`, `null`, `""` and absent → the link without an anchor.
 > - **New dependencies allowed**, exact-pinned, `pnpm run audit` clean: `sigma`, `graphology`, `graphology-layout-forceatlas2` (S-227, D-26); one Markdown renderer with raw HTML disabled (S-228, FR-20). Any other new runtime dependency needs a planner decision first.
+> - **D-44** (S-229): `GITHUB_API_ORIGIN` override honoured only for a loopback origin (`127.0.0.1`/`localhost`), with L1 tests for accepted and rejected values.
+> - **D-45** (S-226): a guide folder without `index.html` shows the route's `FG_NOT_FOUND` in the frame; accepted limitation, no server check.
+> - **D-46** (S-227): `MultiUndirectedGraph`; keep original source/target; count each link once in community weights.
+> - **D-47**: Wave C test titles are prefixed `RKV` (ID collision with `prd-control-tower`).
 > - Carry from Wave B: **never mutate reader bytes** (S-221 DR-05); whichever of S-226/S-227 lands second removes `pending` (D-42) — S-227 by sequence.
 
 ## Relevant Files
@@ -72,7 +76,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
   - [ ] 2.3 [panel] Write failing route tests (`graph-route.test.ts`, D-41): report read failing with 503, `CredentialError`, `TokenScopeError` → 200 with `report: null, reportOmitted: "upstream_error"` and `Cache-Control: no-store` (G-31); not remembered (next request reads again); `graph.json` and commit-date failures still 502 `GRAPH_UPSTREAM`; full success keeps `private, max-age=300`
   - [ ] 2.4 [panel] Write failing jsdom tests (`GraphViewer.test.tsx`, sigma mocked at the module boundary): state per envelope (`too-large` with size, `unsupported` with versions, `malformed` with path); `GRAPH_NOT_FOUND`/`GRAPH_UNAUTHORIZED` → `error` with code, never `not-present` (spec §8.4); fetch on first open only, and on mount for `?tab=graph`; switching away and back makes no second request (D-40)
   - [ ] 2.5 [panel] Write failing page test (`repository-page.test.tsx`): server render makes no graph read for every `?tab=` (D-40)
-  - [ ] 2.6 [panel] Implement `lib/graph/model.ts` and `community.ts`
+  - [ ] 2.6 [panel] Implement `lib/graph/model.ts` (`MultiUndirectedGraph`, duplicate/reversed/self-loop links kept) and `community.ts` (each link counted once in aggregated weights) (D-46)
   - [ ] 2.7 [panel] Implement `layout.worker.ts`: ForceAtlas2 in a web worker, stop on settle or at 3 s; positions cached per `(repoId, sha)` for the session
   - [ ] 2.8 [panel] Implement `GraphViewer.tsx` (client, dynamic import on the Graph tab only) and `GraphCanvas.tsx`; header strip: short SHA, commit date, `graphify_version` (D-26)
   - [ ] 2.9 [panel] Tokens `--graph-node-{code,rationale,concept,other}`, `--graph-edge-{extracted,inferred,ambiguous}`, `--graph-focus`, `--graph-dim` (dark values) in `tokens.css`; colour by `file_type`, edge style by `confidence` (FR-21, D-21)
@@ -114,7 +118,8 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
   - [ ] 3.17 Run Tests: `pnpm run test`, `pnpm run audit`, `pnpm run validate`
 
 - [ ] 4.0 Implement Story S-229 - https://github.com/llipe/dev-tasks-agent-fleet/issues/523: E2E with a GitHub stub and security-negative scenarios
-  - [ ] 4.1 [panel] Implement `tests/e2e/github-stub.ts`: local HTTP stub for token mint, commits, compare and raw contents; panel points at it via configuration; Secrets Manager faked at the existing E2E boundary (D-29)
+  - [ ] 4.0a [panel] Write failing L1 tests, then add the loopback-only `GITHUB_API_ORIGIN` override in `lib/github/app-token.ts`: `http://127.0.0.1[:port]` and `http://localhost[:port]` accepted; any other value (https, other host, userinfo, path) ignored → `https://api.github.com` (D-44)
+  - [ ] 4.1 [panel] Implement `tests/e2e/github-stub.ts`: local HTTP stub for token mint, commits, compare and raw contents; panel points at it via the D-44 override; Secrets Manager faked at the existing E2E boundary (D-29)
   - [ ] 4.2 [panel] Fixtures under `tests/e2e/fixtures/repo-knowledge/`: riel-shaped guide (`index.html`, `internals.html`, two WebP screens), 2,000-node and 200-node `graph.json`, `GRAPH_REPORT.md`
   - [ ] 4.3 [panel] Scenarios named `AC-N …` covering PRD AC-1 to AC-8 and AC-13 (at 1,024 px, D-35)
   - [ ] 4.4 [panel] Security-negative scenarios: traversal URLs → 4xx; guide script attempting `parent.document`, `document.cookie`, `fetch('/api/…')` fails; full-screen URL opened directly is sandboxed (`window.origin === "null"`); no response body or header contains the stub's token string (AC-4, AC-5, AC-9)
@@ -147,3 +152,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
 | D-41 | Serve the graph without the report on report upstream failure |
 | D-42 | Remove the `pending` `ArtifactState` variant |
 | D-43 | Fonts woff/woff2 only |
+| D-44 | Loopback-only GitHub API origin override for E2E |
+| D-45 | Guide without `index.html`: accepted limitation |
+| D-46 | `MultiUndirectedGraph` for the viewer model |
+| D-47 | Wave C test titles prefixed `RKV` |
