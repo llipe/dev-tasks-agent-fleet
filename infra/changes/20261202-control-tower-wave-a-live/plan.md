@@ -17,6 +17,7 @@
   - `gh` is `llipe`.
 - **Cost:** no new recurring cost. The schema is additive, the machine size is unchanged, and `tower-prune` runs a few seconds a day.
 - **Approval:** **v1.1 approved by Llipe, 2026-12-04** ("approved 1.1 plan, then release"), including the SonarCloud condition (risk 3). Each step still needs its own approval.
+  - #513 verified in prod, 2026-12-04: the IAM change is limited to the App key ARN, and a live read as the panel role through Fly OIDC succeeded. Draft PR #563. Step 6 no longer waits on #513.
   - Owner actions 2 (#513 in the dependency-graph session) and 3 (App **Contents: Read**) confirmed "ok" by Llipe, 2026-12-04.
   - CI attempt 2 on `c0ea0c6` failed in `test:e2e` with `EADDRINUSE 127.0.0.1:54390`, after 242 unit files passed. `git diff c5c559d c0ea0c6` is empty, and `c5c559d` passed CI (run 47097400576). Attempt 3 was requested.
 
