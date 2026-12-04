@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,6 +36,7 @@ import {
  * RKV TC-226-01, -02, -05, -10, -11, -13, -14, -16, -21, -22, -23, -25.
  */
 
+const PANEL_ROOT = join(__dirname, "../../..");
 const ID = "3f9b1c2e-8a4d-4c6b-9e1f-2a3b4c5d6e7f";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const T = Date.parse("2026-12-04T12:00:00Z");
@@ -199,6 +203,18 @@ describe("RKV TC-226-10 staleness is advisory", () => {
   });
 });
 
+describe("RKV TC-226-10 no notification or toast path", () => {
+  it.each([
+    "components/repositories/FieldGuideTab.tsx",
+    "components/repositories/StalenessLabel.tsx",
+  ])("RKV TC-226-10 %s imports no notification, toast or dialog module", (file) => {
+    const src = readFileSync(join(PANEL_ROOT, file), "utf8");
+    const imports = [...src.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]!);
+    expect(imports.length).toBeGreaterThan(0);
+    for (const spec of imports) expect(spec).not.toMatch(/notif|toast|dialog|banner/i);
+  });
+});
+
 describe("RKV TC-226-11 / -13 / -14 / -25 states", () => {
   it("RKV TC-226-11 not-present names docs/field-guide/index.html; no iframe, no label", () => {
     render(<FieldGuideTab state="not-present" />);
@@ -229,6 +245,17 @@ describe("RKV TC-226-11 / -13 / -14 / -25 states", () => {
     fireEvent.keyDown(retry, { key: "Enter" });
     fireEvent.click(retry);
     expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("RKV TC-226-14 after Retry, fresh ready props from router.refresh() render the frame", () => {
+    const { rerender } = render(<FieldGuideTab state="error" code="UPSTREAM_SERVER" />);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    const props = readyProps();
+    rerender(<FieldGuideTab {...props} />);
+    expect(frames()).toHaveLength(1);
+    expect(frames()[0]!.getAttribute("src")).toBe(props.src);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("RKV TC-226-25 a resolved guide renders the frame, never the pending placeholder", () => {
