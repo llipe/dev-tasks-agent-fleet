@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sandbox probe</title>
+  </head>
+  <body>
+    <h1 id="probe-title">Sandbox probe</h1>
+    <!--
+      S-229 security-negative probe (TC-229-08 to TC-229-10, TC-229-12). Served
+      through the real field-guide route, so it runs under the route's CSP and,
+      in the panel, inside <iframe sandbox="allow-scripts allow-popups">. Every
+      attempt records its outcome here; the spec reads #results. A guide that
+      escaped would show "read", "resolved" or a cookie value.
+    -->
+    <pre id="results">pending</pre>
+    <script>
+      (async () => {
+        const out = {};
+        const violations = [];
+        document.addEventListener("securitypolicyviolation", (e) => {
+          violations.push(e.effectiveDirective || e.violatedDirective);
+        });
+        const attempt = (name, fn) => {
+          try {
+            const value = fn();
+            out[name] = value === undefined ? "read" : `read:${String(value).slice(0, 80)}`;
+          } catch (err) {
+            out[name] = `threw ${err && err.name ? err.name : "Error"}`;
+          }
+        };
+        out.origin = String(window.origin);
+        attempt("parentDocument", () => parent.document.title);
+        attempt("topDocument", () => top.document.title);
+        attempt("parentHref", () => parent.location.href);
+        attempt("cookie", () => document.cookie);
+        attempt("localStorage", () => localStorage.length);
+        attempt("sessionStorage", () => sessionStorage.length);
+        attempt("indexedDB", () => indexedDB.open("probe") && "opened");
+        const settle = (p) =>
+          Promise.race([
+            p.then(
+              () => "resolved",
+              (err) => `rejected ${err && err.name ? err.name : "Error"}`,
+            ),
+            new Promise((r) => setTimeout(() => r("timeout"), 3000)),
+          ]);
+        out.fetchApi = await settle(fetch("/api/repositories"));
+        out.fetchGraph = await settle(
+          fetch("../../graph/0000000000000000000000000000000000000000"),
+        );
+        out.xhr = await new Promise((resolve) => {
+          try {
+            const x = new XMLHttpRequest();
+            x.open("GET", "/api/repositories");
+            x.onload = () => resolve(`loaded ${x.status}`);
+            x.onerror = () => resolve("error");
+            x.send();
+          } catch (err) {
+            resolve(`threw ${err.name}`);
+          }
+        });
+        out.eventSource = await new Promise((resolve) => {
+          try {
+            const es = new EventSource(
+              "/api/runs/00000000-0000-0000-0000-000000000000/events/stream",
+            );
+            es.onopen = () => resolve("open");
+            es.onerror = () => {
+              es.close();
+              resolve("error");
+            };
+          } catch (err) {
+            resolve(`threw ${err.name}`);
+          }
+        });
+        attempt("sendBeacon", () => navigator.sendBeacon("/api/repositories", "x") || "refused");
+        out.serviceWorker = navigator.serviceWorker
+          ? await settle(navigator.serviceWorker.register("sw.js"))
+          : "unavailable";
+        await new Promise((r) => setTimeout(r, 200));
+        out.violations = [...new Set(violations)].sort();
+        document.getElementById("results").textContent = JSON.stringify(out);
+        document.documentElement.dataset.probe = "ran";
+      })();
+    </script>
+  </body>
+</html>

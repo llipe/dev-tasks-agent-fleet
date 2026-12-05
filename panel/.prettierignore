@@ -8,3 +8,7 @@ tests/e2e/.auth
 # graphify output, kept byte-identical to what graphify 0.9.120 writes (S-224, CT-02)
 tests/fixtures/graph/*.json
 tests/fixtures/graph/graphify-0.9.120-fixture-report.md
+# S-229 E2E fixtures served byte-for-byte by the GitHub stub
+tests/e2e/fixtures/repo-knowledge/**/*.json
+tests/e2e/fixtures/repo-knowledge/**/*.md
+!tests/e2e/fixtures/repo-knowledge/README.md
