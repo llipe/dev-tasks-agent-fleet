@@ -3,7 +3,8 @@
  *
  * Every call:
  *   - gets a read-only installation token from the token source (`tokenFor`);
- *   - sends `GET` to `https://api.github.com/repos/…` with
+ *   - sends `GET` to `https://api.github.com/repos/…` (or the D-44 loopback
+ *     origin under E2E, `githubApiOrigin()`) with
  *     `X-GitHub-Api-Version: 2022-11-28` and one of three `Accept` types —
  *     `json`, `raw` (file bytes) or `sha` (a commit SHA as plain text);
  *   - never follows a redirect, so the token cannot leave api.github.com;
@@ -23,7 +24,7 @@
  */
 
 import "server-only";
-import { GITHUB_API_ORIGIN, GITHUB_API_VERSION, type TokenRepository } from "./app-token";
+import { GITHUB_API_VERSION, githubApiOrigin, type TokenRepository } from "./app-token";
 import { CredentialError, TokenScopeError, UpstreamError } from "./errors";
 
 /** Per-call timeout for every GitHub request (spec §9). */
@@ -196,7 +197,7 @@ export function createGithubClient(deps: GithubClientDeps): GithubClient {
       let res: Response | undefined;
       try {
         try {
-          res = await doFetch(`${GITHUB_API_ORIGIN}${path}`, {
+          res = await doFetch(`${githubApiOrigin()}${path}`, {
             method: "GET",
             headers: {
               Accept: ACCEPT[accept],

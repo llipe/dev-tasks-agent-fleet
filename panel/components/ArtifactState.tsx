@@ -19,8 +19,9 @@ import styles from "./ArtifactState.module.css";
  * print for support. The two never share a heading, so "nothing there" is never
  * mistaken for "could not look" (AC-2).
  *
- * `pending` is Wave B's placeholder for a resolved artifact whose viewer has
- * not shipped (S-226, S-227 replace it).
+ * An artifact the browser fetched itself (the Graph tab, S-227) passes
+ * `onRetry`, because re-rendering the server components would not fetch it
+ * again. Wave B's placeholder variant is gone (D-42).
  *
  * Every value renders as text. Codes and paths come from the panel's own
  * routes and reader; nothing here renders an upstream body.
@@ -45,9 +46,12 @@ function formatMib(bytes: number): string {
   return `${(bytes / MIB).toFixed(1)} MiB`;
 }
 
-export function ArtifactState(props: ArtifactStateProps) {
+/** `onRetry` replaces the default Retry (`router.refresh()`) on the `error` variant. */
+export type ArtifactStateComponentProps = ArtifactStateProps & { onRetry?: () => void };
+
+export function ArtifactState(props: ArtifactStateComponentProps) {
   return props.variant === "error" ? (
-    <ErrorState code={props.code} />
+    <ErrorState code={props.code} onRetry={props.onRetry} />
   ) : (
     <div className={styles.state} role="status" data-variant={props.variant}>
       <InfoBody {...props} />
@@ -55,7 +59,7 @@ export function ArtifactState(props: ArtifactStateProps) {
   );
 }
 
-function InfoBody(props: Exclude<ArtifactStateProps, { variant: "error" }>) {
+function InfoBody(props: Exclude<ArtifactStateComponentProps, { variant: "error" }>) {
   switch (props.variant) {
     case "not-present":
       return (
@@ -114,25 +118,10 @@ function InfoBody(props: Exclude<ArtifactStateProps, { variant: "error" }>) {
           </p>
         </>
       );
-    case "pending":
-      return (
-        <>
-          <h2 className={styles.heading}>{props.artifact} viewer not available yet</h2>
-          <p className={styles.body}>
-            {props.sha !== null && (
-              <>
-                The default branch is at{" "}
-                <code className={styles.code}>{props.sha.slice(0, 7)}</code>.{" "}
-              </>
-            )}
-            The viewer ships in a later release.
-          </p>
-        </>
-      );
   }
 }
 
-function ErrorState({ code }: { code: string }) {
+function ErrorState({ code, onRetry }: { code: string; onRetry?: () => void }) {
   const router = useRouter();
   return (
     <div className={`${styles.state} ${styles.error}`} role="alert" data-variant="error">
@@ -141,7 +130,12 @@ function ErrorState({ code }: { code: string }) {
         GitHub or the panel&apos;s credentials did not answer as expected. Try again in a moment.
       </p>
       <div className={styles.actions}>
-        <Button type="button" variant="secondary" size="sm" onClick={() => router.refresh()}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => (onRetry ? onRetry() : router.refresh())}
+        >
           Retry
         </Button>
         <small className={styles.errorCode}>{code}</small>
