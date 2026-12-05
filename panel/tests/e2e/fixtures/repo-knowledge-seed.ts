@@ -79,9 +79,11 @@ export async function cleanupFixtureRepos(): Promise<void> {
   await withDb(async (c) => {
     if (ids.length > 0) {
       const runs = `select id from runs where repository_id = any($1::uuid[])`;
-      for (const child of ["run_events", "run_artifacts", "run_steps"]) {
-        await c.query(`delete from ${child} where run_id in (${runs})`, [ids]);
-      }
+      await Promise.all(
+        ["run_events", "run_artifacts", "run_steps"].map((child) =>
+          c.query(`delete from ${child} where run_id in (${runs})`, [ids]),
+        ),
+      );
       await c.query(`delete from runs where repository_id = any($1::uuid[])`, [ids]);
       await c.query(`delete from repositories where id = any($1::uuid[])`, [ids]);
     }

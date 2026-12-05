@@ -156,20 +156,21 @@ export interface GithubStubHandle {
 
 // ------------------------------------------------------------------ helpers
 
-function sha1(text: string): string {
-  return createHash("sha1").update(text).digest("hex");
+/** A 40-hex commit-like id; SHA-256 truncated (not a security use: fixture ids). */
+function commitId(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 40);
 }
 
 /** The HEAD SHA the stub reports for a fixture repository (shared with specs). */
 export function fixtureHeadSha(repoName: string): string {
-  return sha1(`head:${repoName}`);
+  return commitId(`head:${repoName}`);
 }
 
 /** The guide-folder commit SHA (equal to HEAD when `behind` is 0). */
 export function fixtureGuideSha(repoName: string): string {
   const base = fixtureFor(repoName);
-  if (base && base.behind === 0) return fixtureHeadSha(repoName);
-  return sha1(`guide:${repoName}`);
+  if (base?.behind === 0) return fixtureHeadSha(repoName);
+  return commitId(`guide:${repoName}`);
 }
 
 /** `guide` or `guide-ab12` → the `guide` fixture; anything else → undefined. */
@@ -223,6 +224,136 @@ function fixtureFile(root: string, relPath: string): Buffer | null {
   } catch {
     return null;
   }
+}
+
+// ------------------------------------------------------------ read routes
+
+interface Reply {
+  status: number;
+  body: string | Buffer;
+  headers: Record<string, string>;
+  /** Send this `Content-Length` with a short body instead of `body` (TC-229-18). */
+  announceBytes?: number;
+}
+
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
+const RAW_HEADERS = { "content-type": "application/vnd.github.raw" };
+
+function jsonReply(status: number, value: unknown): Reply {
+  return { status, body: JSON.stringify(value), headers: JSON_HEADERS };
+}
+
+const notFound = (): Reply => jsonReply(404, { message: "Not Found" });
+const unrecordedReply = (why: string): Reply => jsonReply(501, { message: `stub: ${why}` });
+
+/** The S-223 frame-asset repository: any ref, files from `field-guide-frame/`. */
+function frameAssetsReply(rest: string): Reply {
+  const rel = /^contents\/docs\/field-guide\/(.+)$/.exec(rest)?.[1];
+  const file = rel ? fixtureFile(FRAME_ASSETS_DIR, rel) : null;
+  if (!rel || !file) return notFound();
+  const ext = rel.slice(rel.lastIndexOf(".") + 1).toLowerCase();
+  return {
+    status: 200,
+    body: file,
+    headers: { "content-type": TYPES[ext] ?? "application/vnd.github.raw" },
+  };
+}
+
+/** `commits/{ref}`: HEAD as plain text for a branch, a commit's JSON for a SHA. */
+function commitReply(ref: string, name: string, accept: string | null, url: URL): Reply {
+  const head = fixtureHeadSha(name);
+  if (!/^[0-9a-f]{40}$/.test(ref)) {
+    if (accept !== "application/vnd.github.sha") return unrecordedReply("unexpected Accept");
+    return { status: 200, body: head, headers: { "content-type": "text/plain; charset=utf-8" } };
+  }
+  if (url.searchParams.get("per_page") !== "1") return unrecordedReply("unrecorded route");
+  if (ref !== head && ref !== fixtureGuideSha(name)) {
+    return jsonReply(422, { message: "No commit found" });
+  }
+  const date = new Date(Date.now() - DAY_MS).toISOString();
+  return jsonReply(200, {
+    sha: ref,
+    commit: { committer: { name: "Fixture", email: "fixture@example.test", date } },
+  });
+}
+
+/** `commits?path=docs/field-guide&sha={head}`: the newest guide commit, or `[]`. */
+function guideCommitReply(repo: FixtureRepo, name: string, url: URL): Reply {
+  if (url.searchParams.get("path") !== "docs/field-guide") {
+    return unrecordedReply("unrecorded route");
+  }
+  if (url.searchParams.get("sha") !== fixtureHeadSha(name)) {
+    return unrecordedReply("unexpected sha");
+  }
+  if (repo.guideAgeDays === null) return jsonReply(200, []);
+  const date = new Date(Date.now() - repo.guideAgeDays * DAY_MS).toISOString();
+  return jsonReply(200, [
+    { sha: fixtureGuideSha(name), commit: { committer: { name: "Fixture", date } } },
+  ]);
+}
+
+/** `compare/{guide}...{head}`: how far HEAD is ahead of the guide commit. */
+function compareReply(repo: FixtureRepo, name: string, base: string, head: string): Reply {
+  if (base !== fixtureGuideSha(name) || head !== fixtureHeadSha(name)) return notFound();
+  return jsonReply(200, {
+    status: "ahead",
+    ahead_by: repo.behind,
+    behind_by: 0,
+    total_commits: repo.behind,
+  });
+}
+
+/** `contents/{path}?ref={head}`: raw bytes from the fixture folder. */
+function contentsReply(
+  repo: FixtureRepo,
+  name: string,
+  rel: string,
+  accept: string | null,
+  url: URL,
+  fault: Fault,
+): Reply {
+  if (fault.contents) return jsonReply(fault.contents, { message: "Service Unavailable" });
+  if (accept !== "application/vnd.github.raw") return unrecordedReply("unexpected Accept");
+  if (url.searchParams.get("ref") !== fixtureHeadSha(name)) {
+    return jsonReply(404, { message: "No commit found for the ref" });
+  }
+  if (rel === "docs/graph/graph.json" && fault.graphBody !== undefined) {
+    return { status: 200, body: fault.graphBody, headers: RAW_HEADERS };
+  }
+  if (rel === "docs/graph/graph.json" && fault.graphContentLength !== undefined) {
+    return { status: 200, body: "", headers: RAW_HEADERS, announceBytes: fault.graphContentLength };
+  }
+  const file = repo.dir ? fixtureFile(path.join(FIXTURE_ROOT, repo.dir), rel) : null;
+  return file ? { status: 200, body: file, headers: RAW_HEADERS } : notFound();
+}
+
+/** Any `GET /repos/{owner}/{name}/{rest}`. */
+function readReply(
+  entry: StubLogEntry,
+  owner: string,
+  name: string,
+  rest: string,
+  url: URL,
+  fault: Fault,
+): Reply {
+  if (entry.auth !== "installation-token") return jsonReply(401, { message: "Bad credentials" });
+  if (owner === FRAME_ASSETS.owner && name === FRAME_ASSETS.name) return frameAssetsReply(rest);
+
+  const repo = owner === FIXTURE_OWNER ? fixtureFor(name) : undefined;
+  if (!repo) return notFound();
+
+  const isHistory = rest === "commits" || /^(commits|compare)\//.test(rest);
+  if (isHistory && fault.commits)
+    return jsonReply(fault.commits, { message: "Service Unavailable" });
+
+  const commit = /^commits\/([^/]+)$/.exec(rest);
+  if (commit?.[1]) return commitReply(commit[1], name, entry.accept, url);
+  if (rest === "commits") return guideCommitReply(repo, name, url);
+  const compare = /^compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(rest);
+  if (compare?.[1] && compare[2]) return compareReply(repo, name, compare[1], compare[2]);
+  const contents = /^contents\/(.+)$/.exec(rest);
+  if (contents?.[1]) return contentsReply(repo, name, contents[1], entry.accept, url, fault);
+  return unrecordedReply("unrecorded route");
 }
 
 // ------------------------------------------------------------------ server
@@ -286,7 +417,8 @@ export async function startGithubStub(port = GITHUB_STUB_PORT): Promise<GithubSt
     const body = await readBody(req);
     let secretId = "";
     try {
-      secretId = String((JSON.parse(body) as { SecretId?: unknown }).SecretId ?? "");
+      const value = (JSON.parse(body) as { SecretId?: unknown }).SecretId;
+      if (typeof value === "string") secretId = value;
     } catch {
       // keep empty
     }
@@ -327,9 +459,8 @@ export async function startGithubStub(port = GITHUB_STUB_PORT): Promise<GithubSt
     else return send(res, entry, 404, json({ message: "Not Found" }));
     let requested = "";
     try {
-      requested = String(
-        (JSON.parse(body) as { repositories?: unknown[] }).repositories?.[0] ?? "",
-      );
+      const value = (JSON.parse(body) as { repositories?: unknown[] }).repositories?.[0];
+      if (typeof value === "string") requested = value;
     } catch {
       // stays empty → 422 below
     }
@@ -358,131 +489,20 @@ export async function startGithubStub(port = GITHUB_STUB_PORT): Promise<GithubSt
     rest: string,
     url: URL,
   ): void {
-    if (entry.auth !== "installation-token") {
-      return send(res, entry, 401, json({ message: "Bad credentials" }));
+    const reply = readReply(entry, owner, name, rest, url, faults[name] ?? {});
+    if (reply.announceBytes === undefined) {
+      send(res, entry, reply.status, reply.body, reply.headers);
+      return;
     }
-    const jsonHeaders = { "content-type": "application/json; charset=utf-8" };
-    const fault = faults[name] ?? {};
-
-    // The S-223 frame-asset repository: any ref, files from field-guide-frame/.
-    if (owner === FRAME_ASSETS.owner && name === FRAME_ASSETS.name) {
-      const contents = /^contents\/docs\/field-guide\/(.+)$/.exec(rest);
-      const file = contents?.[1] ? fixtureFile(FRAME_ASSETS_DIR, contents[1]) : null;
-      if (file) {
-        const ext = contents![1]!.slice(contents![1]!.lastIndexOf(".") + 1).toLowerCase();
-        return send(res, entry, 200, file, {
-          "content-type": TYPES[ext] ?? "application/vnd.github.raw",
-        });
-      }
-      return send(res, entry, 404, json({ message: "Not Found" }), jsonHeaders);
-    }
-
-    const repo = owner === FIXTURE_OWNER ? fixtureFor(name) : undefined;
-    if (!repo) return send(res, entry, 404, json({ message: "Not Found" }), jsonHeaders);
-    const head = fixtureHeadSha(name);
-    const guideSha = fixtureGuideSha(name);
-    const now = Date.now();
-
-    const isCommitsCall =
-      rest === "commits" || rest.startsWith("commits/") || rest.startsWith("compare/");
-    if (isCommitsCall && fault.commits) {
-      return send(res, entry, fault.commits, json({ message: "Service Unavailable" }), jsonHeaders);
-    }
-
-    // HEAD of the default branch, as a plain-text SHA.
-    const branch = /^commits\/([^/]+)$/.exec(rest);
-    if (branch && !/^[0-9a-f]{40}$/.test(branch[1]!)) {
-      if (entry.accept !== "application/vnd.github.sha") {
-        return send(res, entry, 501, json({ message: "stub: unexpected Accept" }), jsonHeaders);
-      }
-      return send(res, entry, 200, head, { "content-type": "text/plain; charset=utf-8" });
-    }
-
-    // One commit's JSON (the graph route's committer date).
-    if (branch && url.searchParams.get("per_page") === "1") {
-      if (branch[1] !== head && branch[1] !== guideSha) {
-        return send(res, entry, 422, json({ message: "No commit found" }), jsonHeaders);
-      }
-      const date = new Date(now - DAY_MS).toISOString();
-      return send(
-        res,
-        entry,
-        200,
-        json({
-          sha: branch[1],
-          commit: { committer: { name: "Fixture", email: "fixture@example.test", date } },
-        }),
-        jsonHeaders,
-      );
-    }
-
-    // The newest commit touching docs/field-guide.
-    if (rest === "commits" && url.searchParams.get("path") === "docs/field-guide") {
-      if (url.searchParams.get("sha") !== head) {
-        return send(res, entry, 501, json({ message: "stub: unexpected sha" }), jsonHeaders);
-      }
-      if (repo.guideAgeDays === null) return send(res, entry, 200, "[]", jsonHeaders);
-      const date = new Date(now - repo.guideAgeDays * DAY_MS).toISOString();
-      return send(
-        res,
-        entry,
-        200,
-        json([{ sha: guideSha, commit: { committer: { name: "Fixture", date } } }]),
-        jsonHeaders,
-      );
-    }
-
-    const compare = /^compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(rest);
-    if (compare) {
-      if (compare[1] !== guideSha || compare[2] !== head) {
-        return send(res, entry, 404, json({ message: "Not Found" }), jsonHeaders);
-      }
-      return send(
-        res,
-        entry,
-        200,
-        json({ status: "ahead", ahead_by: repo.behind, behind_by: 0, total_commits: repo.behind }),
-        jsonHeaders,
-      );
-    }
-
-    const contents = /^contents\/(.+)$/.exec(rest);
-    if (contents) {
-      if (fault.contents) {
-        return send(
-          res,
-          entry,
-          fault.contents,
-          json({ message: "Service Unavailable" }),
-          jsonHeaders,
-        );
-      }
-      if (entry.accept !== "application/vnd.github.raw") {
-        return send(res, entry, 501, json({ message: "stub: unexpected Accept" }), jsonHeaders);
-      }
-      if (url.searchParams.get("ref") !== head) {
-        return send(res, entry, 404, json({ message: "No commit found for the ref" }), jsonHeaders);
-      }
-      const rel = contents[1]!;
-      const raw = { "content-type": "application/vnd.github.raw" };
-      if (rel === "docs/graph/graph.json" && fault.graphBody !== undefined) {
-        return send(res, entry, 200, fault.graphBody, raw);
-      }
-      if (rel === "docs/graph/graph.json" && fault.graphContentLength !== undefined) {
-        // Announce an over-cap body; the reader refuses on the header alone.
-        entry.status = 200;
-        log.push(entry);
-        res.writeHead(200, { ...raw, "content-length": String(fault.graphContentLength) });
-        res.write(Buffer.alloc(1024));
-        setTimeout(() => res.destroy(), 2_000).unref();
-        return;
-      }
-      const file = repo.dir ? fixtureFile(path.join(FIXTURE_ROOT, repo.dir), rel) : null;
-      if (!file) return send(res, entry, 404, json({ message: "Not Found" }), jsonHeaders);
-      return send(res, entry, 200, file, raw);
-    }
-
-    send(res, entry, 501, json({ message: "stub: unrecorded route" }), jsonHeaders);
+    // Announce an over-cap body; the reader refuses on the header alone.
+    entry.status = reply.status;
+    log.push(entry);
+    res.writeHead(reply.status, {
+      ...reply.headers,
+      "content-length": String(reply.announceBytes),
+    });
+    res.write(Buffer.alloc(1024));
+    setTimeout(() => res.destroy(), 2_000).unref();
   }
 
   const server: Server = createServer((req, res) => {

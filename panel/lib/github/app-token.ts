@@ -60,7 +60,7 @@ export const GITHUB_API_ORIGIN_ENV = "GITHUB_API_LOOPBACK_ORIGIN";
  * into something that looks accepted. No userinfo, path, query, fragment,
  * IPv6 or surrounding whitespace can pass.
  */
-const LOOPBACK_ORIGIN_RE = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::([1-9][0-9]{0,4}))?$/;
+const LOOPBACK_ORIGIN_RE = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::([1-9]\d{0,4}))?$/;
 
 /** `value` when it is a loopback `http` origin with a port in 1…65535, else null (D-44). */
 export function loopbackApiOrigin(value: string | undefined): string | null {
