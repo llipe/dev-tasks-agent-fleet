@@ -50,7 +50,7 @@ uploaded as the `playwright-report` artifact, also when E2E fails.
    - If the same job is red on the base branch's latest run, the failure is
      not the PR's. Fix it on its own branch against `main` and port the
      commit into the PR.
-   - **Bundle secret scan red with `skipped=8`:** the build did not run. The
+   - **Bundle secret scan red with `skipped>0`:** the build did not run. The
      step's log shows the skip reason (`next build could not run in this
      environment: …`). Reproduce with
      `cd panel && RUN_BUNDLE_SECRET_TEST=1 pnpm exec vitest run --project unit tests/unit/bundle-secrets.test.ts`.
@@ -75,8 +75,9 @@ uploaded as the `playwright-report` artifact, also when E2E fails.
 ## Verification
 
 `gh pr checks <pr-number>` lists every job as `pass`. In the panel job's log,
-the bundle steps print `bundle-secrets: passed=8 skipped=0 failed=0` and
-`bundle-graph-split: passed=… skipped=0 failed=0`. For a push to an
+the bundle steps print `bundle-secrets: passed=7 skipped=0 failed=0` and
+`bundle-graph-split: passed=7 skipped=0 failed=0` (the counts on the S-229 PR;
+a later test added to either file raises them, a skip never passes). For a push to an
 integration branch, `gh run list --workflow ci.yml --branch <branch> --limit 1`
 shows `completed success`.
 

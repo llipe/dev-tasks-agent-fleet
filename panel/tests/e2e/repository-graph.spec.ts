@@ -20,8 +20,9 @@ import { cleanupFixtureRepos, seedFixtureRepo } from "./fixtures/repo-knowledge-
  *   RKV AC-7  2,000-node graph opens in the community view (TC-229-16).
  *   RKV AC-8  schema_version 2 → unsupported, no canvas (TC-229-17).
  *   RKV AC-8  not present, too large, malformed (TC-229-18).
- *   RKV TC-229-30 the graph route through `next start` is gzip-encoded. Expected
- *             failure today (S-224 F-09 confirmed: the route is not compressed).
+ *   RKV TC-229-30 the graph route through `next start`: status and cache headers
+ *             (passes), and gzip encoding (expected failure today: S-224 F-09
+ *             confirmed, the route is not compressed; cause not established).
  */
 
 const GRAPH_PANEL = "#repository-panel-graph";
@@ -56,6 +57,42 @@ async function openGraph(page: Page, repoId: string) {
   const viewer = page.locator(GRAPH_PANEL).getByRole("region", { name: "Dependency graph" });
   await expect(viewer).toBeVisible({ timeout: 20_000 });
   return viewer;
+}
+
+interface RawAnswer {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  transferred: number;
+}
+
+function bigGraphBytes(): number {
+  return readFileSync(join(FIXTURE_ROOT, "big", "docs", "graph", "graph.json")).byteLength;
+}
+
+/** The page HTML and the graph route, raw over `node:http` with `Accept-Encoding: gzip`. */
+async function encodings(page: Page, baseURL: string, repoId: string, sha: string) {
+  await page.goto("/");
+  const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
+  const { hostname, port } = new URL(baseURL);
+  const get = (path: string) =>
+    new Promise<RawAnswer>((resolve, reject) => {
+      const req = http.request(
+        { host: hostname, port, path, headers: { cookie, "accept-encoding": "gzip" } },
+        (res) => {
+          let transferred = 0;
+          res.on("data", (c: Buffer) => (transferred += c.length));
+          res.on("end", () =>
+            resolve({ status: res.statusCode ?? 0, headers: res.headers, transferred }),
+          );
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+  return {
+    html: await get(`/repositories/${repoId}?tab=activity`),
+    graph: await get(`/api/repositories/${repoId}/graph/${sha}`),
+  };
 }
 
 test.describe("RKV Dependency graph — S-229", () => {
@@ -215,53 +252,39 @@ test.describe("RKV Dependency graph — S-229", () => {
     await expect(page.getByTestId("graph-canvas")).toHaveCount(0);
   });
 
-  test("RKV TC-229-30 the graph route through next start is gzip-encoded (S-224 F-09)", async ({
+  test("RKV TC-229-30 the graph route answers 200 private, max-age=300 through next start; the page HTML is gzip-encoded", async ({
     page,
     baseURL,
   }, testInfo) => {
-    // KNOWN DEFECT, found by this scenario (S-229 run 47559457035, S-224 F-09
-    // confirmed): under `next start` the page HTML is gzip-encoded through this
-    // same client and session, but the graph route answers 200 with no
-    // `Content-Encoding`, so S-224 AC5 "compression enabled" does not hold for
-    // the route. Kept as an expected failure so CI stays green while the
-    // defect is routed; when the route is compressed this test turns red and
-    // the `test.fail` line must be removed.
-    test.fail(true, "S-224 F-09: the graph route is not gzip-encoded under next start");
     const repo = await seedFixtureRepo("big");
-    await page.goto("/");
-    const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
-    const { hostname, port } = new URL(baseURL as string);
-    const get = (path: string) =>
-      new Promise<{ status: number; headers: http.IncomingHttpHeaders; transferred: number }>(
-        (resolve, reject) => {
-          const req = http.request(
-            { host: hostname, port, path, headers: { cookie, "accept-encoding": "gzip" } },
-            (res) => {
-              let transferred = 0;
-              res.on("data", (c: Buffer) => (transferred += c.length));
-              res.on("end", () =>
-                resolve({ status: res.statusCode ?? 0, headers: res.headers, transferred }),
-              );
-            },
-          );
-          req.on("error", reject);
-          req.end();
-        },
-      );
-    // The same client and session against the page HTML, for comparison.
-    const html = await get(`/repositories/${repo.id}?tab=activity`);
-    const graph = await get(`/api/repositories/${repo.id}/graph/${repo.head}`);
-    const decoded = readFileSync(
-      join(FIXTURE_ROOT, "big", "docs", "graph", "graph.json"),
-    ).byteLength;
+    const { html, graph } = await encodings(page, baseURL as string, repo.id, repo.head);
     await testInfo.attach("tc-229-30-encoding.json", {
-      body: JSON.stringify({ decoded, html, graph }, null, 2),
+      body: JSON.stringify({ decoded: bigGraphBytes(), html, graph }, null, 2),
       contentType: "application/json",
     });
+    expect(html.status).toBe(200);
     expect(html.headers["content-encoding"], "the page HTML is gzip-encoded").toBe("gzip");
     expect(graph.status).toBe(200);
     expect(graph.headers["cache-control"]).toBe("private, max-age=300");
+    expect(graph.headers["content-type"]).toBe("application/json; charset=utf-8");
+  });
+
+  test("RKV TC-229-30 the graph route is gzip-encoded through next start (S-224 F-09)", async ({
+    page,
+    baseURL,
+  }) => {
+    // KNOWN DEFECT found by this scenario (CI run 47559457035; S-224 F-09
+    // confirmed). Through the same client and session the page HTML is gzip-
+    // encoded and its `Vary` carries `Accept-Encoding`; the graph route's
+    // answer carries neither, so Next's compression middleware did not reach
+    // encoding negotiation for it. Cause not established. Only the encoding
+    // assertions live here (the status and headers are pinned by the test
+    // above), so nothing else can satisfy this expected failure. When the
+    // route is compressed this test turns red: remove `test.fail`.
+    test.fail(true, "S-224 F-09: the graph route is not gzip-encoded under next start");
+    const repo = await seedFixtureRepo("big");
+    const { graph } = await encodings(page, baseURL as string, repo.id, repo.head);
     expect(graph.headers["content-encoding"]).toBe("gzip");
-    expect(graph.transferred).toBeLessThan(decoded / 3);
+    expect(graph.transferred).toBeLessThan(bigGraphBytes() / 3);
   });
 });

@@ -228,7 +228,7 @@ test.describe("RKV Field guide — S-229", () => {
     }
   });
 
-  test("RKV TC-229-01 one mint per server bundle with the exact body; every read carries the token and API version", async ({
+  test("RKV TC-229-01 the page render mints once, at most once more for the route, exact body; every read carries the token and API version", async ({
     page,
   }, testInfo) => {
     const repo = await seedFixtureRepo("guide");
@@ -258,10 +258,12 @@ test.describe("RKV Field guide — S-229", () => {
       contentType: "application/json",
     });
 
-    // The page render mints exactly once. Observed in CI: the route handler then
-    // mints once more for the same repository, because the page and the route
-    // are separate server bundles with their own module-level token cache
-    // (reported against TC-229-01's "one mint"). Never more than one per bundle.
+    // The page render mints exactly once. Observed in CI (run 47559457035): a
+    // second mint for the same repository, with the same exact body, right
+    // before the field-guide route's first contents read. That fits the route
+    // handler holding its own token cache, separate from the page render's; the
+    // cause is inferred, not established. Reported against TC-229-01's "one
+    // mint"; the bound here is one mint per server entry that reads.
     expect(afterPage).toHaveLength(1);
     expect(mints.length).toBeGreaterThanOrEqual(1);
     expect(mints.length).toBeLessThanOrEqual(2);

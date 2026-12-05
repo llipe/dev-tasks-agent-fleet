@@ -129,21 +129,21 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
 
 - [ ] 4.0 Implement Story S-229 - https://github.com/llipe/dev-tasks-agent-fleet/issues/523: E2E with a GitHub stub and security-negative scenarios
   - [x] 4.0a [panel] Write failing L1 tests, then add the loopback-only `GITHUB_API_ORIGIN` override in `lib/github/app-token.ts`: `http://127.0.0.1[:port]` and `http://localhost[:port]` accepted; any other value (https, other host, userinfo, path) ignored → `https://api.github.com` (D-44)
-  - [ ] 4.1 [panel] Implement `tests/e2e/github-stub.ts`: local HTTP stub for token mint, commits, compare and raw contents; panel points at it via the D-44 override; Secrets Manager faked at the existing E2E boundary (D-29)
-  - [ ] 4.2 [panel] Fixtures under `tests/e2e/fixtures/repo-knowledge/`: riel-shaped guide (`index.html`, `internals.html`, two WebP screens), 2,000-node and 200-node `graph.json`, `GRAPH_REPORT.md`
+  - [x] 4.1 [panel] Implement `tests/e2e/github-stub.ts`: local HTTP stub for token mint, commits, compare and raw contents; panel points at it via the D-44 override; Secrets Manager faked at the existing E2E boundary (D-29)
+  - [x] 4.2 [panel] Fixtures under `tests/e2e/fixtures/repo-knowledge/`: riel-shaped guide (`index.html`, `internals.html`, two WebP screens), 2,000-node and 200-node `graph.json`, `GRAPH_REPORT.md`
   - [ ] 4.3 [panel] Scenarios named `AC-N …` covering PRD AC-1 to AC-8 and AC-13 (at 1,024 px, D-35)
   - [ ] 4.4 [panel] Security-negative scenarios: traversal URLs → 4xx; guide script attempting `parent.document`, `document.cookie`, `fetch('/api/…')` fails; full-screen URL opened directly is sandboxed (`window.origin === "null"`); no response body or header contains the stub's token string (AC-4, AC-5, AC-9)
   - [ ] 4.5 [panel] Route wiring scenario: anonymous → 401, signed in → served, for the field-guide and graph routes (S-224 F-08)
   - [ ] 4.6 [panel] Live gzip check through the running server (S-224 F-09, TC-224-19)
   - [ ] 4.7 [panel] Run the D-40 checks in the browser: no graph request until the Graph tab opens; no iframe until the Field guide tab shows
-  - [ ] 4.8 [repo root] `.github/workflows/ci.yml`: set `RUN_BUNDLE_SECRET_TEST=1` for the panel job so `bundle-secrets.test.ts` runs in CI, and run the S-227 bundle-split scan (2.13) in the same job after it, sequentially, since both build `.next` (OI-12, DF-53, TC-229-32)
-  - [ ] 4.9 [repo root] Test plan / matrix: rows still written for 390 px → 1,024 px (D-35, OI-07), if the Design refresh left any
-  - [ ] 4.10 [repo root] `TESTING.md`: the GitHub stub and its fixture layout
-  - [ ] 4.11 Verify Acceptance Criterion: stub and configuration (D-29)
-  - [ ] 4.12 Verify Acceptance Criterion: fixture repository contents
+  - [x] 4.8 [repo root] `.github/workflows/ci.yml`: set `RUN_BUNDLE_SECRET_TEST=1` for the panel job so `bundle-secrets.test.ts` runs in CI, and run the S-227 bundle-split scan (2.13) in the same job after it, sequentially, since both build `.next` (OI-12, DF-53, TC-229-32)
+  - [x] 4.9 [repo root] Test plan / matrix: rows still written for 390 px → 1,024 px (D-35, OI-07), if the Design refresh left any — none left for panel pages in v1.2 (remaining 390 px rows are guide-content TC-216-05/-12, TC-231-06; the Waves A–B matrix is superseded, do not edit)
+  - [x] 4.10 [repo root] `TESTING.md`: the GitHub stub and its fixture layout
+  - [x] 4.11 Verify Acceptance Criterion: stub and configuration (D-29)
+  - [x] 4.12 Verify Acceptance Criterion: fixture repository contents
   - [ ] 4.13 Verify Acceptance Criterion: AC-1 to AC-8 and AC-13 scenarios
   - [ ] 4.14 Verify Acceptance Criterion: security-negative scenarios
-  - [ ] 4.15 Verify Acceptance Criterion: `TESTING.md` documents the stub
+  - [x] 4.15 Verify Acceptance Criterion: `TESTING.md` documents the stub
   - [ ] 4.16 AC-to-test mapping: each scenario named `AC-N …`; table in the PR body
   - [ ] 4.17 Run Tests: `pnpm run test:e2e` locally (Chromium); the CI run on the PR into `integration/repo-knowledge-wave-c` green, including Layer 2.5 and E2E
 
