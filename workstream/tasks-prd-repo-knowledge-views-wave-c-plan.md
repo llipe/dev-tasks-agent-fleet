@@ -36,13 +36,18 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
 - `panel/package.json`, `pnpm-lock.yaml` - Exact pins (S-227, S-228)
 - `panel/components/graph/GraphToolbar.tsx`, `NodePanel.tsx`, `ReportPanel.tsx` - Search, filters, focus, side panel (S-228); `GraphViewer.tsx`, `GraphCanvas.tsx`, `GraphViewer.module.css` wire them in (S-228)
 - `panel/lib/graph/search.ts`, `filter.ts`, `links.ts`, `focus.ts` - Ranking, filter predicate and neighbourhood, source-link builder, focus highlight styles (S-228); `community.ts` gains a visibility argument and `viewKeyOf` (S-228)
-- `panel/tests/e2e/github-stub.ts` - Local `api.github.com` stub (S-229)
-- `panel/tests/e2e/fixtures/repo-knowledge/**` - riel-shaped guide, 2,000- and 200-node graphs, report (S-229)
-- `panel/tests/e2e/repository-*.spec.ts` - Wave C E2E and security-negative scenarios (S-229)
-- `panel/playwright.config.ts` - Stub wiring (S-229)
-- `.github/workflows/ci.yml` - `RUN_BUNDLE_SECRET_TEST=1` in the panel job (OI-12, S-229)
-- `TESTING.md` - GitHub stub and fixture layout (S-229)
-- Tests (DF-47): node-side `.ts` tests under `panel/tests/unit/**` (`csp.test.ts`, `graph-model.test.ts`, `graph-route.test.ts`, `search.test.ts`, `filter.test.ts`, `links.test.ts`); jsdom `.tsx` component tests under `panel/tests/component/**` (`repositories/FieldGuideTab.test.tsx`, `repositories/StalenessLabel.test.tsx`, `repository-page.test.tsx`, `ArtifactState.test.tsx`, `GraphViewer.test.tsx`, `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`). Test plan v1.2 §2.4 is authoritative for locations. S-226 added `panel/tests/unit/static/no-same-origin.test.ts` (TC-226-03, -20) and `panel/tests/unit/knowledge/staleness-label.property.test.ts` (RT-14). S-227 added `panel/tests/unit/graph/{graph-model,community,layout,color,graph-fixtures}.test.ts`, `graph-model.property.test.ts` (RT-09), `panel/tests/unit/static/{graph-imports,no-pending-variant}.test.ts`, `panel/tests/unit/design-tokens.test.ts`, `panel/tests/unit/bundle-graph-split.test.ts` (scan-only, `RUN_BUNDLE_GRAPH_SPLIT_TEST=1`), `panel/tests/component/graph/GraphViewer.test.tsx`, `panel/tests/helpers/graph-gen.ts`, fixtures `communities-7.json` and `duplicates.json`. S-228 added `panel/tests/unit/graph/{search,filter,links,focus,report-renderer}.test.ts`, `{search,filter,links}.property.test.ts` (RT-10…12), `panel/tests/component/graph/{GraphToolbar,NodePanel,report,keyboard-flow}.test.tsx`, `report.property.test.tsx` (RT-13) and `panel/tests/helpers/fake-sigma.ts`
+- `panel/lib/github/app-token.ts`, `client.ts` - D-44 loopback-only `GITHUB_API_LOOPBACK_ORIGIN` override (`loopbackApiOrigin`, `githubApiOrigin`), resolved per call for the mint and every read (S-229)
+- `panel/tests/e2e/github-stub.ts` - Local `api.github.com` + Secrets Manager stub on fixed port 54391: recorded routes, 501 otherwise, fault injection, request log, `/__stub/` control endpoints (S-229)
+- `panel/tests/e2e/fixtures/stub-port.ts`, `global-setup.ts`, `global-teardown.ts` - Stub port constants; start and stop the stub (S-229)
+- `panel/tests/e2e/fixtures/repo-knowledge-seed.ts` - Fixture installation and fresh `fixture/{name}-{hex}` repository rows, cleanup (S-229)
+- `panel/tests/e2e/fixtures/repo-knowledge/**` - riel-shaped guide with sandbox probe `sec/escape.html`, 2,000- and 200-node graphs, report, v2 graph, README (S-229)
+- `panel/tests/e2e/repository-page.spec.ts`, `repository-field-guide.spec.ts`, `repository-graph.spec.ts`, `repository-security.spec.ts` - Wave C E2E and security-negative scenarios, titles `RKV …` (S-229); `repository-wave-b.spec.ts` header updated
+- `panel/playwright.config.ts` - Stub wiring: `GITHUB_API_LOOPBACK_ORIGIN`, `AWS_ENDPOINT_URL_SECRETS_MANAGER` (S-229)
+- `panel/.prettierignore` - repo-knowledge JSON/Markdown fixtures kept byte-identical (S-229)
+- `.github/workflows/ci.yml` - Bundle secret scan (`RUN_BUNDLE_SECRET_TEST=1`) then bundle graph-split scan (`RUN_BUNDLE_GRAPH_SPLIT_TEST=1`), step-level flags, fail on skip; Playwright report artifact (OI-12, DF-53, S-229)
+- `TESTING.md` - GitHub stub, D-44 override, fixture layout, bundle flags (S-229)
+- `docs/runbooks/runbook-triage-ci-quality-gates.md`, `docs/runbooks/README.md` - Bundle steps and E2E stub triage (FR-49a, S-229)
+- Tests (DF-47): node-side `.ts` tests under `panel/tests/unit/**` (`csp.test.ts`, `graph-model.test.ts`, `graph-route.test.ts`, `search.test.ts`, `filter.test.ts`, `links.test.ts`); jsdom `.tsx` component tests under `panel/tests/component/**` (`repositories/FieldGuideTab.test.tsx`, `repositories/StalenessLabel.test.tsx`, `repository-page.test.tsx`, `ArtifactState.test.tsx`, `GraphViewer.test.tsx`, `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`). Test plan v1.2 §2.4 is authoritative for locations. S-226 added `panel/tests/unit/static/no-same-origin.test.ts` (TC-226-03, -20) and `panel/tests/unit/knowledge/staleness-label.property.test.ts` (RT-14). S-227 added `panel/tests/unit/graph/{graph-model,community,layout,color,graph-fixtures}.test.ts`, `graph-model.property.test.ts` (RT-09), `panel/tests/unit/static/{graph-imports,no-pending-variant}.test.ts`, `panel/tests/unit/design-tokens.test.ts`, `panel/tests/unit/bundle-graph-split.test.ts` (scan-only, `RUN_BUNDLE_GRAPH_SPLIT_TEST=1`), `panel/tests/component/graph/GraphViewer.test.tsx`, `panel/tests/helpers/graph-gen.ts`, fixtures `communities-7.json` and `duplicates.json`. S-229 added `panel/tests/unit/github/api-origin.test.ts` (TC-229-28, D-44), `panel/tests/unit/e2e-github-stub.test.ts` (stub contract against the real reader) and two cases in `panel/tests/unit/graph/graph-fixtures.test.ts` (E2E graph fixtures). S-228 added `panel/tests/unit/graph/{search,filter,links,focus,report-renderer}.test.ts`, `{search,filter,links}.property.test.ts` (RT-10…12), `panel/tests/component/graph/{GraphToolbar,NodePanel,report,keyboard-flow}.test.tsx`, `report.property.test.tsx` (RT-13) and `panel/tests/helpers/fake-sigma.ts`
 
 ## Tasks
 
@@ -71,7 +76,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
   - [x] 1.16 Verify Acceptance Criterion: bytes never mutated
   - [x] 1.17 Verify Acceptance Criterion: no `pending` in the Field guide tab (D-42)
   - [x] 1.18 Edge cases: guide at HEAD (0 behind); guide absent; retry after upstream error; tab first shown after the capability expired
-  - [ ] 1.19 Manual: riel-shaped fixture renders; full screen opens in a new tab (`next build` + `next start`) — NOT RUN (S-226): needs a Supabase-backed session and the S-229 GitHub stub; `next build` compiled and type-checked locally, then Next.js stopped on a security-advisory notice before start. Carried to S-229 (TC-229-19, E2E).
+  - [ ] 1.19 Manual: riel-shaped fixture renders; full screen opens in a new tab (`next build` + `next start`) — NOT RUN (S-226): needs a Supabase-backed session and the S-229 GitHub stub; `next build` compiled and type-checked locally, then Next.js stopped on a security-advisory notice before start. Carried to S-229 (TC-229-19, E2E). S-229: covered by `RKV AC-3 riel-shaped guide …` and `RKV AC-3 Open full screen …` against `next start` in CI run 47560645156.
   - [x] 1.20 AC-to-test mapping: AC1–AC9 → `FieldGuideTab.test.tsx`, `StalenessLabel.test.tsx`, `repository-page.test.tsx`, field-guide route tests; E2E in S-229
   - [x] 1.21 Run Tests: `pnpm run test` (all vitest projects; `test:unit` alone skips `tests/component/**`), `pnpm run validate`
 
@@ -122,25 +127,25 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
   - [x] 3.16 AC-to-test mapping: AC1–AC6 → `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`, `search.test.ts`, `filter.test.ts`, `links.test.ts`
   - [x] 3.17 Run Tests: `pnpm run test`, `pnpm run audit`, `pnpm run validate` — locally lint, format:check, typecheck, audit and vitest `--project unit --project component` (4,949 passed); the `integration` project needs local Supabase and runs in CI on the PR
 
-- [ ] 4.0 Implement Story S-229 - https://github.com/llipe/dev-tasks-agent-fleet/issues/523: E2E with a GitHub stub and security-negative scenarios
-  - [ ] 4.0a [panel] Write failing L1 tests, then add the loopback-only `GITHUB_API_ORIGIN` override in `lib/github/app-token.ts`: `http://127.0.0.1[:port]` and `http://localhost[:port]` accepted; any other value (https, other host, userinfo, path) ignored → `https://api.github.com` (D-44)
-  - [ ] 4.1 [panel] Implement `tests/e2e/github-stub.ts`: local HTTP stub for token mint, commits, compare and raw contents; panel points at it via the D-44 override; Secrets Manager faked at the existing E2E boundary (D-29)
-  - [ ] 4.2 [panel] Fixtures under `tests/e2e/fixtures/repo-knowledge/`: riel-shaped guide (`index.html`, `internals.html`, two WebP screens), 2,000-node and 200-node `graph.json`, `GRAPH_REPORT.md`
-  - [ ] 4.3 [panel] Scenarios named `AC-N …` covering PRD AC-1 to AC-8 and AC-13 (at 1,024 px, D-35)
-  - [ ] 4.4 [panel] Security-negative scenarios: traversal URLs → 4xx; guide script attempting `parent.document`, `document.cookie`, `fetch('/api/…')` fails; full-screen URL opened directly is sandboxed (`window.origin === "null"`); no response body or header contains the stub's token string (AC-4, AC-5, AC-9)
-  - [ ] 4.5 [panel] Route wiring scenario: anonymous → 401, signed in → served, for the field-guide and graph routes (S-224 F-08)
-  - [ ] 4.6 [panel] Live gzip check through the running server (S-224 F-09, TC-224-19)
-  - [ ] 4.7 [panel] Run the D-40 checks in the browser: no graph request until the Graph tab opens; no iframe until the Field guide tab shows
-  - [ ] 4.8 [repo root] `.github/workflows/ci.yml`: set `RUN_BUNDLE_SECRET_TEST=1` for the panel job so `bundle-secrets.test.ts` runs in CI, and run the S-227 bundle-split scan (2.13) in the same job after it, sequentially, since both build `.next` (OI-12, DF-53, TC-229-32)
-  - [ ] 4.9 [repo root] Test plan / matrix: rows still written for 390 px → 1,024 px (D-35, OI-07), if the Design refresh left any
-  - [ ] 4.10 [repo root] `TESTING.md`: the GitHub stub and its fixture layout
-  - [ ] 4.11 Verify Acceptance Criterion: stub and configuration (D-29)
-  - [ ] 4.12 Verify Acceptance Criterion: fixture repository contents
-  - [ ] 4.13 Verify Acceptance Criterion: AC-1 to AC-8 and AC-13 scenarios
-  - [ ] 4.14 Verify Acceptance Criterion: security-negative scenarios
-  - [ ] 4.15 Verify Acceptance Criterion: `TESTING.md` documents the stub
-  - [ ] 4.16 AC-to-test mapping: each scenario named `AC-N …`; table in the PR body
-  - [ ] 4.17 Run Tests: `pnpm run test:e2e` locally (Chromium); the CI run on the PR into `integration/repo-knowledge-wave-c` green, including Layer 2.5 and E2E
+- [x] 4.0 Implement Story S-229 - https://github.com/llipe/dev-tasks-agent-fleet/issues/523: E2E with a GitHub stub and security-negative scenarios
+  - [x] 4.0a [panel] Write failing L1 tests, then add the loopback-only `GITHUB_API_ORIGIN` override in `lib/github/app-token.ts`: `http://127.0.0.1[:port]` and `http://localhost[:port]` accepted; any other value (https, other host, userinfo, path) ignored → `https://api.github.com` (D-44)
+  - [x] 4.1 [panel] Implement `tests/e2e/github-stub.ts`: local HTTP stub for token mint, commits, compare and raw contents; panel points at it via the D-44 override; Secrets Manager faked at the existing E2E boundary (D-29)
+  - [x] 4.2 [panel] Fixtures under `tests/e2e/fixtures/repo-knowledge/`: riel-shaped guide (`index.html`, `internals.html`, two WebP screens), 2,000-node and 200-node `graph.json`, `GRAPH_REPORT.md`
+  - [x] 4.3 [panel] Scenarios named `AC-N …` covering PRD AC-1 to AC-8 and AC-13 (at 1,024 px, D-35)
+  - [x] 4.4 [panel] Security-negative scenarios: traversal URLs → 4xx; guide script attempting `parent.document`, `document.cookie`, `fetch('/api/…')` fails; full-screen URL opened directly is sandboxed (`window.origin === "null"`); no response body or header contains the stub's token string (AC-4, AC-5, AC-9)
+  - [x] 4.5 [panel] Route wiring scenario: anonymous → 401, signed in → served, for the field-guide and graph routes (S-224 F-08)
+  - [x] 4.6 [panel] Live gzip check through the running server (S-224 F-09, TC-224-19) — run; F-09 confirmed: the graph route is not gzip-encoded under `next start` (page HTML is). Kept as a `test.fail` expected failure; routed to the planner
+  - [x] 4.7 [panel] Run the D-40 checks in the browser: no graph request until the Graph tab opens; no iframe until the Field guide tab shows
+  - [x] 4.8 [repo root] `.github/workflows/ci.yml`: set `RUN_BUNDLE_SECRET_TEST=1` for the panel job so `bundle-secrets.test.ts` runs in CI, and run the S-227 bundle-split scan (2.13) in the same job after it, sequentially, since both build `.next` (OI-12, DF-53, TC-229-32)
+  - [x] 4.9 [repo root] Test plan / matrix: rows still written for 390 px → 1,024 px (D-35, OI-07), if the Design refresh left any — none left for panel pages in v1.2 (remaining 390 px rows are guide-content TC-216-05/-12, TC-231-06; the Waves A–B matrix is superseded, do not edit)
+  - [x] 4.10 [repo root] `TESTING.md`: the GitHub stub and its fixture layout
+  - [x] 4.11 Verify Acceptance Criterion: stub and configuration (D-29)
+  - [x] 4.12 Verify Acceptance Criterion: fixture repository contents
+  - [x] 4.13 Verify Acceptance Criterion: AC-1 to AC-8 and AC-13 scenarios
+  - [x] 4.14 Verify Acceptance Criterion: security-negative scenarios
+  - [x] 4.15 Verify Acceptance Criterion: `TESTING.md` documents the stub
+  - [x] 4.16 AC-to-test mapping: each scenario named `AC-N …`; table in the PR body
+  - [x] 4.17 Run Tests: `pnpm run test:e2e` locally (Chromium); the CI run on the PR into `integration/repo-knowledge-wave-c` green, including Layer 2.5 and E2E — local E2E NOT RUN (needs a Supabase stack; only the shared one exists locally); CI run 47560645156 green on `7fd2c5e`: E2E 120 passed (1 expected failure, TC-229-30 gzip), 4 skipped (gated `frame-assets`), Layer 2.5 `test:coverage` passed
 
 ## Decisions Consumed
 
