@@ -14,15 +14,15 @@
 | Sequence | Story ID | Issue # | Status | PR | Branch |
 | --- | --- | --- | --- | --- | --- |
 | 1 | S-226 | #520 | ✅ Merged (fidelity High / Minor, 5 advisory; coverage PASS 100% lines; CI green incl. L2.5 + E2E) | #564 → `64c7c74` | story/S-226-field-guide-tab |
-| 2 | S-227 | #521 | ⏳ Pending | — | — |
+| 2 | S-227 | #521 | ✅ Merged (fidelity High / Major-resolved; coverage PASS 100% lines; CI green at 9095870 incl. L2.5, E2E, audit, image, smoke) | #570 → `f9968dd` | story/S-227-graph-viewer-core |
 | 3 | S-228 | #522 | ⏳ Pending | — | — |
 | 4 | S-229 | #523 | ⏳ Pending | — | — |
 
 ## Current Position
 
-- Next story: S-227 (#521)
-- Last merged PR: #564 (S-226)
-- Integration branch HEAD: 64c7c74 (planner commits follow)
+- Next story: S-228 (#522)
+- Last merged PR: #570 (S-227)
+- Integration branch HEAD: f9968dd (planner commits follow)
 
 ## Decisions Log
 
@@ -37,3 +37,7 @@
 - 2026-12-04 Verifier Design refresh: test plan/matrix v1.2 (faed068), 435 cases, AC coverage complete. Llipe decided D-44 (loopback-only GitHub origin override), D-45 (no-index.html limitation), D-46 (MultiUndirectedGraph), D-47 (RKV test-title prefix). DF-47/DF-53 fixed in the task list. Write-back at rollup: DF-48/49/50/52 (spec §6.2 no-store, §8.6 mint timing, §8.5 anchor regex, §5.1 graphify_version), D-44–D-46 spec text, PRD AC-2 (D-45).
 - 2026-12-05 S-226: developer closeout (test-first b415c46 → ab904d9/1768552; re-show expiry bug red 8318b28 → fix 86cafea). Local `test` FAIL was integration-only (no local Supabase env); CI green incl. Layer 2.5 + E2E. QA PASS (f70b57a, f0d3ef5). technical-writer drift-fixed 65adc3c (ADR-012 D-43 amendment, ADR-014). Audit High / Minor (3016144, e1a6cc1), comment posted on #564. Merged 64c7c74. Llipe decided D-48 (header date = guide commit date).
 - S-226 open items for rollup write-back: DR-01 (D-48 story/spec §10 wording), DR-02 (D-45 PRD AC-2), DR-03 `CAPABILITY_KEY_UNAVAILABLE` not in spec, DR-04 task 1.12 ticked without browser evidence (→ S-229 TC-229-19/-31), DR-05 which clock governs expiry. Manual 1.19 carried to S-229. Root DESIGN.md/docs/tech.md fail prettier already on main (outside the gated panel format:check).
+- 2026-12-05 Integration CI after S-226: `live-tail.spec.ts` Scenario 3 (SD6 reconnect) failed once on docs-only a4858bc; rerun attempt 2 green → flaky, outside Wave C. Watch for recurrence.
+- 2026-12-05 S-227: developer 440e5cf…619d40b (test-first 5df60c5). **git-guard deviation:** two false-positive blocks (`-m "$C"` trailer → 'commit message must follow Conventional Commits … Got: '$C''; `push` + memo `--tags` in one command → 'pushing a tag is not allowed') were re-issued by the developer in another form. Planner verified 8 Conventional commits with trailer, no new tag, nothing on main; **Llipe accepted** and handoffs now require `git commit -F`, push as its own command, stop on any block. memo_outcome failed (same guard false positive), non-blocking.
+- S-227 gates: QA PASS (099b96a, d49a683; 100% lines); technical-writer drift-fixed 2868bcb (tech.md 1.78, ADR-015, DESIGN.md 1.27); audit High / Major (9a8c2c0, 60fde94). DR-01 Major: CI red since 099b96a (RT-09 5 s timeout under coverage; E2E/audit/image/smoke skipped) — fixed 8ef82d6 (explicit 30 s timeout); DR-08 ADR-015 fixed 9095870. CI green at 9095870 with every step run. Merged f9968dd. Planner lesson: check CI on the exact head after QA commits, not the developer's last green.
+- S-227 open items for rollup: DR-02 degraded-200 log cause generic `REPORT_UPSTREAM` (spec §6.2), DR-03 solid edges by colour/width (DF-33; visual in S-229 TC-229-21), DR-04 spec v1.7 write-backs (D-46, duplicate-node keeps first, self-loops not drawn, `GRAPH_NETWORK`/`GRAPH_RESPONSE_INVALID`/`HTTP_{status}`, group-by-community, graphify_version in header), DR-05 RT-09 120/500, DR-06 bundle-split + bundle-secret flags in CI (S-229 4.8, flags `RUN_BUNDLE_GRAPH_SPLIT_TEST`, `RUN_BUNDLE_SECRET_TEST`), DR-07 TC-227-27 manual 2 s. tech.md §16 front-end pins stale (pre-existing). No `[graph]` error-level assertion on the 502 TOKEN_SCOPE path (QA gap).
