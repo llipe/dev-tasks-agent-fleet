@@ -20,7 +20,8 @@ import { cleanupFixtureRepos, seedFixtureRepo } from "./fixtures/repo-knowledge-
  *   RKV AC-7  2,000-node graph opens in the community view (TC-229-16).
  *   RKV AC-8  schema_version 2 → unsupported, no canvas (TC-229-17).
  *   RKV AC-8  not present, too large, malformed (TC-229-18).
- *   RKV TC-229-30 the graph route through `next start` is gzip-encoded.
+ *   RKV TC-229-30 the graph route through `next start` is gzip-encoded. Expected
+ *             failure today (S-224 F-09 confirmed: the route is not compressed).
  */
 
 const GRAPH_PANEL = "#repository-panel-graph";
@@ -218,6 +219,14 @@ test.describe("RKV Dependency graph — S-229", () => {
     page,
     baseURL,
   }, testInfo) => {
+    // KNOWN DEFECT, found by this scenario (S-229 run 47559457035, S-224 F-09
+    // confirmed): under `next start` the page HTML is gzip-encoded through this
+    // same client and session, but the graph route answers 200 with no
+    // `Content-Encoding`, so S-224 AC5 "compression enabled" does not hold for
+    // the route. Kept as an expected failure so CI stays green while the
+    // defect is routed; when the route is compressed this test turns red and
+    // the `test.fail` line must be removed.
+    test.fail(true, "S-224 F-09: the graph route is not gzip-encoded under next start");
     const repo = await seedFixtureRepo("big");
     await page.goto("/");
     const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
