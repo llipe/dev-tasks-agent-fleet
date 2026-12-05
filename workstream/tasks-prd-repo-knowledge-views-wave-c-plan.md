@@ -19,7 +19,10 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
 ## Relevant Files
 
 - `panel/components/repositories/FieldGuideTab.tsx` - Field guide frame, header strip, Reload, opener link (S-226)
-- `panel/components/repositories/StalenessLabel.tsx` - `Updated {n} days ago · {m} commits behind`, warning token (S-226)
+- `panel/components/repositories/StalenessLabel.tsx`, `StalenessLabel.module.css` - `Updated {n} days ago · {m} commits behind`, warning token (S-226)
+- `panel/components/repositories/FieldGuideTab.module.css` - Header strip, frame height and Reload panel (S-226)
+- `panel/components/repositories/RepositoryTabs.tsx` - Publishes the selected tab (`useSelectedRepositoryTab`) so the frame mounts on show (S-226, D-40)
+- `panel/lib/knowledge/staleness-label.ts` - Label wording (DF-44 forms) and the §7.1 UTC date, client-safe (S-226)
 - `panel/app/(panel)/repositories/[id]/page.tsx` - Mints the capability at render (G-32); server-renders HEAD, staleness and runs only (D-40)
 - `panel/lib/knowledge/capability.ts` - Existing signer (`CAPABILITY_TTL_SECONDS = 3,600`); read-only use from the page
 - `panel/lib/knowledge/csp.ts` - Drop `ttf`/`otf` from `FIELD_GUIDE_FONT_EXTENSIONS` (D-43 clean-up)
@@ -37,38 +40,38 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
 - `panel/playwright.config.ts` - Stub wiring (S-229)
 - `.github/workflows/ci.yml` - `RUN_BUNDLE_SECRET_TEST=1` in the panel job (OI-12, S-229)
 - `TESTING.md` - GitHub stub and fixture layout (S-229)
-- Tests (DF-47): node-side `.ts` tests under `panel/tests/unit/**` (`csp.test.ts`, `graph-model.test.ts`, `graph-route.test.ts`, `search.test.ts`, `filter.test.ts`, `links.test.ts`); jsdom `.tsx` component tests under `panel/tests/component/**` (`FieldGuideTab.test.tsx`, `StalenessLabel.test.tsx`, `repository-page.test.tsx`, `ArtifactState.test.tsx`, `GraphViewer.test.tsx`, `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`). Test plan v1.2 §2.4 is authoritative for locations
+- Tests (DF-47): node-side `.ts` tests under `panel/tests/unit/**` (`csp.test.ts`, `graph-model.test.ts`, `graph-route.test.ts`, `search.test.ts`, `filter.test.ts`, `links.test.ts`); jsdom `.tsx` component tests under `panel/tests/component/**` (`repositories/FieldGuideTab.test.tsx`, `repositories/StalenessLabel.test.tsx`, `repository-page.test.tsx`, `ArtifactState.test.tsx`, `GraphViewer.test.tsx`, `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`). Test plan v1.2 §2.4 is authoritative for locations. S-226 added `panel/tests/unit/static/no-same-origin.test.ts` (TC-226-03, -20) and `panel/tests/unit/knowledge/staleness-label.property.test.ts` (RT-14)
 
 ## Tasks
 
 - [ ] 1.0 Implement Story S-226 - https://github.com/llipe/dev-tasks-agent-fleet/issues/520: Field guide tab — frame, header strip and staleness
-  - [ ] 1.1 [panel] Write failing tests first (test plan TC-226-*, incl. TC-226-21…25):
+  - [x] 1.1 [panel] Write failing tests first (test plan TC-226-*, incl. TC-226-21…25):
     - `StalenessLabel`: text and warning class at 30/31 days and 100/101 commits; 0 behind;
     - `FieldGuideTab`: iframe `src` is the capability URL, `sandbox="allow-scripts allow-popups"` (never `allow-same-origin`), `referrerpolicy="no-referrer"`, descriptive `title`;
     - no `<iframe>` and no field-guide request while another tab is selected (D-40);
     - Reload shown once `exp` has passed, with an injected clock, including the tab first shown after expiry (D-38, G-32);
     - opener link `/repositories/{id}/field-guide/open?sha={sha}`, `target=_blank rel="noopener noreferrer"`, and no raw capability URL rendered as text or link;
     - `not-present` names `docs/field-guide/index.html`; `error` with Retry; never `pending` (D-42)
-  - [ ] 1.2 [panel] Mint the capability in `page.tsx` at render for the server-resolved HEAD SHA and pass `src`/`exp` to the tab; no GitHub read is added for the guide (G-32, D-38, D-40)
-  - [ ] 1.3 [panel] Implement `StalenessLabel.tsx` from the existing staleness result (warning token above the threshold, D-11)
-  - [ ] 1.4 [panel] Implement `FieldGuideTab.tsx`: header strip (linked short SHA, commit date, staleness label, "Open full screen" via the opener); frame mounted on show; Reload control re-renders with a fresh capability (D-38, D-40, FR-14, FR-15)
-  - [ ] 1.5 [panel] Layout: frame fills the content region and scrolls internally; no sideways page scroll at 1,024 px (D-35, AC-13)
-  - [ ] 1.6 [panel] Bytes are never mutated: no rewriting in the tab or route, nothing writes into the shared cache entry (FR-13, S-221 DR-05)
-  - [ ] 1.7 [panel] D-43 clean-up: `FIELD_GUIDE_FONT_EXTENSIONS` = `["woff", "woff2"]`; test asserts the list and that `.ttf`/`.otf` still answer 415 (D-43)
-  - [ ] 1.8 [repo root] `DESIGN.md`: staleness label (normal and warning)
-  - [ ] 1.9 Verify Acceptance Criterion: capability `src`, sandbox, referrer policy, title; never `allow-same-origin` (FR-13)
-  - [ ] 1.10 Verify Acceptance Criterion: header strip and opener link; no raw capability URL for copying (FR-14, FR-15, D-38)
-  - [ ] 1.11 Verify Acceptance Criterion: `not-present` path and retryable `error` (FR-10, AC-2)
-  - [ ] 1.12 Verify Acceptance Criterion: fills content region; no sideways scroll at 1,024 px (AC-13, D-35)
-  - [ ] 1.13 Verify Acceptance Criterion: DESIGN.md staleness label documented
-  - [ ] 1.14 Verify Acceptance Criterion: mount on show; page server-renders HEAD, staleness and runs only (D-40)
-  - [ ] 1.15 Verify Acceptance Criterion: Reload after expiry (D-38)
-  - [ ] 1.16 Verify Acceptance Criterion: bytes never mutated
-  - [ ] 1.17 Verify Acceptance Criterion: no `pending` in the Field guide tab (D-42)
-  - [ ] 1.18 Edge cases: guide at HEAD (0 behind); guide absent; retry after upstream error; tab first shown after the capability expired
-  - [ ] 1.19 Manual: riel-shaped fixture renders; full screen opens in a new tab (`next build` + `next start`)
-  - [ ] 1.20 AC-to-test mapping: AC1–AC9 → `FieldGuideTab.test.tsx`, `StalenessLabel.test.tsx`, `repository-page.test.tsx`, field-guide route tests; E2E in S-229
-  - [ ] 1.21 Run Tests: `pnpm run test` (all vitest projects; `test:unit` alone skips `tests/component/**`), `pnpm run validate`
+  - [x] 1.2 [panel] Mint the capability in `page.tsx` at render for the server-resolved HEAD SHA and pass `src`/`exp` to the tab; no GitHub read is added for the guide (G-32, D-38, D-40)
+  - [x] 1.3 [panel] Implement `StalenessLabel.tsx` from the existing staleness result (warning token above the threshold, D-11)
+  - [x] 1.4 [panel] Implement `FieldGuideTab.tsx`: header strip (linked short SHA, commit date, staleness label, "Open full screen" via the opener); frame mounted on show; Reload control re-renders with a fresh capability (D-38, D-40, FR-14, FR-15)
+  - [x] 1.5 [panel] Layout: frame fills the content region and scrolls internally; no sideways page scroll at 1,024 px (D-35, AC-13)
+  - [x] 1.6 [panel] Bytes are never mutated: no rewriting in the tab or route, nothing writes into the shared cache entry (FR-13, S-221 DR-05)
+  - [x] 1.7 [panel] D-43 clean-up: `FIELD_GUIDE_FONT_EXTENSIONS` = `["woff", "woff2"]`; test asserts the list and that `.ttf`/`.otf` still answer 415 (D-43)
+  - [x] 1.8 [repo root] `DESIGN.md`: staleness label (normal and warning)
+  - [x] 1.9 Verify Acceptance Criterion: capability `src`, sandbox, referrer policy, title; never `allow-same-origin` (FR-13)
+  - [x] 1.10 Verify Acceptance Criterion: header strip and opener link; no raw capability URL for copying (FR-14, FR-15, D-38)
+  - [x] 1.11 Verify Acceptance Criterion: `not-present` path and retryable `error` (FR-10, AC-2)
+  - [x] 1.12 Verify Acceptance Criterion: fills content region; no sideways scroll at 1,024 px (AC-13, D-35)
+  - [x] 1.13 Verify Acceptance Criterion: DESIGN.md staleness label documented
+  - [x] 1.14 Verify Acceptance Criterion: mount on show; page server-renders HEAD, staleness and runs only (D-40)
+  - [x] 1.15 Verify Acceptance Criterion: Reload after expiry (D-38)
+  - [x] 1.16 Verify Acceptance Criterion: bytes never mutated
+  - [x] 1.17 Verify Acceptance Criterion: no `pending` in the Field guide tab (D-42)
+  - [x] 1.18 Edge cases: guide at HEAD (0 behind); guide absent; retry after upstream error; tab first shown after the capability expired
+  - [ ] 1.19 Manual: riel-shaped fixture renders; full screen opens in a new tab (`next build` + `next start`) — NOT RUN (S-226): needs a Supabase-backed session and the S-229 GitHub stub; `next build` compiled and type-checked locally, then Next.js stopped on a security-advisory notice before start. Carried to S-229 (TC-229-19, E2E).
+  - [x] 1.20 AC-to-test mapping: AC1–AC9 → `FieldGuideTab.test.tsx`, `StalenessLabel.test.tsx`, `repository-page.test.tsx`, field-guide route tests; E2E in S-229
+  - [x] 1.21 Run Tests: `pnpm run test` (all vitest projects; `test:unit` alone skips `tests/component/**`), `pnpm run validate`
 
 - [ ] 2.0 Implement Story S-227 - https://github.com/llipe/dev-tasks-agent-fleet/issues/521: Graph viewer core — rendering, community view, layout, tokens
   - [ ] 2.1 [panel] Add `sigma`, `graphology`, `graphology-layout-forceatlas2` exact-pinned; `pnpm run audit` clean (D-26)

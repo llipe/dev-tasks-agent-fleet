@@ -58,15 +58,15 @@ export function fieldGuideHeaders(opts: {
   return headers;
 }
 
-/** D-39: the font extensions that may carry `Access-Control-Allow-Origin: *`. */
-export const FIELD_GUIDE_FONT_EXTENSIONS: readonly string[] = ["woff", "woff2", "ttf", "otf"];
-
 /**
- * Whether a file name is a font by extension, case-insensitively (D-39).
- * `.ttf`/`.otf` are listed because D-39 names them, but the D-23 allowlist
- * (`content-type.ts`) does not serve them (415), so in practice only
- * `.woff`/`.woff2` ever reach a 200.
+ * D-39 as narrowed by D-43: the font extensions that may carry
+ * `Access-Control-Allow-Origin: *`. `.ttf`/`.otf` are not here: the D-23
+ * allowlist (`content-type.ts`) answers them 415 `FG_TYPE`, so they never
+ * reach a 200 (pinned by RKV TC-226-27).
  */
+export const FIELD_GUIDE_FONT_EXTENSIONS: readonly string[] = ["woff", "woff2"];
+
+/** Whether a file name is a `.woff`/`.woff2` font by extension, case-insensitively (D-39, D-43). */
 export function isFieldGuideFontFile(fileName: string): boolean {
   if (typeof fileName !== "string") return false;
   const dot = fileName.lastIndexOf(".");

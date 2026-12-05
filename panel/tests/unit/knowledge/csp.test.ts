@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { FIELD_GUIDE_CSP, fieldGuideHeaders, isFieldGuideFontFile } from "@/lib/knowledge/csp";
+import {
+  FIELD_GUIDE_CSP,
+  FIELD_GUIDE_FONT_EXTENSIONS,
+  fieldGuideHeaders,
+  isFieldGuideFontFile,
+} from "@/lib/knowledge/csp";
 
 // S-223 (#517) — the field-guide header set (D-23 as amended by D-34 and D-38).
 // TC-223-19 (CSP snapshot), TC-223-20 (negative assertions), TC-223-41 (CORP per path).
@@ -154,13 +159,17 @@ describe("header set (H-1…H-5e) and CORP (TC-223-41)", () => {
   });
 });
 
-describe("D-39 font extensions", () => {
+describe("D-39 font extensions, narrowed by D-43", () => {
+  it("RKV TC-226-27 FIELD_GUIDE_FONT_EXTENSIONS is exactly woff and woff2 (D-43)", () => {
+    expect([...FIELD_GUIDE_FONT_EXTENSIONS]).toEqual(["woff", "woff2"]);
+  });
+
   it.each([
     ["a.woff", true],
     ["a.woff2", true],
     ["A.WOFF2", true],
-    ["a.ttf", true],
-    ["a.OTF", true],
+    ["a.ttf", false],
+    ["a.OTF", false],
     ["a.html", false],
     ["a.css", false],
     ["a.js", false],
