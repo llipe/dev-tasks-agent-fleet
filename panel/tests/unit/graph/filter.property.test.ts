@@ -21,7 +21,8 @@ import { mulberry32, testSeed } from "../../helpers/prng";
 
 const SEED = testSeed(522_002);
 const ITERATIONS = 3_000;
-// About 1 s locally; CI coverage runs are ~1.5× slower.
+// 3,000 iterations take about 4.7 s locally and CI coverage runs are ~1.5× slower:
+// past Vitest's 5 s default, so the tactic has its own 30 s timeout.
 const RT11_TIMEOUT_MS = 30_000;
 
 function subset<T>(rng: () => number, values: readonly T[]): Set<T> {

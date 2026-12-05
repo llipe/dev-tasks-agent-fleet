@@ -6,6 +6,12 @@ import { useEffect, useRef } from "react";
 
 import type { GraphView } from "@/lib/graph/community";
 import { edgeStyle, nodeColorToken, resolveGraphColors, type GraphColors } from "@/lib/graph/color";
+import {
+  focusEdgeStyle,
+  focusNodeStyle,
+  type FocusColors,
+  type Highlight,
+} from "@/lib/graph/focus";
 import type { Point } from "@/lib/graph/layout";
 
 import styles from "./GraphViewer.module.css";
@@ -23,6 +29,12 @@ import styles from "./GraphViewer.module.css";
  * the sigma instance; new positions move the nodes in place. The instance is
  * killed on unmount, so a hidden tab holds no WebGL context.
  *
+ * Focus (S-228 / issue 522): sigma 4's top-level `nodeReducer` and
+ * `edgeReducer` read the current `highlight` from a ref and apply
+ * `lib/graph/focus.ts` (`--graph-focus` for the node and its 1-hop
+ * neighbourhood, `--graph-dim` for the rest). A new highlight only calls
+ * `refresh()`, which re-runs the reducers; the instance is not rebuilt.
+ *
  * Labels go to sigma as data and are painted on the canvas, never parsed as
  * markup.
  */
@@ -31,6 +43,8 @@ export interface GraphCanvasProps {
   view: GraphView;
   positions: ReadonlyMap<string, Point>;
   onNodeClick: (key: string) => void;
+  /** The focused node's highlight; `null` when nothing is focused. */
+  highlight?: Highlight | null;
 }
 
 /** Reads the graph tokens from the document (computed, else the inline value). */
@@ -84,16 +98,18 @@ function buildCanvasGraph(
   return graph;
 }
 
-export function GraphCanvas({ view, positions, onNodeClick }: GraphCanvasProps) {
+export function GraphCanvas({ view, positions, onNodeClick, highlight = null }: GraphCanvasProps) {
   const container = useRef<HTMLDivElement>(null);
   const instance = useRef<{ sigma: Sigma; graph: MultiUndirectedGraph } | null>(null);
   const latestPositions = useRef(positions);
   const latestClick = useRef(onNodeClick);
+  const latestHighlight = useRef(highlight);
 
   // Declared first, so it runs before the effects below read the refs.
   useEffect(() => {
     latestPositions.current = positions;
     latestClick.current = onNodeClick;
+    latestHighlight.current = highlight;
   });
 
   useEffect(() => {
@@ -102,6 +118,10 @@ export function GraphCanvas({ view, positions, onNodeClick }: GraphCanvasProps) 
     // Tokens are read when the canvas is built, once the viewer is in the document.
     const { colors, labelFont, surface } = readTokens();
     const graph = buildCanvasGraph(view, latestPositions.current, colors);
+    const focusColors: FocusColors = {
+      focus: colors["--graph-focus"],
+      dim: colors["--graph-dim"],
+    };
     // sigma 4 replaces a whole `styles.nodes` block, so its defaults are spread
     // first; only the label colour and font and the hover backdrop change.
     const sigma = new Sigma(graph, el, {
@@ -119,6 +139,14 @@ export function GraphCanvas({ view, positions, onNodeClick }: GraphCanvasProps) 
         },
         edges: DEFAULT_STYLES.edges,
       },
+      nodeReducer: (key, data) => ({
+        ...data,
+        ...focusNodeStyle(key, latestHighlight.current, focusColors),
+      }),
+      edgeReducer: (key, data) => ({
+        ...data,
+        ...focusEdgeStyle(key, latestHighlight.current, focusColors),
+      }),
     });
     sigma.on("clickNode", ({ node }) => latestClick.current(node));
     instance.current = { sigma, graph };
@@ -127,6 +155,10 @@ export function GraphCanvas({ view, positions, onNodeClick }: GraphCanvasProps) 
       sigma.kill();
     };
   }, [view]);
+
+  useEffect(() => {
+    instance.current?.sigma.refresh();
+  }, [highlight]);
 
   useEffect(() => {
     const current = instance.current;

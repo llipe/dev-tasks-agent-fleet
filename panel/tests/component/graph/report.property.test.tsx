@@ -18,12 +18,12 @@ import { mulberry32, testSeed } from "../../helpers/prng";
  * starting `on`; every `href` is `http:`, `https:` or `mailto:`; every anchor
  * has `target="_blank"` and `rel="noopener noreferrer"`; render never throws.
  *
- * Iterations: 400 by default, not the plan's 2,000 — each is a full jsdom
- * render; `RT13_ITERATIONS=2000` runs the full count.
+ * Iterations: the plan's 2,000 (about 1.9 s locally; each is a full jsdom
+ * render, unmounted before the next). `RT13_ITERATIONS` overrides.
  */
 
 const SEED = testSeed(522_004);
-const ITERATIONS = Number(process.env.RT13_ITERATIONS ?? 400);
+const ITERATIONS = Number(process.env.RT13_ITERATIONS ?? 2_000);
 const RT13_TIMEOUT_MS = 60_000;
 
 const HOSTILE = [

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/Button";
 import {
@@ -9,9 +9,19 @@ import {
   communityKey,
   defaultsToCommunityView,
   summarizeCommunities,
+  viewKeyOf,
   type GraphView,
 } from "@/lib/graph/community";
 import { createLayoutWorker } from "@/lib/graph/create-layout-worker";
+import {
+  defaultFilter,
+  filterOptions,
+  neighbourhood,
+  visibility,
+  type FilterState,
+  type Relation,
+} from "@/lib/graph/filter";
+import { highlightFor } from "@/lib/graph/focus";
 import {
   readPositionCache,
   seedPositions,
@@ -21,12 +31,16 @@ import {
   type LayoutWorker,
   type Point,
 } from "@/lib/graph/layout";
-import { buildGraphModel } from "@/lib/graph/model";
+import { buildGraphModel, type GraphModel } from "@/lib/graph/model";
+import { createSearchIndex } from "@/lib/graph/search";
 import type { GraphSuccess } from "@/lib/knowledge/graph-client";
 import { formatUtcInstant } from "@/lib/knowledge/staleness-label";
 
 import { GraphCanvas } from "./GraphCanvas";
+import { GraphToolbar } from "./GraphToolbar";
 import styles from "./GraphViewer.module.css";
+import { NodePanel, type PanelRelation } from "./NodePanel";
+import { ReportPanel } from "./ReportPanel";
 
 /**
  * The dependency graph viewer (S-227 / issue 521; spec §5.1, §8.5, §10, §11;
@@ -57,6 +71,24 @@ import styles from "./GraphViewer.module.css";
  *     there are some.
  *   - An empty graph shows "This graph has no nodes." and no canvas.
  *
+ * Interactions (S-228 / issue 522; FR-18, FR-20; D-35, D-41, D-46):
+ *
+ *   - Toolbar: search, `file_type` and `relation` filters, and the
+ *     INFERRED/AMBIGUOUS switch (`GraphToolbar`). Filters change what is
+ *     drawn; the layout and its cache always use the unfiltered view, so a
+ *     filter never restarts the layout.
+ *   - Focus: selecting a search result, clicking a node on the canvas, or a
+ *     neighbour in the side panel focuses that node. A node inside a
+ *     collapsed community expands its community first (DF-29 pinned). The
+ *     node and its 1-hop neighbourhood (visible links only) are lit with
+ *     `--graph-focus`, the rest dimmed with `--graph-dim`.
+ *   - Keys: `/` outside an editable field moves focus to the search box; Esc
+ *     clears the focus and moves keyboard focus to the search box.
+ *   - A filter change that hides the focused node clears the focus.
+ *   - Side column, beside the canvas at the 1,024 px minimum (D-35): the
+ *     community list (community view), then `NodePanel` for the focused node
+ *     or `ReportPanel` when nothing is focused.
+ *
  * Every string from the graph renders as React text (labels on the canvas
  * are painted by sigma), never as markup.
  */
@@ -78,6 +110,19 @@ function commitUrl(fullName: string, sha: string): string {
 
 function plural(n: number, one: string, many: string): string {
   return `${numberFormat.format(n)} ${n === 1 ? one : many}`;
+}
+
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";
+}
+
+function panelRelations(model: GraphModel, relations: Relation[]): PanelRelation[] {
+  return relations.map((r) => ({
+    ...r,
+    neighbourLabel: model.graph.getNodeAttribute(r.neighbour, "label"),
+  }));
 }
 
 function startWorker(create: () => LayoutWorker | null): LayoutWorker | null {
@@ -116,10 +161,37 @@ export function GraphViewer({
   const overThreshold = defaultsToCommunityView(model);
   const [collapsed, setCollapsed] = useState(overThreshold);
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());
-  const view = useMemo(
-    () => buildView(model, { collapsed, expanded }),
-    [model, collapsed, expanded],
+  const mode = useMemo(() => ({ collapsed, expanded }), [collapsed, expanded]);
+  // The layout view: unfiltered, so filters never restart the layout.
+  const view = useMemo(() => buildView(model, mode), [model, mode]);
+
+  const options = useMemo(() => filterOptions(model), [model]);
+  const [filter, setFilter] = useState<FilterState>(() => defaultFilter(options));
+  const visible = useMemo(() => visibility(model, filter), [model, filter]);
+  // The drawn view: what the filters leave.
+  const shown = useMemo(() => buildView(model, mode, visible), [model, mode, visible]);
+
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const hood = useMemo(
+    () => (focusId === null ? null : neighbourhood(model, visible, focusId)),
+    [model, visible, focusId],
   );
+  const highlight = useMemo(
+    () => (hood === null ? null : highlightFor(shown, (id) => viewKeyOf(model, mode, id), hood)),
+    [hood, shown, model, mode],
+  );
+
+  const searchIndex = useMemo(
+    () =>
+      createSearchIndex(
+        model.graph
+          .nodes()
+          .filter((id) => visible.node(id))
+          .map((id) => ({ key: id, label: model.graph.getNodeAttribute(id, "label") })),
+      ),
+    [model, visible],
+  );
+  const searchInput = useRef<HTMLInputElement>(null);
   const communities = useMemo(
     () => (collapsed ? summarizeCommunities(model) : []),
     [model, collapsed],
@@ -181,12 +253,60 @@ export function GraphViewer({
     });
   }, []);
 
+  const focusNode = useCallback(
+    (id: string) => {
+      if (!visible.node(id)) return;
+      setFocusId(id);
+      if (!collapsed) return;
+      const community = model.graph.getNodeAttribute(id, "community");
+      setExpanded((current) =>
+        current.has(community) ? current : new Set([...current, community]),
+      );
+    },
+    [model, visible, collapsed],
+  );
+
+  const clearFocus = useCallback(() => {
+    setFocusId(null);
+    searchInput.current?.focus();
+  }, []);
+
+  const changeFilter = useCallback(
+    (next: FilterState) => {
+      setFilter(next);
+      if (focusId !== null && !visibility(model, next).node(focusId)) setFocusId(null);
+    },
+    [model, focusId],
+  );
+
+  const focused = useRef(focusId);
+  useEffect(() => {
+    focused.current = focusId;
+  });
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (isEditable(event.target)) return;
+        event.preventDefault();
+        searchInput.current?.focus();
+      } else if (event.key === "Escape" && focused.current !== null) {
+        setFocusId(null);
+        searchInput.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
   const onNodeClick = useCallback(
     (key: string) => {
-      const node = view.nodes.find((n) => n.key === key);
+      const node = shown.nodes.find((n) => n.key === key);
       if (node?.kind === "community") toggleCommunity(node.community);
+      else if (node?.kind === "node") focusNode(key);
     },
-    [view, toggleCommunity],
+    [shown, toggleCommunity, focusNode],
   );
 
   const date = formatUtcInstant(data.committedAt);
@@ -217,6 +337,14 @@ export function GraphViewer({
         </p>
       ) : (
         <>
+          <GraphToolbar
+            searchInputRef={searchInput}
+            search={searchIndex.search}
+            onSelectNode={focusNode}
+            options={options}
+            filter={filter}
+            onFilterChange={changeFilter}
+          />
           <div className={styles.controls}>
             {collapsed ? (
               <>
@@ -256,33 +384,53 @@ export function GraphViewer({
             )}
           </div>
 
-          <div className={collapsed ? styles.body : `${styles.body} ${styles.full}`}>
-            <GraphCanvas view={view} positions={positions} onNodeClick={onNodeClick} />
-            {collapsed && (
-              <ul className={styles.communities} aria-label="Communities">
-                {communities.map((c) => {
-                  const open = expanded.has(c.community);
-                  return (
-                    <li key={communityKey(c.community)}>
-                      <button
-                        type="button"
-                        className={styles.community}
-                        aria-expanded={open}
-                        onClick={() => toggleCommunity(c.community)}
-                        onKeyDown={(event) => {
-                          if (event.key !== "Enter") return;
-                          event.preventDefault();
-                          toggleCommunity(c.community);
-                        }}
-                      >
-                        {`${open ? "Collapse" : "Expand"} ${c.label} `}
-                        <span className={styles.count}>({plural(c.size, "node", "nodes")})</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+          <div className={styles.body}>
+            <GraphCanvas
+              view={shown}
+              positions={positions}
+              onNodeClick={onNodeClick}
+              highlight={highlight}
+            />
+            <div className={styles.side}>
+              {collapsed && (
+                <ul className={styles.communities} aria-label="Communities">
+                  {communities.map((c) => {
+                    const open = expanded.has(c.community);
+                    return (
+                      <li key={communityKey(c.community)}>
+                        <button
+                          type="button"
+                          className={styles.community}
+                          aria-expanded={open}
+                          onClick={() => toggleCommunity(c.community)}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Enter") return;
+                            event.preventDefault();
+                            toggleCommunity(c.community);
+                          }}
+                        >
+                          {`${open ? "Collapse" : "Expand"} ${c.label} `}
+                          <span className={styles.count}>({plural(c.size, "node", "nodes")})</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {hood === null ? (
+                <ReportPanel report={data.report} reportOmitted={data.reportOmitted} />
+              ) : (
+                <NodePanel
+                  fullName={fullName}
+                  sha={sha}
+                  node={{ id: hood.node, ...model.graph.getNodeAttributes(hood.node) }}
+                  incoming={panelRelations(model, hood.incoming)}
+                  outgoing={panelRelations(model, hood.outgoing)}
+                  onFocusNode={focusNode}
+                  onClear={clearFocus}
+                />
+              )}
+            </div>
           </div>
         </>
       )}
