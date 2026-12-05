@@ -41,8 +41,48 @@ export type InstallationCredentials = InstallationCredentialsRow;
 /** The repository fields minting needs. */
 export type TokenRepository = Pick<RepositoryRow, "id" | "installation_id" | "full_name">;
 
+/** The production GitHub API origin; every call goes here unless D-44 applies. */
 export const GITHUB_API_ORIGIN = "https://api.github.com";
 export const GITHUB_API_VERSION = "2022-11-28";
+
+/**
+ * D-44 (S-229): the one environment variable that can move the GitHub API
+ * origin, so the E2E suite can point the panel at its local stub
+ * (`tests/e2e/github-stub.ts`). It is honoured only for a loopback `http`
+ * origin; see `loopbackApiOrigin`.
+ */
+export const GITHUB_API_ORIGIN_ENV = "GITHUB_API_LOOPBACK_ORIGIN";
+
+/**
+ * Exactly `http://127.0.0.1` or `http://localhost`, with an optional port
+ * written without leading zeros. Matched on the raw string, never through
+ * `new URL()`, which would normalise `127.1`, upper case or a trailing `/`
+ * into something that looks accepted. No userinfo, path, query, fragment,
+ * IPv6 or surrounding whitespace can pass.
+ */
+const LOOPBACK_ORIGIN_RE = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::([1-9][0-9]{0,4}))?$/;
+
+/** `value` when it is a loopback `http` origin with a port in 1…65535, else null (D-44). */
+export function loopbackApiOrigin(value: string | undefined): string | null {
+  if (value === undefined) return null;
+  const m = LOOPBACK_ORIGIN_RE.exec(value);
+  if (!m) return null;
+  if (m[1] !== undefined && Number(m[1]) > 65_535) return null;
+  return value;
+}
+
+/**
+ * The GitHub API origin for this call: the D-44 loopback override when
+ * `GITHUB_API_LOOPBACK_ORIGIN` holds an accepted value, otherwise
+ * `https://api.github.com`. Any other value is ignored, so configuration can
+ * never send the App JWT or an installation token to another host (DF-35).
+ * There is no `NODE_ENV` check, because the E2E server runs `next start`
+ * (D-44); a loopback origin only ever reaches the machine itself.
+ * Read per call, so a test can change the environment.
+ */
+export function githubApiOrigin(env: Record<string, string | undefined> = process.env): string {
+  return loopbackApiOrigin(env[GITHUB_API_ORIGIN_ENV]) ?? GITHUB_API_ORIGIN;
+}
 /** Refresh a cached token when `now ≥ expires_at − 300 s` (DF-13). */
 export const TOKEN_REFRESH_MARGIN_MS = 300_000;
 /** The key cache expires at `now − fetchedAt ≥ 1 h` (RF-12 boundary for S-220). */
@@ -249,7 +289,7 @@ export function createAppTokenProvider(deps: AppTokenDeps): AppTokenProvider {
           "X-GitHub-Api-Version": GITHUB_API_VERSION,
         },
         body,
-        // Never follow a redirect: the JWT must not leave api.github.com.
+        // Never follow a redirect: the JWT must not leave the API origin.
         redirect: "manual",
         signal,
       });
@@ -282,7 +322,7 @@ export function createAppTokenProvider(deps: AppTokenDeps): AppTokenProvider {
     const key = await keyFor(arn);
     const jwt = buildAppJwt(key, appId, now());
     const raw = await post(
-      `${GITHUB_API_ORIGIN}/app/installations/${iid}/access_tokens`,
+      `${githubApiOrigin()}/app/installations/${iid}/access_tokens`,
       jwt,
       mintRequestBody(name),
     );
