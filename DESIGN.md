@@ -31,6 +31,7 @@
 | 1.23    | 2026-12-03 | Merged `main` (Control Tower Wave B, DESIGN 1.16–1.21) into the repo-knowledge Wave B branch (PR #549). The repository-page row, first numbered 1.16, is now 1.22; its sections moved from §3.11 Tabs and §3.12 Artifact State to **§3.15 Tabs** and **§3.16 Artifact State**, after main's §3.11–§3.14. Point-in-time fidelity reports keep the old numbers. |
 | 1.24    | 2026-12-04 | Added the **Field guide tab** (Story S-226 / issue #520, PRD `repo-knowledge-views`; D-07, D-11, D-21, D-35, D-38, D-40, D-42). New **§3.17 Staleness Label**: the line `Updated {n} days ago · {m} commits behind` in mono 12px `--muted`. The warning treatment uses `--st-timeout` plus a filled Warning icon and a `Stale` tag, so it is never colour alone. The singular is `1 day` / `1 commit`, zero stays plural, and the `title` gives the guide commit date in the §7.1 UTC form. The server's flag drives the treatment and the label never re-derives the rule. **§5.6.1** Field guide is no longer the Wave B placeholder: it has a header strip (short SHA linked to the commit, the guide commit date, the label, and "Open full screen" through the opener) over the sandboxed frame, which mounts only while the tab is shown. The frame is full content width and the viewport height minus the page chrome, and it scrolls inside. Once the capability expires, a dashed panel with **Reload** replaces it. **§11.2** lists `StalenessLabel`. No new token. Dark values only (D-21). `pending` stays in §3.16 until S-227. | developer |
 | 1.25    | 2026-12-05 | Field guide tab wording fix (S-226 / issue #520, PR #564; D-40, D-48). §5.6.1 header strip: the date is labelled `guide committed {date}` and is the guide folder's own commit date, not HEAD's, because HEAD's date would need a read D-40 forbids. No token, component or layout change; the code already did this. | technical-writer |
+| 1.26    | 2026-12-05 | Added the **Dependency graph viewer** (Story S-227 / issue #521, PRD `repo-knowledge-views`; D-20, D-21, D-26, D-40, D-42, D-46). New **§2.10 Colors — Dependency graph**: nine tokens, dark values only, as plain hex because sigma's WebGL parser reads hex, `rgb(a)` and named colours only — nodes by `file_type` (`--graph-node-code`, `-rationale`, `-concept`, `-other`), edges by `confidence` (`--graph-edge-extracted`, `-inferred`, `-ambiguous`), and `--graph-focus`/`--graph-dim` for S-228's neighbourhood view. Dashed and dotted edges (DF-33): sigma 4 draws solid lines only, so INFERRED and AMBIGUOUS are told apart by their own token and a thinner width; the dash stays recorded for a later edge program. **§5.6.1 Dependency graph**: header strip (short SHA, commit date, `graphify {version}`), community view above 1,500 nodes with the keyboard community list, "Expand all"/"Group by community", canvas beside the list, footer with node/link counts and dropped links, the empty graph, and the on-demand load (D-40). **§3.16**: the Wave B `pending` variant is removed (D-42), and `error` takes an optional `onRetry` for a browser-fetched artifact. **§11.2** lists `GraphViewer` and `GraphTab`. | developer |
 
 ---
 
@@ -208,6 +209,32 @@ These are NOT in the Nocturne DS stylesheet — defined per-page in the prototyp
 | `--shadow-sm` | `0 0 0 1px #3f424d` | Cards, subtle elevation |
 | `--shadow-md` | `0 0 0 1px #595d6c, 0 6px 18px rgba(0,0,0,0.55)` | Dropdowns |
 | `--shadow-lg` | `0 0 0 1px #9397ab, 0 16px 40px rgba(0,0,0,0.65)` | Dialogs, prototype cards |
+
+### 2.10 Colors — Dependency graph
+
+The graph viewer's colours (S-227, FR-21; spec §10). Dark values only (D-21). They are
+plain hex — 8 digits where alpha is needed — and never `var()` or `color-mix()`,
+because the viewer reads them at runtime and hands them to sigma, whose WebGL colour
+parser reads hex, `rgb(a)` and named colours only. No graph code holds a colour
+literal (TC-227-20).
+
+| Token | Value | Usage |
+|-------|-------|-------|
+| `--graph-node-code` | `#7fa6e6` | Node with `file_type` `code` |
+| `--graph-node-rationale` | `#c98fd3` | Node with `file_type` `rationale` |
+| `--graph-node-concept` | `#6fc0b0` | Node with `file_type` `concept` |
+| `--graph-node-other` | `#9397ab` | Any other `file_type` (matched exactly, lower case: `CODE` is other) |
+| `--graph-edge-extracted` | `#e9e9ed38` | `EXTRACTED` edge, and every aggregated community edge; widest |
+| `--graph-edge-inferred` | `#b5abfc80` | `INFERRED` edge (intended dashed); thinner |
+| `--graph-edge-ambiguous` | `#d1a45e80` | `AMBIGUOUS` or unknown confidence (intended dotted); thinnest |
+| `--graph-focus` | `#f5f4ff` | Focused node and its 1-hop neighbourhood (S-228) |
+| `--graph-dim` | `#e9e9ed1f` | Everything outside the focus (S-228) |
+
+A super-node takes its members' most common `file_type` colour. **Dashes (DF-33):**
+sigma 4's WebGL edge programs draw solid lines only, so INFERRED and AMBIGUOUS are
+told apart by their own token and a thinner width (1 · 0.7 · 0.45), not by a dash
+pattern. The intended dash is kept in the mapping (`lib/graph/color.ts`) for a later
+custom edge program.
 
 ---
 
@@ -470,8 +497,10 @@ artifact tab (Field guide, Dependency graph). Every variant is a column with a
 | `too-large` | `status` | dashed `--rule` | "Too large to show" | `15.0 MiB (15,728,641 bytes)`: one decimal in MiB, then the exact count; the limit when known. |
 | `unsupported` | `status` | dashed `--rule` | "Unsupported format" | "Found schema version {found}; this panel supports version(s) {list}." |
 | `malformed` | `status` | dashed `--rule` | "Could not read this file" | "Validation failed at {path}" (`the document root` for an empty path). |
-| `error` | `alert` | `1px solid` `--st-fail` at 45%, background `--st-fail` at 6% | "Could not load" | One plain sentence, a secondary `sm` **Retry** button (re-runs the server render) and the stable code in `--faint` `10.5px` mono `<small>`. |
-| `pending` | `status` | dashed `--rule` | "{Artifact} viewer not available yet" | Wave B only: the short HEAD SHA and "The viewer ships in a later release." S-226/S-227 remove it. |
+| `error` | `alert` | `1px solid` `--st-fail` at 45%, background `--st-fail` at 6% | "Could not load" | One plain sentence, a secondary `sm` **Retry** button and the stable code in `--faint` `10.5px` mono `<small>`. Retry re-runs the server render, or calls `onRetry` when the artifact was fetched in the browser (the Dependency graph tab). |
+
+Wave B's sixth variant, the `pending` placeholder for a viewer not built yet, was
+removed in S-227 once both viewers shipped (D-42).
 
 `not-present` and `error` never share a heading or a role, so "nothing there" is
 never read as "could not look" (AC-2). Every value renders as text.
@@ -722,9 +751,36 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
     capability.
   - **Other states:** `not-present` when the guide folder has no commit, and `error` with
     Retry when HEAD, staleness or the capability key fails.
-- **Dependency graph:** an `ArtifactState` (§3.16). It is `pending` once the default
-  branch's HEAD resolves and `error` with its code when GitHub or the credentials fail.
-  The viewer (S-227) adds its own section here.
+- **Dependency graph (S-227):** the page passes only the HEAD SHA; the tab requests
+  `/api/repositories/{id}/graph/{sha}` from the browser the first time it is shown
+  (on load for `?tab=graph`) and keeps the answer for the page view (D-40). The viewer
+  loads with a dynamic import on this tab only (D-26). While the request runs, a
+  dashed `--rule` panel reads "Loading the dependency graph…".
+  - **Header strip:** as on Field guide — the short SHA linked to the commit, then
+    `committed {date}` (§7.1 UTC) and `graphify {version}` when the file names one, in
+    `12px --faint` mono.
+  - **Controls:** above 1,500 nodes the view opens on communities and **Expand all**
+    (secondary `sm`) is disabled, with a `title` saying to expand one at a time; next
+    to it `{n} communities · select one to expand it`. At 1,500 or fewer it opens on
+    the full graph with **Group by community**; grouped, **Expand all** is enabled
+    and returns to the full graph.
+  - **Canvas:** sigma (WebGL) in a `1px --rule` box on `--color-bg`, radius `10px`,
+    height `calc(100dvh - 300px)` with a `360px` floor, colours from §2.10. A super-node
+    is sized by its member count and labelled `{label} ({n})` with its highest-degree
+    member's label; clicking it expands the community. The canvas is torn down while
+    another tab is shown and comes back at its cached layout.
+  - **Community list:** beside the canvas, a `240px` scrolling list labelled
+    "Communities", one button per community (`Expand {label} ({n} nodes)` or
+    `Collapse …` once open), `12px` text, `--color-surface` on hover, a `2px
+    --color-accent` focus ring; Enter or click toggles it. This is the keyboard path.
+  - **Footer:** `{n} nodes · {m} links` in `12px --faint` mono, then, only when some
+    were dropped, `{k} links dropped (missing endpoint)` in `--st-timeout`.
+  - **States:** an empty graph reads "This graph has no nodes." in the dashed panel,
+    with no canvas. Route errors use §3.16: `not-present` for a missing
+    `docs/graph/graph.json`, `too-large`, `unsupported`, `malformed`, and `error` with
+    its code (`GRAPH_NOT_FOUND`, `GRAPH_UNAUTHORIZED`, `GRAPH_UPSTREAM`,
+    `GRAPH_INTERNAL`, `HTTP_{status}`, `GRAPH_NETWORK`) whose Retry fetches again. A
+    HEAD failure is `error` with its code, retried by re-rendering the page.
 - **Agent activity:** the §5.2a run table with the Agent column, newest 25, inside an
   `overflow-x: auto` container (which is also the positioning context for the table's
   visually hidden header cell). The table has a `980px` floor so the flexible
@@ -1439,7 +1495,9 @@ The prototype maps cleanly to a small component set:
 | `HierarchyRow` (§3.12) | name, header, children (none = leaf), open, defaultOpen, onOpenChange |
 | `NotReported` (§3.13) | what (optional qualifier: `reason`, `title`) |
 | `Tabs` | label, idPrefix, items: {id, label, panel}[], selected, onSelect (§3.15) |
-| `ArtifactState` | variant (not-present/too-large/unsupported/malformed/error/pending) + its fields (§3.16) |
+| `ArtifactState` | variant (not-present/too-large/unsupported/malformed/error) + its fields; `onRetry` on `error` (§3.16) |
+| `GraphTab` | state `ready` (repoId, fullName, sha) or `error` (code) (§5.6.1) |
+| `GraphViewer` | repoId, fullName, data (the graph route's 200 body), createWorker (§5.6.1, §2.10) |
 | `StalenessLabel` | ageDays, commitsBehind, warning, committedAt (§3.17) |
 
 ### 11.3 Key Behavioral Contracts
