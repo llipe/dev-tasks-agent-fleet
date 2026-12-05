@@ -98,6 +98,46 @@ describe("RKV TC-228-03 regex characters are literal; no hits", () => {
   });
 });
 
+describe("RKV TC-228-03 more regex syntax and hostile query sizes", () => {
+  const items = entries(["a+b", "x|y", "q?", "{1,2}", "f(x)", "(a+)+$", "aaaa", "a.b"]);
+
+  it.each([
+    ["+", ["a+b", "(a+)+$"]],
+    ["|", ["x|y"]],
+    ["?", ["q?"]],
+    ["{", ["{1,2}"]],
+    [")", ["f(x)", "(a+)+$"]],
+    ["(a+)+$", ["(a+)+$"]],
+    ["a|aaaa", []],
+    ["[^]", []],
+  ])("RKV TC-228-03 %j matches literally", (q, expected) => {
+    expect(labelsOf(searchLabels(items, q))).toEqual(expected);
+  });
+
+  it("RKV TC-228-03 a 1,000,000-character query returns [] without throwing", () => {
+    const index = createSearchIndex(entries(Array.from({ length: 6_000 }, (_, i) => `a${i}`)));
+    const huge = "a".repeat(1_000_000);
+    expect(() => index.search(huge)).not.toThrow();
+    expect(index.search(huge)).toEqual([]);
+    expect(index.search("(".repeat(100_000))).toEqual([]);
+  });
+
+  it("RKV TC-228-03 a query longer than every label matches nothing; equal to a label matches it", () => {
+    expect(searchLabels(items, "a.b!")).toEqual([]);
+    expect(labelsOf(searchLabels(items, "A.B"))).toEqual(["a.b"]);
+  });
+
+  it("RKV TC-228-03 a whitespace-only query of any length has no results", () => {
+    expect(searchLabels(items, " ".repeat(100_000))).toEqual([]);
+    expect(searchLabels(items, "\t\n\u00A0")).toEqual([]);
+  });
+
+  it("RKV TC-228-03 a non-positive limit has no results", () => {
+    expect(searchLabels(items, "a", 0)).toEqual([]);
+    expect(searchLabels(items, "a", -1)).toEqual([]);
+  });
+});
+
 describe("RKV TC-228-04 locale-independent case folding", () => {
   const items = entries(["Éclair", "éclair", "İstanbul", "istanbul"]);
 

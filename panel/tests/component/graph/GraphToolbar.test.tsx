@@ -173,3 +173,37 @@ describe("RKV TC-228-10 filter controls", () => {
     expect(next.showUncertain).toBe(true);
   });
 });
+
+describe("RKV TC-228-05 option activation and hostile labels", () => {
+  it.each(["Enter", " "])("RKV TC-228-05 %j on an option selects it", (key) => {
+    const p = setup();
+    fireEvent.change(searchBox(), { target: { value: "read" } });
+    const option = screen.getByRole("option", { name: "readArtifact" });
+    fireEvent.keyDown(option, { key });
+    expect(p.onSelectNode).toHaveBeenCalledWith("n1");
+  });
+
+  it("RKV TC-228-05 any other key on an option does nothing", () => {
+    const p = setup();
+    fireEvent.change(searchBox(), { target: { value: "read" } });
+    fireEvent.keyDown(screen.getByRole("option", { name: "readArtifact" }), { key: "a" });
+    expect(p.onSelectNode).not.toHaveBeenCalled();
+  });
+
+  it("RKV TC-228-03 a hostile label is a result as text, never markup", () => {
+    const hostile = createSearchIndex([
+      { key: "h", label: '<img src=x onerror="alert(1)"><script>alert(1)</script>' },
+    ]);
+    setup({ search: (q) => hostile.search(q) });
+    fireEvent.change(searchBox(), { target: { value: "<img" } });
+    const listbox = screen.getByRole("listbox");
+    expect(listbox.querySelector("img, script")).toBeNull();
+    expect(within(listbox).getByRole("option")).toHaveTextContent("<script>alert(1)</script>");
+  });
+
+  it("RKV TC-228-03 a 100,000-character query renders the no-match message", () => {
+    setup();
+    fireEvent.change(searchBox(), { target: { value: "x".repeat(100_000) } });
+    expect(screen.getByText("No matching nodes.")).toBeInTheDocument();
+  });
+});

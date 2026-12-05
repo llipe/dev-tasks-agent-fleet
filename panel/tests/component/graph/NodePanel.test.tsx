@@ -144,6 +144,28 @@ describe("RKV TC-228-17 hostile source_file values stay on github.com", () => {
     },
   );
 
+  it.each([
+    "%2e%2e/%2e%2e/x",
+    "..\\..\\x",
+    "\\\\evil.example\\x",
+    "JaVaScRiPt:alert(1)",
+    "data:text/html,hi",
+    "a\r\nb#c?d",
+  ])("RKV TC-228-17 %j: the parser keeps the href as built, under the blob prefix", (file) => {
+    render(<NodePanel {...props({ node: { ...props().node, source_file: file } })} />);
+    const href = screen.getByRole("link", { name: /view source on github/i }).getAttribute("href")!;
+    const url = new URL(href);
+    expect(url.href).toBe(href);
+    expect(url.origin).toBe("https://github.com");
+    expect(url.pathname.startsWith(`/llipe/riel/blob/${SHA}/`)).toBe(true);
+    expect(url.search).toBe("");
+  });
+
+  it.each(["../x", "a/../../x"])("RKV TC-228-17 %j: no link at all", (file) => {
+    render(<NodePanel {...props({ node: { ...props().node, source_file: file } })} />);
+    expect(screen.queryByRole("link", { name: /view source on github/i })).toBeNull();
+  });
+
   it("RKV TC-228-17 hostile labels render as text", () => {
     render(
       <NodePanel

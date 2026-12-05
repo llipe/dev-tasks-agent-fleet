@@ -372,3 +372,85 @@ describe("RKV TC-228-23 layout at the 1,024 px minimum (D-35, static CSS)", () =
     expect(rule("panel")).toMatch(/overflow-y:\s*auto/);
   });
 });
+
+describe("RKV TC-228-08 focus and filter interplay", () => {
+  const names = (label: RegExp) =>
+    within(screen.getByRole("list", { name: label }))
+      .queryAllByRole("button")
+      .map((b) => b.textContent);
+
+  it("RKV TC-228-08 deselecting a relation keeps the focus and shrinks both lists", async () => {
+    viewer();
+    await ready();
+    searchAndPick("readArtifact");
+    fireEvent.click(screen.getByRole("checkbox", { name: "calls" }));
+    expect(within(nodePanel()!).getByRole("heading", { name: "readArtifact" })).toBeInTheDocument();
+    expect(names(/outgoing/i)).toEqual(["imports Alpha"]);
+    expect(names(/incoming/i)).toEqual(["uses Delta"]);
+    await waitFor(() => expect(lastSigma().graph.hasEdge("l1")).toBe(false));
+    for (const k of ["n", "a", "d"]) expect(reducedNode(k).color, k).toBe(FOCUS);
+    for (const k of ["b", "c"]) expect(reducedNode(k).color, k).toBe(DIM);
+  });
+
+  it("RKV TC-228-08 hiding a neighbour's file_type keeps the focus and drops that neighbour", async () => {
+    const g = doc();
+    g.nodes[1] = { ...g.nodes[1]!, file_type: "rationale" }; // Alpha
+    viewer(data(g));
+    await ready();
+    searchAndPick("readArtifact");
+    expect(names(/outgoing/i)).toEqual(["imports Alpha", "calls Beta"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "rationale" }));
+    expect(nodePanel()).not.toBeNull();
+    expect(names(/outgoing/i)).toEqual(["calls Beta"]);
+    await waitFor(() => expect(lastSigma().graph.hasNode("a")).toBe(false));
+    expect(reducedNode("n").color).toBe(FOCUS);
+  });
+
+  it("RKV TC-228-08 a filter that clears the focus restores every reducer; re-selecting does not refocus", async () => {
+    viewer();
+    await ready();
+    const before = Object.fromEntries(
+      lastSigma()
+        .graph.nodes()
+        .filter((k) => k !== "ext")
+        .map((k) => [k, reducedNode(k)]),
+    );
+    searchAndPick("react");
+    expect(reducedNode("n").color).toBe(DIM);
+    const concept = screen.getByRole("checkbox", { name: "concept" });
+    fireEvent.click(concept);
+    await waitFor(() => expect(lastSigma().graph.hasNode("ext")).toBe(false));
+    for (const k of Object.keys(before)) expect(reducedNode(k), k).toEqual(before[k]);
+    fireEvent.click(concept);
+    await waitFor(() => expect(lastSigma().graph.hasNode("ext")).toBe(true));
+    expect(nodePanel()).toBeNull();
+    expect(reportPanel()).not.toBeNull();
+    expect(reducedNode("ext").color).not.toBe(FOCUS);
+  });
+
+  it("RKV TC-228-08 a hidden node is not offered by search", async () => {
+    viewer();
+    await ready();
+    fireEvent.click(screen.getByRole("checkbox", { name: "concept" }));
+    fireEvent.change(searchBox(), { target: { value: "react" } });
+    expect(screen.queryByRole("option", { name: "react" })).toBeNull();
+    fireEvent.keyDown(searchBox(), { key: "ArrowDown" });
+    fireEvent.keyDown(searchBox(), { key: "Enter" });
+    expect(nodePanel()).toBeNull();
+  });
+});
+
+describe("RKV TC-228-11 the Clear focus button", () => {
+  it("RKV TC-228-11 Clear focus empties the panel, restores the reducers and focuses search", async () => {
+    viewer();
+    await ready();
+    const before = reducedNode("z");
+    searchAndPick("readArtifact");
+    expect(reducedNode("z").color).toBe(DIM);
+    fireEvent.click(within(nodePanel()!).getByRole("button", { name: "Clear focus" }));
+    expect(nodePanel()).toBeNull();
+    expect(reportPanel()).not.toBeNull();
+    expect(reducedNode("z")).toEqual(before);
+    expect(document.activeElement).toBe(searchBox());
+  });
+});
