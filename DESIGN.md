@@ -32,6 +32,7 @@
 | 1.24    | 2026-12-04 | Added the **Field guide tab** (Story S-226 / issue #520, PRD `repo-knowledge-views`; D-07, D-11, D-21, D-35, D-38, D-40, D-42). New **§3.17 Staleness Label**: the line `Updated {n} days ago · {m} commits behind` in mono 12px `--muted`. The warning treatment uses `--st-timeout` plus a filled Warning icon and a `Stale` tag, so it is never colour alone. The singular is `1 day` / `1 commit`, zero stays plural, and the `title` gives the guide commit date in the §7.1 UTC form. The server's flag drives the treatment and the label never re-derives the rule. **§5.6.1** Field guide is no longer the Wave B placeholder: it has a header strip (short SHA linked to the commit, the guide commit date, the label, and "Open full screen" through the opener) over the sandboxed frame, which mounts only while the tab is shown. The frame is full content width and the viewport height minus the page chrome, and it scrolls inside. Once the capability expires, a dashed panel with **Reload** replaces it. **§11.2** lists `StalenessLabel`. No new token. Dark values only (D-21). `pending` stays in §3.16 until S-227. | developer |
 | 1.25    | 2026-12-05 | Field guide tab wording fix (S-226 / issue #520, PR #564; D-40, D-48). §5.6.1 header strip: the date is labelled `guide committed {date}` and is the guide folder's own commit date, not HEAD's, because HEAD's date would need a read D-40 forbids. No token, component or layout change; the code already did this. | technical-writer |
 | 1.26    | 2026-12-05 | Added the **Dependency graph viewer** (Story S-227 / issue #521, PRD `repo-knowledge-views`; D-20, D-21, D-26, D-40, D-42, D-46). New **§2.10 Colors — Dependency graph**: nine tokens, dark values only, as plain hex because sigma's WebGL parser reads hex, `rgb(a)` and named colours only — nodes by `file_type` (`--graph-node-code`, `-rationale`, `-concept`, `-other`), edges by `confidence` (`--graph-edge-extracted`, `-inferred`, `-ambiguous`), and `--graph-focus`/`--graph-dim` for S-228's neighbourhood view. Dashed and dotted edges (DF-33): sigma 4 draws solid lines only, so INFERRED and AMBIGUOUS are told apart by their own token and a thinner width; the dash stays recorded for a later edge program. **§5.6.1 Dependency graph**: header strip (short SHA, commit date, `graphify {version}`), community view above 1,500 nodes with the keyboard community list, "Expand all"/"Group by community", canvas beside the list, footer with node/link counts and dropped links, the empty graph, and the on-demand load (D-40). **§3.16**: the Wave B `pending` variant is removed (D-42), and `error` takes an optional `onRetry` for a browser-fetched artifact. **§11.2** lists `GraphViewer` and `GraphTab`. | developer |
+| 1.27    | 2026-12-05 | Dependency graph wording fixes (S-227 / issue #521, PR #570), verified against the code; no token, component or layout change. **§5.6.1**: the community list is shown only in the community view (above 1,500 nodes, or after "Group by community"), not on the full graph; the route error codes list adds `GRAPH_RESPONSE_INVALID` (a 200 that is not a graph envelope, `panel/lib/knowledge/graph-client.ts`). | technical-writer |
 
 ---
 
@@ -769,7 +770,7 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
     is sized by its member count and labelled `{label} ({n})` with its highest-degree
     member's label; clicking it expands the community. The canvas is torn down while
     another tab is shown and comes back at its cached layout.
-  - **Community list:** beside the canvas, a `240px` scrolling list labelled
+  - **Community list:** shown only in the community view (above 1,500 nodes, or after **Group by community**), beside the canvas, a `240px` scrolling list labelled
     "Communities", one button per community (`Expand {label} ({n} nodes)` or
     `Collapse …` once open), `12px` text, `--color-surface` on hover, a `2px
     --color-accent` focus ring; Enter or click toggles it. This is the keyboard path.
@@ -779,7 +780,7 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
     with no canvas. Route errors use §3.16: `not-present` for a missing
     `docs/graph/graph.json`, `too-large`, `unsupported`, `malformed`, and `error` with
     its code (`GRAPH_NOT_FOUND`, `GRAPH_UNAUTHORIZED`, `GRAPH_UPSTREAM`,
-    `GRAPH_INTERNAL`, `HTTP_{status}`, `GRAPH_NETWORK`) whose Retry fetches again. A
+    `GRAPH_INTERNAL`, `HTTP_{status}`, `GRAPH_NETWORK`, `GRAPH_RESPONSE_INVALID`) whose Retry fetches again. A
     HEAD failure is `error` with its code, retried by re-rendering the page.
 - **Agent activity:** the §5.2a run table with the Agent column, newest 25, inside an
   `overflow-x: auto` container (which is also the positioning context for the table's
