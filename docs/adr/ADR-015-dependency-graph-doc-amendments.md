@@ -33,11 +33,11 @@ S-227 ships the Dependency graph tab and changes the graph route. Three parts of
 
 - Positive: the guideline matches the route, the tab and the `panel/package.json` pins. The degraded report rule is written in one place.
 - Negative: none for runtime. This is documentation only.
-- Follow-up (not in this change, flagged to the product owner): `docs/tech.md` §16 front-end pins for `next`, `react`, `ajv`, `@supabase/supabase-js` and `playwright` disagree with `panel/package.json`. They predate S-227 and are not rewritten here. The Graph tab's header strip and report side panel (S-228) are not yet built.
+- Follow-up (not in this change, flagged to the product owner): `docs/tech.md` §16 front-end pins for `next`, `react`, `ajv`, `@supabase/supabase-js` and `playwright` disagree with `panel/package.json`. They predate S-227 and are not rewritten here. The Graph tab's report side panel (S-228) is not yet built. The header strip is built (S-227, story AC8): the short SHA linked to the commit, the `committedAt` commit date, and `graphify {version}` when the document names one (`panel/components/graph/GraphViewer.tsx`).
 
 ## Related
 
 - Requirements: [`docs/requirements/prd-repo-knowledge-views.md`](../requirements/prd-repo-knowledge-views.md) (issue #521 / S-227)
-- Workstream: [`workstream/decisions-repo-knowledge-views.md`](../../workstream/decisions-repo-knowledge-views.md) (D-20, D-26, D-40, D-41, D-42, D-46, D-48); [`workstream/planner-state-repo-knowledge-views-wave-c.md`](../../workstream/planner-state-repo-knowledge-views-wave-c.md) (G-31); [`workstream/specification-prd-repo-knowledge-views.md`](../../workstream/specification-prd-repo-knowledge-views.md) §5.1, §6.2, §8.5
+- Workstream: [`workstream/decisions-repo-knowledge-views.md`](../../workstream/decisions-repo-knowledge-views.md) (D-20, D-26, D-40, D-41, D-42, D-46); [`workstream/planner-state-repo-knowledge-views-wave-c.md`](../../workstream/planner-state-repo-knowledge-views-wave-c.md) (G-31); [`workstream/specification-prd-repo-knowledge-views.md`](../../workstream/specification-prd-repo-knowledge-views.md) §5.1, §6.2, §8.5
 - Code: `panel/lib/knowledge/graph.ts`, `panel/app/api/repositories/[id]/graph/[sha]/route.ts`, `panel/lib/github/app-token.ts`, `panel/components/repositories/GraphTab.tsx`, `panel/components/graph/GraphCanvas.tsx`, `panel/lib/graph/model.ts`, `panel/package.json`
 - Docs updated: [`docs/tech.md`](../tech.md) (1.78), [`DESIGN.md`](../../DESIGN.md) (1.27)
