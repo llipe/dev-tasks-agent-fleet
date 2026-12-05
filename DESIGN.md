@@ -34,6 +34,7 @@
 | 1.26    | 2026-12-05 | Added the **Dependency graph viewer** (Story S-227 / issue #521, PRD `repo-knowledge-views`; D-20, D-21, D-26, D-40, D-42, D-46). New **§2.10 Colors — Dependency graph**: nine tokens, dark values only, as plain hex because sigma's WebGL parser reads hex, `rgb(a)` and named colours only — nodes by `file_type` (`--graph-node-code`, `-rationale`, `-concept`, `-other`), edges by `confidence` (`--graph-edge-extracted`, `-inferred`, `-ambiguous`), and `--graph-focus`/`--graph-dim` for S-228's neighbourhood view. Dashed and dotted edges (DF-33): sigma 4 draws solid lines only, so INFERRED and AMBIGUOUS are told apart by their own token and a thinner width; the dash stays recorded for a later edge program. **§5.6.1 Dependency graph**: header strip (short SHA, commit date, `graphify {version}`), community view above 1,500 nodes with the keyboard community list, "Expand all"/"Group by community", canvas beside the list, footer with node/link counts and dropped links, the empty graph, and the on-demand load (D-40). **§3.16**: the Wave B `pending` variant is removed (D-42), and `error` takes an optional `onRetry` for a browser-fetched artifact. **§11.2** lists `GraphViewer` and `GraphTab`. | developer |
 | 1.27    | 2026-12-05 | Dependency graph wording fixes (S-227 / issue #521, PR #570), verified against the code; no token, component or layout change. **§5.6.1**: the community list is shown only in the community view (above 1,500 nodes, or after "Group by community"), not on the full graph; the route error codes list adds `GRAPH_RESPONSE_INVALID` (a 200 that is not a graph envelope, `panel/lib/knowledge/graph-client.ts`). | technical-writer |
 | 1.28    | 2026-12-05 | Added the **Dependency graph interactions** (Story S-228 / issue #522, PRD `repo-knowledge-views`; FR-18, FR-20; D-35, D-41, D-46). **§5.6.1 Dependency graph**: a toolbar row (search combobox with the `/` shortcut, `File type` and `Relation` multi-select disclosures, the INFERRED/AMBIGUOUS Toggle, off by default); focus with `--graph-focus`/`--graph-dim` and Esc; a `280px` side column beside the canvas holding the community list and either the node panel (label, source link, Incoming/Outgoing relation buttons) or the report panel (Markdown with raw HTML as text, safe links only, images as alt text, three "no report" messages). The canvas height becomes `calc(100dvh - 340px)` for the toolbar row. **§11.2** lists `GraphToolbar`, `NodePanel`, `ReportPanel`. No new token. Dark values only (D-21). | developer |
+| 1.29    | 2026-12-05 | Dependency graph interactions wording fixes (S-228 / issue #522, PR #571), verified against `panel/components/graph/*.tsx` and `panel/lib/graph/*.ts`; no token, component or layout change. **§5.6.1**: `/` is ignored in an input, textarea, select or contenteditable element and with Ctrl, Meta or Alt; Esc closes an open result list before it clears the focus; the node panel's meta line reads `(no file type)` for an empty `file_type` and omits `· {source_file}` for an empty path; the no-source message is for a node with no linkable source (external, or a `..` path), not only an external node; code is mono, and only code blocks sit on `--color-surface`. Recorded in [ADR-016](docs/adr/ADR-016-dependency-graph-interactions-doc-amendments.md). | technical-writer |
 
 ---
 
@@ -767,7 +768,8 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
       listbox floats below on `--color-surface`: at most 20 labels, prefix matches
       first, the active option tinted `--color-accent` at 22%. ArrowDown/ArrowUp move
       the active option, Enter or a click focuses that node. No hit shows "No matching
-      nodes." in `--muted`. `/` anywhere outside a text field moves focus here.
+      nodes." in `--muted`. `/` moves focus here unless focus is already in an input,
+      textarea, select or contenteditable element, or Ctrl, Meta or Alt is held.
     - **File type** and **Relation:** disclosures whose summary reads
       `File type · {selected} of {all}`. Each opens a floating checkbox list of the
       values present, sorted; an empty `file_type` reads "(no file type)".
@@ -780,7 +782,8 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
     community first. The node and its 1-hop neighbourhood (visible links only) take
     `--graph-focus` and keep their labels; everything else takes `--graph-dim` and
     loses its label. A neighbour still inside a collapsed community lights its
-    super-node. Esc clears the focus and returns keyboard focus to the search box.
+    super-node. Esc closes an open result list first; otherwise it clears the focus and
+    returns keyboard focus to the search box.
   - **Controls:** above 1,500 nodes the view opens on communities and **Expand all**
     (secondary `sm`) is disabled, with a `title` saying to expand one at a time; next
     to it `{n} communities · select one to expand it`. At 1,500 or fewer it opens on
@@ -798,15 +801,17 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
     `1px --rule` box, radius `10px`, `12.5px/1.55` body text that wraps anywhere, and
     scrolls inside.
     - **Node panel** ("Node details"): the label (`13.5px` heading), then
-      `{file_type} · {source_file}` in `11.5px --faint` mono, then "View source on
-      GitHub" in `--color-accent-300` (new tab, `noopener noreferrer`), or "This node
-      has no source file in the repository." for an external node. Then **Incoming
+      `{file_type} · {source_file}` in `11.5px --faint` mono (`(no file type)` for an
+      empty `file_type`; the `· {source_file}` part is omitted for an empty path), then
+      "View source on GitHub" in `--color-accent-300` (new tab, `noopener noreferrer`),
+      or "This node has no source file in the repository." when no link can be built: an
+      external node, or a path with a `..` segment. Then **Incoming
       ({n})** and **Outgoing ({n})**: one button per link, "{relation} {neighbour}",
       with ` ({confidence})` in `--faint` mono when it is not EXTRACTED, which focuses
       that neighbour. Empty lists read "No incoming relations." / "No outgoing
       relations.". A secondary `sm` **Clear focus** button ends the panel.
     - **Report panel** ("Graph report"): `GRAPH_REPORT.md` as Markdown (CommonMark, no
-      tables), headings at `13–14px`, code in mono on `--color-surface`, links in
+      tables), headings at `13–14px`, code in mono (code blocks on `--color-surface`), links in
       `--color-accent-300`. Raw HTML shows as text; only `http(s)` and `mailto` links
       stay links (new tab, `noopener noreferrer`), any other link is dotted-underlined
       text; an image shows its alt text in italic `--muted`. With no report the panel
