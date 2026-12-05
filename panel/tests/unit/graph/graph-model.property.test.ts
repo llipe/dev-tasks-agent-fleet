@@ -32,6 +32,8 @@ import { mulberry32, testSeed } from "../../helpers/prng";
 
 const SEED = testSeed(521_001);
 const ITERATIONS = Number(process.env.RT09_ITERATIONS ?? 120);
+// RT-09 timeout: 120 graphs took 6.2 s under CI coverage and 500 take 4.1–4.3 s locally; 30 s leaves headroom.
+const RT09_TIMEOUT_MS = 30_000;
 
 function oracle(doc: GraphDocument) {
   const community = new Map<string, number>();
@@ -51,7 +53,7 @@ function oracle(doc: GraphDocument) {
 }
 
 describe("RKV RT-09 viewer model and community view (seed 521001)", () => {
-  it("RKV RT-09 P1–P8 hold over seeded graphs", () => {
+  it("RKV RT-09 P1–P8 hold over seeded graphs", { timeout: RT09_TIMEOUT_MS }, () => {
     const rng = mulberry32(SEED);
     for (let i = 0; i < ITERATIONS; i++) {
       const graphSeed = Math.floor(rng() * 2 ** 31);
