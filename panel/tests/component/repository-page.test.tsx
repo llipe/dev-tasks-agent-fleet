@@ -296,13 +296,11 @@ describe("Agent activity (TC-225-08, -10, -11, -25)", () => {
 });
 
 describe("artifact tabs (TC-225-14, -17, -18; S-226)", () => {
-  it("RKV TC-226-25 Field guide renders the frame, never pending; Graph keeps its placeholder (S-227)", async () => {
+  it("RKV TC-226-25 Field guide renders the frame, never pending; the unopened Graph tab renders no state (S-227)", async () => {
     await renderPage();
     expect(panel("guide").querySelectorAll("iframe")).toHaveLength(1);
-    expect(panel("guide").querySelector('[data-variant="pending"]')).toBeNull();
-    const graph = within(panel("graph")).getByRole("status", { hidden: true });
-    expect(graph).toHaveAttribute("data-variant", "pending");
-    expect(graph).toHaveTextContent("0123456");
+    expect(document.querySelector('[data-variant="pending"]')).toBeNull();
+    expect(panel("graph").querySelector("[data-variant]")).toBeNull();
   });
 
   it("resolveHead and the runs read start before either resolves; staleness follows HEAD", async () => {
@@ -365,26 +363,20 @@ describe("artifact tabs (TC-225-14, -17, -18; S-226)", () => {
     expect(container.innerHTML).not.toContain("ghs_LEAKED_TOKEN");
   });
 
-  it("a guide folder with no commit → Field guide not-present naming index.html; Graph stays pending", async () => {
+  it("a guide folder with no commit → Field guide not-present naming index.html; Graph unaffected", async () => {
     r.staleness.mockRejectedValue(new NotPresentError());
     await renderPage();
     const guide = within(panel("guide")).getByRole("status");
     expect(guide).toHaveAttribute("data-variant", "not-present");
     expect(guide).toHaveTextContent("docs/field-guide/index.html");
-    expect(within(panel("graph")).getByRole("status", { hidden: true })).toHaveAttribute(
-      "data-variant",
-      "pending",
-    );
+    expect(panel("graph").querySelector("[data-variant]")).toBeNull();
   });
 
-  it("RKV TC-226-15 a staleness upstream failure → Field guide error; Graph stays pending", async () => {
+  it("RKV TC-226-15 a staleness upstream failure → Field guide error; Graph unaffected", async () => {
     r.staleness.mockRejectedValue(new UpstreamError("UPSTREAM_SERVER", 502));
     await renderPage();
     expect(within(panel("guide")).getByRole("alert")).toHaveTextContent("UPSTREAM_SERVER");
-    expect(within(panel("graph")).getByRole("status", { hidden: true })).toHaveAttribute(
-      "data-variant",
-      "pending",
-    );
+    expect(panel("graph").querySelector("[data-variant]")).toBeNull();
   });
 });
 
@@ -861,4 +853,51 @@ describe("RKV TC-226-13 remaining HEAD failures → error, never not-present", (
       expect(cap.signer?.mint.mock.calls.length ?? 0).toBe(0);
     },
   );
+});
+
+describe("RKV TC-227-28 the page reads no graph on the server (D-40)", () => {
+  let fetchSpy: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    // The Graph tab fetches in the browser; on `?tab=graph` it does so on mount.
+    fetchSpy = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetchSpy);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([{ tab: "guide" }, { tab: "graph" }, { tab: "activity" }, {}] as SearchParams[])(
+    "RKV TC-227-28 %j: only HEAD, staleness and runs are read; no graph read, no commit date",
+    async (query) => {
+      const html = renderToStaticMarkup(await page(ID, query));
+      expect(r.resolveHead).toHaveBeenCalledTimes(1);
+      expect(r.staleness).toHaveBeenCalledTimes(1);
+      expect(q.getFilteredRuns).toHaveBeenCalledTimes(1);
+      expect(r.readArtifact).not.toHaveBeenCalled();
+      expect(r.commitDate).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(html).not.toContain("schema_version");
+      expect(html).not.toContain("/graph/");
+    },
+  );
+
+  it("RKV TC-227-28 the Graph tab gets the server-resolved HEAD for its browser request", async () => {
+    await renderPage(ID, { tab: "graph" });
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    expect(String(fetchSpy.mock.calls[0]![0])).toBe(`/api/repositories/${ID}/graph/${HEAD}`);
+    expect(r.readArtifact).not.toHaveBeenCalled();
+  });
+
+  it("RKV TC-227-28 HEAD failed → the Graph tab shows the error with its code and makes no request", async () => {
+    r.resolveHead.mockRejectedValue(new UpstreamError("UPSTREAM_SERVER", 502));
+    await renderPage(ID, { tab: "graph" });
+    expect(within(panel("graph")).getByRole("alert")).toHaveTextContent("UPSTREAM_SERVER");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("RKV TC-227-32 no tab of the page renders a pending state", async () => {
+    for (const tab of ["guide", "graph", "activity"]) {
+      const html = renderToStaticMarkup(await page(ID, { tab }));
+      expect(html).not.toContain('data-variant="pending"');
+      expect(html).not.toContain("viewer not available yet");
+    }
+  });
 });
