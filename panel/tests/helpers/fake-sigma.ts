@@ -56,7 +56,7 @@ export const sigmaModule = {
   default: FakeSigma,
 };
 
-export const lastSigma = (): FakeSigmaInstance => sigmaInstances[sigmaInstances.length - 1]!;
+export const lastSigma = (): FakeSigmaInstance => sigmaInstances.at(-1)!;
 
 /** The node display a reducer produces for `key` on the latest instance. */
 export function reducedNode(key: string): Record<string, unknown> {

@@ -52,12 +52,12 @@ function RelationList({
   empty,
   relations,
   onFocusNode,
-}: {
+}: Readonly<{
   title: string;
   empty: string;
   relations: PanelRelation[];
   onFocusNode: (id: string) => void;
-}) {
+}>) {
   const id = useId();
   return (
     <div className={styles.relations}>
@@ -94,7 +94,7 @@ export function NodePanel({
   outgoing,
   onFocusNode,
   onClear,
-}: NodePanelProps) {
+}: Readonly<NodePanelProps>) {
   const href = sourceLink(fullName, sha, node.source_file, node.source_location);
   return (
     <section className={styles.panel} aria-label="Node details">

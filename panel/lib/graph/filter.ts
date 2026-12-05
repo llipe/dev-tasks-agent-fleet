@@ -50,7 +50,10 @@ export interface Neighbourhood {
   outgoing: Relation[];
 }
 
-const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+function byCodeUnit(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
 
 export function filterOptions(model: GraphModel): FilterOptions {
   const fileTypes = new Set<string>();

@@ -50,13 +50,13 @@ function MultiSelect({
   selected,
   display,
   onToggle,
-}: {
+}: Readonly<{
   legend: string;
   values: string[];
   selected: ReadonlySet<string>;
   display: (value: string) => string;
   onToggle: (value: string) => void;
-}) {
+}>) {
   const count = values.filter((v) => selected.has(v)).length;
   return (
     <details className={styles.multi}>
@@ -83,7 +83,7 @@ export function GraphToolbar({
   options,
   filter,
   onFilterChange,
-}: GraphToolbarProps) {
+}: Readonly<GraphToolbarProps>) {
   const listId = useId();
   const switchLabelId = useId();
   const [query, setQuery] = useState("");
@@ -121,7 +121,7 @@ export function GraphToolbar({
   };
 
   return (
-    <div className={styles.toolbar} role="group" aria-label="Graph search and filters">
+    <div className={styles.toolbar}>
       <div className={styles.search}>
         <input
           ref={searchInputRef}
@@ -155,6 +155,13 @@ export function GraphToolbar({
                 className={styles.result}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => select(hit)}
+                onKeyDown={(event) => {
+                  // Options are reached through the combobox (aria-activedescendant),
+                  // not focused; this only serves a screen reader's own activation.
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  select(hit);
+                }}
               >
                 {hit.label}
               </li>
@@ -162,9 +169,7 @@ export function GraphToolbar({
           </ul>
         )}
         {searching && hits.length === 0 && (
-          <p role="status" className={styles.noResults}>
-            No matching nodes.
-          </p>
+          <output className={styles.noResults}>No matching nodes.</output>
         )}
       </div>
 

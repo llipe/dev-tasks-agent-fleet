@@ -98,7 +98,12 @@ function buildCanvasGraph(
   return graph;
 }
 
-export function GraphCanvas({ view, positions, onNodeClick, highlight = null }: GraphCanvasProps) {
+export function GraphCanvas({
+  view,
+  positions,
+  onNodeClick,
+  highlight = null,
+}: Readonly<GraphCanvasProps>) {
   const container = useRef<HTMLDivElement>(null);
   const instance = useRef<{ sigma: Sigma; graph: MultiUndirectedGraph } | null>(null);
   const latestPositions = useRef(positions);

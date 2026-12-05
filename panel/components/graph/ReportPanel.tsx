@@ -68,7 +68,7 @@ const OMITTED: Record<"absent" | "too_large" | "upstream_error", string> = {
   upstream_error: "The graph report could not be read. Try again later.",
 };
 
-export function ReportPanel({ report, reportOmitted }: ReportPanelProps) {
+export function ReportPanel({ report, reportOmitted }: Readonly<ReportPanelProps>) {
   return (
     <section className={styles.panel} aria-label="Graph report">
       {report === null ? (
