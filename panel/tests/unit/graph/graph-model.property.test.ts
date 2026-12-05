@@ -18,7 +18,9 @@ import { mulberry32, testSeed } from "../../helpers/prng";
  * Iterations: 120 graphs by default, not the plan's 500: measured on a
  * laptop, 500 graphs of up to 3,000 nodes take 3.95 s and 120 take 0.94 s,
  * against the plan's own 2 s budget per tactic. `RT09_ITERATIONS=500` runs the
- * full count. 30 % of the drawn node counts sit on 1,495…1,505.
+ * full count. 30 % of the drawn node counts sit on 1,495…1,505. With the QA
+ * P7 checks on the expanded view, 500 graphs took 4.26–4.30 s and 120 took
+ * 1.0 s on the same laptop: the full count sits close to Vitest's 5 s default.
  *
  * P1 the build never throws · P2 `droppedLinks` = links with a missing
  * endpoint · P3 community view iff order > 1,500 · P4 super-node sizes sum to
@@ -95,10 +97,11 @@ describe("RKV RT-09 viewer model and community view (seed 521001)", () => {
           open.nodes.some((n) => n.kind === "community" && n.community === pick),
           `P7 ${context}`,
         ).toBe(false);
+        const shown = new Set(open.nodes.filter((n) => n.kind === "node").map((n) => n.key));
         expect(
-          open.nodes.filter((n) => n.kind === "node").map((n) => n.key),
+          members.every((id) => shown.has(id)),
           `P7 ${context}`,
-        ).toEqual(expect.arrayContaining(members));
+        ).toBe(true);
         expect(
           open.nodes.reduce((s, n) => s + n.size, 0),
           `P7 ${context}`,
