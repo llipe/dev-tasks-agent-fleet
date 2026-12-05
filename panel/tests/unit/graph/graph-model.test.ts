@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { COMMUNITY_VIEW_THRESHOLD, defaultsToCommunityView } from "@/lib/graph/community";
+import {
+  COMMUNITY_VIEW_THRESHOLD,
+  buildView,
+  defaultsToCommunityView,
+} from "@/lib/graph/community";
 import { buildGraphModel, type GraphDocument } from "@/lib/graph/model";
 
 import { genSized } from "../../helpers/graph-gen";
@@ -154,4 +158,21 @@ describe("RKV TC-227-11 (c) zero nodes", () => {
     expect(model.droppedLinks).toBe(0);
     expect(defaultsToCommunityView(model)).toBe(false);
   });
+});
+
+describe("RKV CT-06 real graphify output builds a model (spec §5.1)", () => {
+  it.each(["valid-200", "graphify-0.9.120-fixture"])(
+    "RKV CT-06 %s builds without throwing and collapses into its communities",
+    (name) => {
+      const doc = fixture(name);
+      const model = buildGraphModel(doc);
+      expect(model.graph.order).toBe(new Set(doc.nodes.map((n) => n.id)).size);
+      expect(model.graph.size + model.droppedLinks).toBe(doc.links.length);
+      const view = buildView(model, { collapsed: true, expanded: new Set() });
+      expect(view.nodes).toHaveLength(new Set(doc.nodes.map((n) => n.community)).size);
+      expect(buildView(model, { collapsed: false, expanded: new Set() }).nodes).toHaveLength(
+        model.graph.order,
+      );
+    },
+  );
 });

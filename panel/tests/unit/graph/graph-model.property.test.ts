@@ -15,9 +15,10 @@ import { mulberry32, testSeed } from "../../helpers/prng";
  * graphs (test plan §9). Seed 521001; replay with
  * `TEST_SEED=<seed> pnpm --filter panel exec vitest run tests/unit/graph/graph-model.property.test.ts -t "RT-09"`.
  *
- * Iterations: 120 graphs, not the plan's 500, to stay under the plan's own
- * 2 s budget per tactic with graphs of up to 3,000 nodes (recorded in the
- * S-227 closeout). 30 % of the drawn node counts sit on 1,495…1,505.
+ * Iterations: 120 graphs by default, not the plan's 500: measured on a
+ * laptop, 500 graphs of up to 3,000 nodes take 3.95 s and 120 take 0.94 s,
+ * against the plan's own 2 s budget per tactic. `RT09_ITERATIONS=500` runs the
+ * full count. 30 % of the drawn node counts sit on 1,495…1,505.
  *
  * P1 the build never throws · P2 `droppedLinks` = links with a missing
  * endpoint · P3 community view iff order > 1,500 · P4 super-node sizes sum to
@@ -28,7 +29,7 @@ import { mulberry32, testSeed } from "../../helpers/prng";
  */
 
 const SEED = testSeed(521_001);
-const ITERATIONS = 120;
+const ITERATIONS = Number(process.env.RT09_ITERATIONS ?? 120);
 
 function oracle(doc: GraphDocument) {
   const community = new Map<string, number>();
