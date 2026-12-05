@@ -83,6 +83,49 @@ const REJECTED = [
   "http://127.0.0.1:8a",
   // empty
   "",
+  // qa-engineer gate 5 (S-229): regressions a regex flag (`m`, `i`, `u`), a
+  // `.trim()` or a switch to `new URL()` parsing would let through.
+  // multi-line: an `m` flag would accept either line
+  "https://evil.example\nhttp://127.0.0.1:54391",
+  "http://127.0.0.1:54391\nhttps://evil.example",
+  // other whitespace and control characters (a `.trim()` would accept these)
+  "http://127.0.0.1:54391\t",
+  "\thttp://127.0.0.1:54391",
+  "http://127.0.0.1:54391\r",
+  "http://127.0.0.1:54391\r\n",
+  "\nhttp://127.0.0.1:54391",
+  "http://127.0.0.1:54391\u0000",
+  " http://127.0.0.1",
+  "http://127.0.0.1 ",
+  "﻿http://127.0.0.1:54391",
+  "http://127.0.0.1:54391 ",
+  // case and Unicode folding (an `i` / `iu` flag would accept these)
+  "http://Localhost",
+  "Http://127.0.0.1",
+  "http://localhoſt",
+  "http://１２７.0.0.1",
+  "http://127.0.0.1:５４３９１",
+  "http://127。0。0。1",
+  "http://localhost:٥٤٣٩١",
+  // host forms `new URL()` would normalise to loopback
+  "http://localhost.",
+  "http://localhost.:54391",
+  "http://127.0.0.1.",
+  "http://127.0.0.01",
+  "http://127.000.000.001",
+  "http://0177.0.0.1",
+  // port forms
+  "http://127.0.0.1:80:80",
+  "http://127.0.0.1:+80",
+  "http://127.0.0.1:1e3",
+  "http://127.0.0.1: 80",
+  "http://127.0.0.1:54391@evil.example",
+  "http://localhost:54391%40evil.example",
+  // scheme forms `new URL()` would repair
+  "http:/127.0.0.1",
+  "http:\\\\127.0.0.1",
+  "http:127.0.0.1",
+  "http:///127.0.0.1",
 ] as const;
 
 describe("RKV TC-229-28 loopbackApiOrigin accepts only a loopback http origin (D-44)", () => {

@@ -1,14 +1,15 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createSecretsManagerReader } from "@/lib/aws/secrets";
 import { createAppTokenProvider } from "@/lib/github/app-token";
 import { createKnowledgeReader, type KnowledgeRepository } from "@/lib/knowledge/reader";
 import { NotPresentError, TooLargeError } from "@/lib/knowledge/errors";
-import { UpstreamError } from "@/lib/github/errors";
+import { TokenScopeError, UpstreamError } from "@/lib/github/errors";
 import {
   STUB_KEY_ARN,
   STUB_INSTALLATION_ID,
   STUB_APP_ID,
+  STUB_TOKEN,
   fixtureGuideSha,
   fixtureHeadSha,
   startGithubStub,
@@ -178,5 +179,130 @@ describe("RKV S-229 E2E GitHub stub contract (real reader, token provider, Secre
     });
     expect(sm.status).toBe(400);
     expect(((await sm.json()) as { __type: string }).__type).toBe("ResourceNotFoundException");
+  });
+});
+
+// qa-engineer gate 5 (S-229): the stub's own refusals. Appended after the
+// suite above on purpose: its TC-229-01 case asserts on the cumulative log.
+// Faults are global to the stub, so every case below heals in `afterEach`.
+describe("RKV S-229 E2E GitHub stub refusals (contract negatives)", () => {
+  /** A JWT-shaped bearer: passes `authKind` as `app-jwt`, signs nothing. */
+  const JWT_SHAPED = "Bearer eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOjF9.c2ln";
+  const TOKEN_AUTH = { authorization: `Bearer ${STUB_TOKEN}` };
+  const MINT_BODY = JSON.stringify({
+    repositories: ["guide"],
+    permissions: { contents: "read", metadata: "read" },
+  });
+  const mint = (installationId: number, authorization?: string) =>
+    fetch(`${stub.origin}/app/installations/${installationId}/access_tokens`, {
+      method: "POST",
+      headers: authorization ? { authorization } : {},
+      body: MINT_BODY,
+    });
+
+  afterEach(async () => {
+    await fetch(`${stub.origin}/__stub/faults`, { method: "DELETE" });
+  });
+
+  it("RKV TC-229-23 an over-scoped mint is refused by the real provider and no read follows", async () => {
+    const name = "guide-qa23";
+    await fetch(`${stub.origin}/__stub/faults`, {
+      method: "PUT",
+      body: JSON.stringify({ [name]: { overScopedMint: true } }),
+    });
+    const from = stub.log.length;
+    await expect(reader().resolveHead(REPO(name))).rejects.toBeInstanceOf(TokenScopeError);
+    const mine = stub.log
+      .slice(from)
+      .filter((e) => e.path.includes(`/${name}/`) || e.body?.includes(`"${name}"`) === true);
+    expect(mine.map((e) => [e.method, e.status])).toEqual([["POST", 201]]);
+  });
+
+  it("RKV TC-229-02 a mint for an unknown installation is 404 (JWT-shaped bearer)", async () => {
+    const res = await mint(123, JWT_SHAPED);
+    expect(res.status).toBe(404);
+    // Positive control: the same bearer and body mint for the fixture installation.
+    const ok = await mint(STUB_INSTALLATION_ID, JWT_SHAPED);
+    expect(ok.status).toBe(201);
+    expect(((await ok.json()) as { token: string }).token).toBe(STUB_TOKEN);
+  });
+
+  it.each([
+    ["no Authorization", undefined],
+    ["the installation token instead of a JWT", `Bearer ${STUB_TOKEN}`],
+    ["a non-JWT bearer", "Bearer not-a-jwt"],
+  ])("RKV TC-229-02 a mint with %s is 401", async (_label, authorization) => {
+    const res = await mint(STUB_INSTALLATION_ID, authorization);
+    expect(res.status).toBe(401);
+  });
+
+  it.each([
+    ["no Authorization", {}],
+    ["the App JWT instead of the token", { authorization: JWT_SHAPED }],
+    ["another token", { authorization: "Bearer ghs_other" }],
+  ])("RKV TC-229-02 a read with %s is 401", async (_label, headers) => {
+    const res = await fetch(`${stub.origin}/repos/fixture/guide/commits/main`, {
+      headers: { ...headers, accept: "application/vnd.github.sha" },
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it("RKV TC-229-02 contents: a wrong ref is 404, a wrong Accept is 501, the right pair is 200", async () => {
+    const head = fixtureHeadSha("guide");
+    const url = (ref: string) =>
+      `${stub.origin}/repos/fixture/guide/contents/docs/field-guide/index.html?ref=${ref}`;
+    const raw = { ...TOKEN_AUTH, accept: "application/vnd.github.raw" };
+    expect((await fetch(url(head), { headers: raw })).status).toBe(200);
+    expect((await fetch(url(fixtureHeadSha("bare")), { headers: raw })).status).toBe(404);
+    const json = { ...TOKEN_AUTH, accept: "application/vnd.github+json" };
+    expect((await fetch(url(head), { headers: json })).status).toBe(501);
+  });
+
+  // Encoded separators survive `fetch`'s URL normalisation (a bare or `%2e%2e`
+  // segment is collapsed before it leaves, which would make the case vacuous).
+  // Five levels up from `fixtures/repo-knowledge/guide` is `panel/`, so each
+  // escape names a file that exists: only `fixtureFile`'s root check stops it.
+  it.each([
+    "..%2f..%2f..%2f..%2f..%2fpackage.json",
+    "%2e%2e%2f%2e%2e%2f%2e%2e%2f%2e%2e%2f%2e%2e%2fpackage.json",
+    "docs/..%2f..%2f..%2f..%2f..%2f..%2f..%2fpackage.json",
+    "..%5c..%5c..%5c..%5c..%5cpackage.json",
+    "%2fetc%2fpasswd",
+    "docs/field-guide/%00index.html",
+    "docs/field-guide/%E0%A4%A",
+    "docs/field-guide",
+  ])("RKV S-229 the stub never serves a file outside the fixture folder: %s", async (rel) => {
+    const res = await fetch(
+      `${stub.origin}/repos/fixture/guide/contents/${rel}?ref=${fixtureHeadSha("guide")}`,
+      { headers: { ...TOKEN_AUTH, accept: "application/vnd.github.raw" } },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it("RKV S-229 the graphBody fault reaches the real reader verbatim", async () => {
+    const name = "guide-qa17";
+    await fetch(`${stub.origin}/__stub/faults`, {
+      method: "PUT",
+      body: JSON.stringify({ [name]: { graphBody: "{not json" } }),
+    });
+    const r = reader();
+    const head = await r.resolveHead(REPO(name));
+    const bytes = await r.readArtifact(REPO(name), head, "docs/graph/graph.json", 15_728_640);
+    expect(new TextDecoder().decode(bytes)).toBe("{not json");
+  });
+
+  it("RKV TC-229-05 a contents fault reaches the real reader as an upstream error", async () => {
+    const name = "guide-qa05";
+    await fetch(`${stub.origin}/__stub/faults`, {
+      method: "PUT",
+      body: JSON.stringify({ [name]: { contents: 503 } }),
+    });
+    const r = reader();
+    const head = await r.resolveHead(REPO(name));
+    const err = await r
+      .readArtifact(REPO(name), head, "docs/field-guide/index.html", 1_048_576)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UpstreamError);
+    expect((err as UpstreamError).code).toBe("UPSTREAM_SERVER");
   });
 });
