@@ -37,13 +37,19 @@
  *     SHA, an unknown or archived repository is 404 `{code: "GRAPH_NOT_FOUND"}`,
  *     never `GRAPH_NOT_PRESENT`, so the client never says "not present" for a
  *     routing error.
- *   - A report read that fails upstream fails the request (502) rather than
- *     silently dropping the report.
+ *   - D-41 (S-227, superseding the S-224 rule that failed the request): a
+ *     GitHub or credential failure reading the optional report
+ *     (`UpstreamError`, `CredentialError`, `TokenScopeError`) serves the graph
+ *     anyway, with `report: null, reportOmitted: "upstream_error"`. That
+ *     answer is `Cache-Control: no-store` (G-31) and the failure is not
+ *     remembered, so the next request reads the report again. A failure on
+ *     `graph.json` itself or on the commit date is still 502 `GRAPH_UPSTREAM`.
  *
  * The graph text is embedded in the response as read (after one strict UTF-8
  * decode), never re-serialised: unknown fields pass through unchanged and a
  * 15 MiB graph is not stringified again. Reader bytes are never mutated
- * (DR-05). Errors are `no-store`; success is `private, max-age=300`. Every
+ * (DR-05). Errors and the degraded 200 are `no-store`; a full success is
+ * `private, max-age=300`. Every
  * response carries `Cross-Origin-Resource-Policy: same-origin` (TC-223-41) and
  * no `Access-Control-*` header (D-39). Nothing
  * logged or returned carries a token, an upstream body or an exception message.
@@ -158,7 +164,7 @@ type ErrorEnvelope =
 
 interface ReportRead {
   report: string | null;
-  reportOmitted: "too_large" | null;
+  reportOmitted: "too_large" | "upstream_error" | null;
 }
 
 function respond(status: number, body: string, cacheControl: string): Response {
@@ -225,6 +231,8 @@ export function createGraphRouteHandler(
         remember(key, "too_large");
         return { report: null, reportOmitted: "too_large" };
       }
+      // D-41: the report is optional; never remembered, so the next request retries.
+      if (isUpstreamFailure(err)) return { report: null, reportOmitted: "upstream_error" };
       throw err;
     }
   }
@@ -294,6 +302,10 @@ export function createGraphRouteHandler(
         `"reportOmitted":${JSON.stringify(report.reportOmitted)},` +
         `"sha":${JSON.stringify(sha)},` +
         `"committedAt":${JSON.stringify(committedAt)}}`;
+      if (report.reportOmitted === "upstream_error") {
+        // G-31: neither the browser nor anything between may keep the degraded answer.
+        return finish(respond(200, body, ERROR_CACHE_CONTROL), "ok", "REPORT_UPSTREAM");
+      }
       return finish(respond(200, body, SUCCESS_CACHE_CONTROL), "ok");
     } catch (err) {
       if (isUpstreamFailure(err)) {

@@ -26,8 +26,10 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
 - `panel/app/(panel)/repositories/[id]/page.tsx` - Mints the capability at render (G-32); server-renders HEAD, staleness and runs only (D-40)
 - `panel/lib/knowledge/capability.ts` - Existing signer (`CAPABILITY_TTL_SECONDS = 3,600`); read-only use from the page
 - `panel/lib/knowledge/csp.ts` - Drop `ttf`/`otf` from `FIELD_GUIDE_FONT_EXTENSIONS` (D-43 clean-up)
-- `panel/components/graph/GraphViewer.tsx`, `GraphCanvas.tsx` - Dynamic-imported client viewer (S-227)
-- `panel/lib/graph/model.ts`, `community.ts`, `layout.worker.ts` - graphology model, community collapse, ForceAtlas2 worker (S-227)
+- `panel/components/graph/GraphViewer.tsx`, `GraphCanvas.tsx`, `GraphViewer.module.css` - Dynamic-imported client viewer and sigma 4 canvas (S-227)
+- `panel/components/repositories/GraphTab.tsx`, `GraphTab.module.css` - Graph tab shell: on-demand browser fetch, `next/dynamic` viewer, browser Retry (S-227, D-40)
+- `panel/lib/knowledge/graph-client.ts` - Client-safe graph route request and envelope mapping (S-227, CT-08)
+- `panel/lib/graph/model.ts`, `community.ts`, `layout.ts`, `layout.worker.ts`, `create-layout-worker.ts`, `color.ts` - graphology model, community collapse, layout controller and session cache, ForceAtlas2 worker, token colour mapping (S-227)
 - `panel/lib/knowledge/graph.ts` - D-41 report-failure 200 and G-31 cache header (S-227)
 - `panel/lib/knowledge/artifact-state.ts`, `panel/components/ArtifactState.tsx` - Remove `pending` (D-42, S-227)
 - `panel/styles/tokens.css`, `DESIGN.md` - Graph tokens (S-227), staleness label (S-226), §3.12 without `pending`
@@ -40,7 +42,7 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
 - `panel/playwright.config.ts` - Stub wiring (S-229)
 - `.github/workflows/ci.yml` - `RUN_BUNDLE_SECRET_TEST=1` in the panel job (OI-12, S-229)
 - `TESTING.md` - GitHub stub and fixture layout (S-229)
-- Tests (DF-47): node-side `.ts` tests under `panel/tests/unit/**` (`csp.test.ts`, `graph-model.test.ts`, `graph-route.test.ts`, `search.test.ts`, `filter.test.ts`, `links.test.ts`); jsdom `.tsx` component tests under `panel/tests/component/**` (`repositories/FieldGuideTab.test.tsx`, `repositories/StalenessLabel.test.tsx`, `repository-page.test.tsx`, `ArtifactState.test.tsx`, `GraphViewer.test.tsx`, `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`). Test plan v1.2 §2.4 is authoritative for locations. S-226 added `panel/tests/unit/static/no-same-origin.test.ts` (TC-226-03, -20) and `panel/tests/unit/knowledge/staleness-label.property.test.ts` (RT-14)
+- Tests (DF-47): node-side `.ts` tests under `panel/tests/unit/**` (`csp.test.ts`, `graph-model.test.ts`, `graph-route.test.ts`, `search.test.ts`, `filter.test.ts`, `links.test.ts`); jsdom `.tsx` component tests under `panel/tests/component/**` (`repositories/FieldGuideTab.test.tsx`, `repositories/StalenessLabel.test.tsx`, `repository-page.test.tsx`, `ArtifactState.test.tsx`, `GraphViewer.test.tsx`, `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`). Test plan v1.2 §2.4 is authoritative for locations. S-226 added `panel/tests/unit/static/no-same-origin.test.ts` (TC-226-03, -20) and `panel/tests/unit/knowledge/staleness-label.property.test.ts` (RT-14). S-227 added `panel/tests/unit/graph/{graph-model,community,layout,color,graph-fixtures}.test.ts`, `graph-model.property.test.ts` (RT-09), `panel/tests/unit/static/{graph-imports,no-pending-variant}.test.ts`, `panel/tests/unit/design-tokens.test.ts`, `panel/tests/unit/bundle-graph-split.test.ts` (scan-only, `RUN_BUNDLE_GRAPH_SPLIT_TEST=1`), `panel/tests/component/graph/GraphViewer.test.tsx`, `panel/tests/helpers/graph-gen.ts`, fixtures `communities-7.json` and `duplicates.json`
 
 ## Tasks
 
@@ -73,33 +75,33 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
   - [x] 1.20 AC-to-test mapping: AC1–AC9 → `FieldGuideTab.test.tsx`, `StalenessLabel.test.tsx`, `repository-page.test.tsx`, field-guide route tests; E2E in S-229
   - [x] 1.21 Run Tests: `pnpm run test` (all vitest projects; `test:unit` alone skips `tests/component/**`), `pnpm run validate`
 
-- [ ] 2.0 Implement Story S-227 - https://github.com/llipe/dev-tasks-agent-fleet/issues/521: Graph viewer core — rendering, community view, layout, tokens
-  - [ ] 2.1 [panel] Add `sigma`, `graphology`, `graphology-layout-forceatlas2` exact-pinned; `pnpm run audit` clean (D-26)
-  - [ ] 2.2 [panel] Write failing L1 tests (`graph-model.test.ts`): undirected build; links with missing endpoints dropped and counted; community collapse (member counts, highest-degree label, aggregated weighted edges); threshold 1,500 vs 1,501 (FR-19, D-20); zero nodes; single community; one huge community
-  - [ ] 2.3 [panel] Write failing route tests (`graph-route.test.ts`, D-41): report read failing with 503, `CredentialError`, `TokenScopeError` → 200 with `report: null, reportOmitted: "upstream_error"` and `Cache-Control: no-store` (G-31); not remembered (next request reads again); `graph.json` and commit-date failures still 502 `GRAPH_UPSTREAM`; full success keeps `private, max-age=300`
-  - [ ] 2.4 [panel] Write failing jsdom tests (`GraphViewer.test.tsx`, sigma mocked at the module boundary): state per envelope (`too-large` with size, `unsupported` with versions, `malformed` with path); `GRAPH_NOT_FOUND`/`GRAPH_UNAUTHORIZED` → `error` with code, never `not-present` (spec §8.4); fetch on first open only, and on mount for `?tab=graph`; switching away and back makes no second request (D-40)
-  - [ ] 2.5 [panel] Write failing page test (`repository-page.test.tsx`): server render makes no graph read for every `?tab=` (D-40)
-  - [ ] 2.6 [panel] Implement `lib/graph/model.ts` (`MultiUndirectedGraph`, duplicate/reversed/self-loop links kept) and `community.ts` (each link counted once in aggregated weights) (D-46)
-  - [ ] 2.7 [panel] Implement `layout.worker.ts`: ForceAtlas2 in a web worker, stop on settle or at 3 s; positions cached per `(repoId, sha)` for the session
-  - [ ] 2.8 [panel] Implement `GraphViewer.tsx` (client, dynamic import on the Graph tab only) and `GraphCanvas.tsx`; header strip: short SHA, commit date, `graphify_version` (D-26)
-  - [ ] 2.9 [panel] Tokens `--graph-node-{code,rationale,concept,other}`, `--graph-edge-{extracted,inferred,ambiguous}`, `--graph-focus`, `--graph-dim` (dark values) in `tokens.css`; colour by `file_type`, edge style by `confidence` (FR-21, D-21)
-  - [ ] 2.10 [panel] Implement D-41 in `lib/knowledge/graph.ts` with the G-31 header
-  - [ ] 2.11 [panel] Remove `pending` from `ArtifactStateProps`, `artifact-state.ts`, `ArtifactState.tsx` and their tests (D-42)
-  - [ ] 2.12 [repo root] `DESIGN.md`: graph tokens; §3.12 without `pending` (D-42)
-  - [ ] 2.13 Verify Acceptance Criterion: dynamic import; no sigma/graphology in other pages' bundles (static scan of `.next` chunks) (D-26)
-  - [ ] 2.14 Verify Acceptance Criterion: exact pins; audit clean
-  - [ ] 2.15 Verify Acceptance Criterion: missing endpoints dropped and counted in the footer
-  - [ ] 2.16 Verify Acceptance Criterion: community view above 1,500 nodes; expand by Enter or click (FR-19, D-20)
-  - [ ] 2.17 Verify Acceptance Criterion: worker layout, 3 s stop, per-`(repoId, sha)` cache
-  - [ ] 2.18 Verify Acceptance Criterion: tokens in `tokens.css` and DESIGN.md (FR-21, D-21)
-  - [ ] 2.19 Verify Acceptance Criterion: error states via `ArtifactState` (FR-17, AC-8)
-  - [ ] 2.20 Verify Acceptance Criterion: header strip
-  - [ ] 2.21 Verify Acceptance Criterion: on-demand load (D-40)
-  - [ ] 2.22 Verify Acceptance Criterion: report upstream failure (D-41, G-31)
-  - [ ] 2.23 Verify Acceptance Criterion: no `pending` anywhere (D-42)
-  - [ ] 2.24 Manual: this repository's graph (≈5,500–6,000 nodes) interactive within 2 s on a laptop
-  - [ ] 2.25 AC-to-test mapping: AC1–AC8 → `graph-model.test.ts`, `GraphViewer.test.tsx`; AC9 → `GraphViewer.test.tsx`, `repository-page.test.tsx`; AC10 → `graph-route.test.ts`; AC11 → static scan; visual check in S-229 (TC-227-28…32)
-  - [ ] 2.26 Run Tests: `pnpm run test`, `pnpm run audit`, `pnpm run validate`
+- [x] 2.0 Implement Story S-227 - https://github.com/llipe/dev-tasks-agent-fleet/issues/521: Graph viewer core — rendering, community view, layout, tokens
+  - [x] 2.1 [panel] Add `sigma`, `graphology`, `graphology-layout-forceatlas2` exact-pinned; `pnpm run audit` clean (D-26)
+  - [x] 2.2 [panel] Write failing L1 tests (`graph-model.test.ts`): undirected build; links with missing endpoints dropped and counted; community collapse (member counts, highest-degree label, aggregated weighted edges); threshold 1,500 vs 1,501 (FR-19, D-20); zero nodes; single community; one huge community
+  - [x] 2.3 [panel] Write failing route tests (`graph-route.test.ts`, D-41): report read failing with 503, `CredentialError`, `TokenScopeError` → 200 with `report: null, reportOmitted: "upstream_error"` and `Cache-Control: no-store` (G-31); not remembered (next request reads again); `graph.json` and commit-date failures still 502 `GRAPH_UPSTREAM`; full success keeps `private, max-age=300`
+  - [x] 2.4 [panel] Write failing jsdom tests (`GraphViewer.test.tsx`, sigma mocked at the module boundary): state per envelope (`too-large` with size, `unsupported` with versions, `malformed` with path); `GRAPH_NOT_FOUND`/`GRAPH_UNAUTHORIZED` → `error` with code, never `not-present` (spec §8.4); fetch on first open only, and on mount for `?tab=graph`; switching away and back makes no second request (D-40)
+  - [x] 2.5 [panel] Write failing page test (`repository-page.test.tsx`): server render makes no graph read for every `?tab=` (D-40)
+  - [x] 2.6 [panel] Implement `lib/graph/model.ts` (`MultiUndirectedGraph`, duplicate/reversed/self-loop links kept) and `community.ts` (each link counted once in aggregated weights) (D-46)
+  - [x] 2.7 [panel] Implement `layout.worker.ts`: ForceAtlas2 in a web worker, stop on settle or at 3 s; positions cached per `(repoId, sha)` for the session
+  - [x] 2.8 [panel] Implement `GraphViewer.tsx` (client, dynamic import on the Graph tab only) and `GraphCanvas.tsx`; header strip: short SHA, commit date, `graphify_version` (D-26)
+  - [x] 2.9 [panel] Tokens `--graph-node-{code,rationale,concept,other}`, `--graph-edge-{extracted,inferred,ambiguous}`, `--graph-focus`, `--graph-dim` (dark values) in `tokens.css`; colour by `file_type`, edge style by `confidence` (FR-21, D-21)
+  - [x] 2.10 [panel] Implement D-41 in `lib/knowledge/graph.ts` with the G-31 header
+  - [x] 2.11 [panel] Remove `pending` from `ArtifactStateProps`, `artifact-state.ts`, `ArtifactState.tsx` and their tests (D-42)
+  - [x] 2.12 [repo root] `DESIGN.md`: graph tokens; §3.12 without `pending` (D-42)
+  - [x] 2.13 Verify Acceptance Criterion: dynamic import; no sigma/graphology in other pages' bundles (static scan of `.next` chunks) (D-26)
+  - [x] 2.14 Verify Acceptance Criterion: exact pins; audit clean
+  - [x] 2.15 Verify Acceptance Criterion: missing endpoints dropped and counted in the footer
+  - [x] 2.16 Verify Acceptance Criterion: community view above 1,500 nodes; expand by Enter or click (FR-19, D-20)
+  - [x] 2.17 Verify Acceptance Criterion: worker layout, 3 s stop, per-`(repoId, sha)` cache
+  - [x] 2.18 Verify Acceptance Criterion: tokens in `tokens.css` and DESIGN.md (FR-21, D-21)
+  - [x] 2.19 Verify Acceptance Criterion: error states via `ArtifactState` (FR-17, AC-8)
+  - [x] 2.20 Verify Acceptance Criterion: header strip
+  - [x] 2.21 Verify Acceptance Criterion: on-demand load (D-40)
+  - [x] 2.22 Verify Acceptance Criterion: report upstream failure (D-41, G-31)
+  - [x] 2.23 Verify Acceptance Criterion: no `pending` anywhere (D-42)
+  - [ ] 2.24 Manual: this repository's graph (≈5,500–6,000 nodes) interactive within 2 s on a laptop — NOT RUN (S-227): no `docs/graph/graph.json` in this repository yet (S-230), and the page needs a Supabase-backed session plus the S-229 GitHub stub. Supporting evidence only: model build 19 ms and community view 12.7 ms for a generated 5,500-node / 16,567-link graph (251 communities) under Node. Carried to S-229/S-230 (TC-227-27).
+  - [x] 2.25 AC-to-test mapping: AC1–AC8 → `graph-model.test.ts`, `GraphViewer.test.tsx`; AC9 → `GraphViewer.test.tsx`, `repository-page.test.tsx`; AC10 → `graph-route.test.ts`; AC11 → static scan; visual check in S-229 (TC-227-28…32)
+  - [x] 2.26 Run Tests: `pnpm run test`, `pnpm run audit`, `pnpm run validate`
 
 - [ ] 3.0 Implement Story S-228 - https://github.com/llipe/dev-tasks-agent-fleet/issues/522: Graph viewer interactions — search, filters, focus, report
   - [ ] 3.1 [panel] Add one Markdown renderer exact-pinned with raw HTML disabled; `pnpm run audit` clean (FR-20)

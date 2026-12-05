@@ -55,6 +55,21 @@
   --st-fail: #d1706b;
   --st-timeout: #d1a45e;
 
+  /* -- §2.10 Colors — Dependency graph (S-227, FR-21, D-21) --------------- */
+  /* Dark values only. Plain hex (8 digits where alpha is needed), never var()
+     or color-mix(): sigma's WebGL colour parser reads hex, rgb(a) and named
+     colours only, and the viewer reads these at runtime. Nodes by file_type,
+     edges by confidence; focus and dim are for the S-228 neighbourhood view. */
+  --graph-node-code: #7fa6e6;
+  --graph-node-rationale: #c98fd3;
+  --graph-node-concept: #6fc0b0;
+  --graph-node-other: #9397ab;
+  --graph-edge-extracted: #e9e9ed38;
+  --graph-edge-inferred: #b5abfc80;
+  --graph-edge-ambiguous: #d1a45e80;
+  --graph-focus: #f5f4ff;
+  --graph-dim: #e9e9ed1f;
+
   /* -- §2.5 Colors — Utility aliases ------------------------------------- */
   --rule: var(--color-divider);
   --muted: color-mix(in srgb, var(--color-text) 55%, transparent);

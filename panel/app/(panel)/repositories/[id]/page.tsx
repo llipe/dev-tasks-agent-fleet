@@ -13,6 +13,7 @@
  *      normally: enablement governs agent invocation, not viewing (DF-24).
  *   2. In parallel (spec §11): the default branch's HEAD — then, because it
  *      needs that SHA, the field-guide staleness — and the repository's runs.
+ *      Nothing else: no graph or guide file is read here (D-40).
  *      A HEAD or staleness failure never fails the page: the artifact tabs show
  *      the retryable `error` state with its code and Agent activity still
  *      renders (D-30).
@@ -23,8 +24,11 @@
  *      a guide folder with no commit is `not-present` from staleness alone,
  *      and a folder without `index.html` shows the route's `FG_NOT_FOUND` in
  *      the frame (D-45, accepted). A missing capability key is the `error`
- *      state, never a thrown page. The Graph tab keeps the Wave B `pending`
- *      placeholder until S-227 ships its viewer.
+ *      state, never a thrown page.
+ *   4. Dependency graph (S-227): the page passes only the HEAD SHA. The tab
+ *      fetches `/api/repositories/{id}/graph/{sha}` from the browser when it
+ *      is first shown and loads the viewer with a dynamic import (D-40,
+ *      D-26); a HEAD failure is its `error` state.
  *
  * Agent activity reuses `getFilteredRuns({repositoryId})` with no agent filter
  * and `RunHistoryRow` with the agent column on (one repository spans several
@@ -53,14 +57,14 @@ import { resolveHead, staleness, type KnowledgeRepository } from "@/lib/knowledg
 import { capabilitySignerFromEnv, fieldGuideCapabilityUrl } from "@/lib/knowledge/capability";
 import { REPOSITORY_ID_RE } from "@/lib/knowledge/route-guards";
 import { NotPresentError } from "@/lib/knowledge/errors";
-import { artifactErrorCode, type ArtifactStateProps } from "@/lib/knowledge/artifact-state";
+import { artifactErrorCode } from "@/lib/knowledge/artifact-state";
 import { parseRepositoryTab } from "@/lib/domain/repository-tab";
 import { serializeRunFilter, type RunFilter } from "@/lib/domain/run-filter";
 import { buildRunRows, type RunRow, type RunRowInput } from "@/lib/domain/run-row";
 import { renderInstantMs } from "@/lib/time/render-instant";
-import { ArtifactState } from "@/components/ArtifactState";
 import { KLabel } from "@/components/KLabel";
 import { FieldGuideTab, type FieldGuideTabProps } from "@/components/repositories/FieldGuideTab";
+import { GraphTab, type GraphTabProps } from "@/components/repositories/GraphTab";
 import { RepositoryTabs } from "@/components/repositories/RepositoryTabs";
 import { RunHistoryTable } from "@/components/runs/RunHistoryTable";
 
@@ -81,7 +85,7 @@ const CAPABILITY_KEY_UNAVAILABLE = "CAPABILITY_KEY_UNAVAILABLE";
 
 interface ArtifactStates {
   guide: FieldGuideTabProps;
-  graph: ArtifactStateProps;
+  graph: GraphTabProps;
 }
 
 /** HEAD, then staleness at HEAD, folded into the two tabs' states. Never rejects. */
@@ -94,10 +98,10 @@ async function loadArtifactStates(
     head = await resolveHead(repository);
   } catch (err) {
     const code = artifactErrorCode(err);
-    return { guide: { state: "error", code }, graph: { variant: "error", code } };
+    return { guide: { state: "error", code }, graph: { state: "error", code } };
   }
 
-  const graph: ArtifactStateProps = { variant: "pending", artifact: "Dependency graph", sha: head };
+  const graph: GraphTabProps = { state: "ready", repoId: repository.id, fullName, sha: head };
   try {
     const guide = await staleness(repository, head);
     return {
@@ -249,7 +253,7 @@ export default async function RepositoryPage({
       <RepositoryTabs
         initialTab={tab}
         guide={<FieldGuideTab {...artifacts.guide} />}
-        graph={<ArtifactState {...artifacts.graph} />}
+        graph={<GraphTab {...artifacts.graph} />}
         activity={<ActivityPanel fullName={row.full_name} activity={activity} />}
       />
     </main>
