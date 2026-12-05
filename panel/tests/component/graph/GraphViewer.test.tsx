@@ -591,3 +591,23 @@ describe("RKV TC-227-24 untrusted strings render as text (BR-3, FR-16)", () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 });
+
+describe("RKV TC-227-30 QA: a 200 without the report is a ready graph (D-41)", () => {
+  it.each(["upstream_error", "too_large"] as const)(
+    "RKV TC-227-30 reportOmitted %s → the graph renders, no error state, one request across a tab switch",
+    async (omitted) => {
+      fetchMock.mockImplementation(async () =>
+        jsonAnswer(200, envelope(small(), { report: null, reportOmitted: omitted })),
+      );
+      tabs("graph");
+      await screen.findByRole("region", { name: /dependency graph/i });
+      await waitFor(() => expect(sigma.instances.length).toBeGreaterThan(0));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(document.querySelector("[data-variant]")).toBeNull();
+      selectTab(/agent activity/i);
+      selectTab(/dependency graph/i);
+      await screen.findByRole("region", { name: /dependency graph/i });
+      expect(graphRequests()).toBe(1);
+    },
+  );
+});

@@ -88,7 +88,21 @@ describe("RKV RT-09 viewer model and community view (seed 521001)", () => {
 
       if (view.nodes.length > 0) {
         const pick = view.nodes[Math.floor(rng() * view.nodes.length)]!.community;
-        buildView(model, { collapsed: true, expanded: new Set([pick]) });
+        const open = buildView(model, { collapsed: true, expanded: new Set([pick]) });
+        // QA: the expanded view really shows the members, not the super-node.
+        const members = [...o.community].filter(([, c]) => c === pick).map(([id]) => id);
+        expect(
+          open.nodes.some((n) => n.kind === "community" && n.community === pick),
+          `P7 ${context}`,
+        ).toBe(false);
+        expect(
+          open.nodes.filter((n) => n.kind === "node").map((n) => n.key),
+          `P7 ${context}`,
+        ).toEqual(expect.arrayContaining(members));
+        expect(
+          open.nodes.reduce((s, n) => s + n.size, 0),
+          `P7 ${context}`,
+        ).toBe(o.community.size);
         const again = buildView(model, { collapsed: true, expanded: new Set() });
         expect(JSON.stringify(again), `P7 ${context}`).toBe(JSON.stringify(view));
       }

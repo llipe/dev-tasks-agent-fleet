@@ -805,3 +805,87 @@ describe("RKV TC-227-31 the report failure is not remembered (D-41)", () => {
     expect(reportCalls).toBeGreaterThanOrEqual(2);
   });
 });
+
+// ------------------------------------------------- S-227 QA (#521, D-41)
+
+/** Fails the report read with `err` on the first `failures` calls; counts every report read. */
+function failReportTimes(err: () => unknown, failures: number) {
+  const counter = { reportReads: 0 };
+  const wrap = (reader: Pick<KnowledgeReader, "readArtifact" | "commitDate">) => ({
+    commitDate: reader.commitDate.bind(reader),
+    readArtifact: (async (...args: Parameters<KnowledgeReader["readArtifact"]>) => {
+      if (args[2].endsWith("GRAPH_REPORT.md")) {
+        counter.reportReads++;
+        if (counter.reportReads <= failures) throw err();
+      }
+      return reader.readArtifact(...args);
+    }) as KnowledgeReader["readArtifact"],
+  });
+  return { counter, wrap };
+}
+
+describe("RKV TC-227-30 QA: only the three upstream classes degrade (D-41)", () => {
+  it("RKV TC-227-30 a non-upstream error on the report read → 500 GRAPH_INTERNAL, never a degraded 200", async () => {
+    const h = routeHarness({ wrapReader: failReport(() => new Error(`boom ${TOKEN}`)) });
+    serve(h);
+    const res = await h.get();
+    expectError(res, 500);
+    expect(await body(res)).toEqual({ code: "GRAPH_INTERNAL" });
+    expect(logs.all()).not.toContain("boom");
+    expect(logs.all()).not.toContain(TOKEN);
+  });
+
+  it("RKV TC-227-30 the degraded 200 logs one [graph] line, status 200, cause REPORT_UPSTREAM, no secret", async () => {
+    const h = routeHarness();
+    serve(h, "valid-200", 503);
+    h.k.gh.on("GET", REPORT_URL, async () => jsonResponse(503, { message: UPSTREAM_SENTINEL }));
+    const res = await h.get();
+    expect(res.status).toBe(200);
+    const graphLines = logs.lines.filter((l) => l.text.startsWith("[graph] "));
+    expect(graphLines).toHaveLength(1);
+    const fields = JSON.parse(graphLines[0]!.text.slice("[graph] ".length)) as Record<
+      string,
+      unknown
+    >;
+    expect(fields).toMatchObject({ status: 200, outcome: "ok", cause: "REPORT_UPSTREAM" });
+    expect(logs.all()).not.toContain(UPSTREAM_SENTINEL);
+    expect(logs.all()).not.toContain(TOKEN);
+  });
+});
+
+describe("RKV TC-227-31 QA: no failure class is remembered (D-41)", () => {
+  it.each([
+    ["CredentialError", () => new CredentialError("TOKEN_MINT_DENIED", 403)],
+    ["TokenScopeError", () => new TokenScopeError()],
+  ])(
+    "RKV TC-227-31 %s once, then success: the second request reads the report again and caches normally",
+    async (_label, make) => {
+      const f = failReportTimes(make, 1);
+      const h = routeHarness({ wrapReader: f.wrap });
+      serve(h);
+      const first = await h.get();
+      expect(first.status).toBe(200);
+      expect(first.headers.get("cache-control")).toBe("no-store");
+      expect((await body(first)).reportOmitted).toBe("upstream_error");
+      const second = await h.get();
+      expect(second.status).toBe(200);
+      expect(second.headers.get("cache-control")).toBe("private, max-age=300");
+      const b = await body(second);
+      expect(b.report).toBe(FIXTURE_REPORT);
+      expect(b.reportOmitted).toBeNull();
+      expect(f.counter.reportReads).toBe(2);
+    },
+  );
+
+  it("RKV TC-227-31 repeated failures are each re-read and each answered no-store", async () => {
+    const f = failReportTimes(() => new TokenScopeError(), 3);
+    const h = routeHarness({ wrapReader: f.wrap });
+    serve(h);
+    for (let i = 0; i < 3; i++) {
+      const res = await h.get();
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(f.counter.reportReads).toBe(3);
+  });
+});

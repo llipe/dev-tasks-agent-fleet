@@ -871,7 +871,17 @@ describe("RKV TC-227-28 the page reads no graph on the server (D-40)", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each([{ tab: "guide" }, { tab: "graph" }, { tab: "activity" }, {}] as SearchParams[])(
+  it.each([
+    { tab: "guide" },
+    { tab: "graph" },
+    { tab: "activity" },
+    {},
+    // QA: an unknown value, another case, the array form and an empty value.
+    { tab: "GRAPH" },
+    { tab: "report" },
+    { tab: ["graph", "guide"] },
+    { tab: "" },
+  ] as SearchParams[])(
     "RKV TC-227-28 %j: only HEAD, staleness and runs are read; no graph read, no commit date",
     async (query) => {
       const html = renderToStaticMarkup(await page(ID, query));

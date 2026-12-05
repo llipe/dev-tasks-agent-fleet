@@ -187,3 +187,74 @@ describe("RKV TC-227-12 expand and collapse one community", () => {
     expect(full.nodes.every((n) => n.kind === "node" && n.size === 1)).toBe(true);
   });
 });
+
+describe("RKV TC-227-07 QA: duplicate, reversed and self-loop links across communities (D-46)", () => {
+  // x, y in community 0; z in community 1. x–z three times: two relations and
+  // one reversed. One x self-loop. One y–z link. Expected values by hand.
+  const node = (id: string, community: number) => ({
+    id,
+    label: id.toUpperCase(),
+    file_type: "code",
+    community,
+    source_file: `src/${id}.ts`,
+  });
+  const d46 = {
+    graph: { schema_version: 1 },
+    nodes: [node("x", 0), node("y", 0), node("z", 1)],
+    links: [
+      { source: "x", target: "z", relation: "imports", confidence: "EXTRACTED" },
+      { source: "x", target: "z", relation: "calls", confidence: "EXTRACTED" },
+      { source: "z", target: "x", relation: "calls", confidence: "INFERRED" },
+      { source: "x", target: "x", relation: "calls", confidence: "EXTRACTED" },
+      { source: "y", target: "z", relation: "imports", confidence: "EXTRACTED" },
+    ],
+  } as unknown as GraphDocument;
+  const m = buildGraphModel(d46);
+
+  it("RKV TC-227-07 the model keeps all five links, none dropped", () => {
+    expect(m.droppedLinks).toBe(0);
+    expect(m.graph.size).toBe(5);
+  });
+
+  it("RKV TC-227-10 collapsed: one aggregated edge of weight 4 (each link once, reversed not doubled), no self-loop", () => {
+    const view = collapsed(m);
+    expect(view.edges).toHaveLength(1);
+    const [edge] = view.edges;
+    expect(new Set([edge!.source, edge!.target])).toEqual(
+      new Set([communityKey(0), communityKey(1)]),
+    );
+    expect(edge!.weight).toBe(4);
+    expect(edge!.relation).toBeNull();
+    expect(view.edges.some((e) => e.source === e.target)).toBe(false);
+  });
+
+  it("RKV TC-227-12 community 0 expanded: x → community 1 weight 3, y → community 1 weight 1, x self-loop its own edge", () => {
+    const view = collapsed(m, [0]);
+    const agg = (member: string) =>
+      view.edges.find(
+        (e) =>
+          e.relation === null &&
+          new Set([e.source, e.target]).has(member) &&
+          new Set([e.source, e.target]).has(communityKey(1)),
+      );
+    expect(agg("x")?.weight).toBe(3);
+    expect(agg("y")?.weight).toBe(1);
+    const loops = view.edges.filter((e) => e.source === "x" && e.target === "x");
+    expect(loops).toHaveLength(1);
+    expect(loops[0]).toMatchObject({ weight: 1, relation: "calls", confidence: "EXTRACTED" });
+    expect(view.edges.reduce((s, e) => s + e.weight, 0)).toBe(5);
+  });
+
+  it("RKV TC-227-07 full view: five edges of weight 1, each with its own relation, confidence and original direction", () => {
+    const view = buildView(m, { collapsed: false, expanded: new Set() });
+    expect(view.edges.map((e) => [e.source, e.target, e.relation, e.confidence, e.weight])).toEqual(
+      [
+        ["x", "z", "imports", "EXTRACTED", 1],
+        ["x", "z", "calls", "EXTRACTED", 1],
+        ["z", "x", "calls", "INFERRED", 1],
+        ["x", "x", "calls", "EXTRACTED", 1],
+        ["y", "z", "imports", "EXTRACTED", 1],
+      ],
+    );
+  });
+});
