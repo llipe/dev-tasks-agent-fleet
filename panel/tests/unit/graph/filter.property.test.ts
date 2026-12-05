@@ -21,15 +21,15 @@ import { mulberry32, testSeed } from "../../helpers/prng";
 
 const SEED = testSeed(522_002);
 const ITERATIONS = 3_000;
-// 3,000 iterations take about 4.7 s locally and CI coverage runs are ~1.5× slower:
-// past Vitest's 5 s default, so the tactic has its own 30 s timeout.
+// 3,000 iterations take about 1 s locally. CI coverage runs have been up to ~6×
+// slower for RT-09, past Vitest's 5 s default, so the tactic has its own timeout.
 const RT11_TIMEOUT_MS = 30_000;
 
 function subset<T>(rng: () => number, values: readonly T[]): Set<T> {
   return new Set(values.filter(() => rng() < 0.7));
 }
 
-describe("RT-11 filter properties (seed 522002)", () => {
+describe("RKV RT-11 filter properties (seed 522002)", () => {
   it(
     "RKV RT-11 visible links match the oracle, are monotone, and bound the neighbourhood",
     () => {
@@ -56,8 +56,10 @@ describe("RT-11 filter properties (seed 522002)", () => {
             (a.confidence === "EXTRACTED" || f.showUncertain)
           );
         };
-        for (const key of g.edges())
-          expect(v.edge(key), `${context} ${key}`).toBe(oracle(key, filter));
+        // Plain comparisons per edge, one assertion per iteration: an expect() per
+        // edge dominated the run time.
+        const mismatch = g.edges().find((key) => v.edge(key) !== oracle(key, filter));
+        expect(mismatch, `${context}: visibility differs from the oracle`).toBeUndefined();
 
         const wider = {
           fileTypes: new Set([...filter.fileTypes, ...subset(rng, options.fileTypes)]),
@@ -65,8 +67,10 @@ describe("RT-11 filter properties (seed 522002)", () => {
           showUncertain: filter.showUncertain || rng() < 0.5,
         };
         const vw = visibility(model, wider);
-        for (const key of g.edges()) if (v.edge(key)) expect(vw.edge(key), context).toBe(true);
-        for (const key of g.nodes()) if (v.node(key)) expect(vw.node(key), context).toBe(true);
+        const hiddenEdge = g.edges().find((key) => v.edge(key) && !vw.edge(key));
+        const hiddenNode = g.nodes().find((key) => v.node(key) && !vw.node(key));
+        expect(hiddenEdge, `${context}: a wider filter hid a link`).toBeUndefined();
+        expect(hiddenNode, `${context}: a wider filter hid a node`).toBeUndefined();
 
         if (g.order === 0) continue;
         const focus = g.nodes()[Math.floor(rng() * g.order)]!;
@@ -80,9 +84,8 @@ describe("RT-11 filter properties (seed 522002)", () => {
           if (v.edge(key)) expected.add(s === focus ? t : s);
         });
         expect(new Set(hood!.nodes), context).toEqual(expected);
-        for (const r of [...hood!.incoming, ...hood!.outgoing]) {
-          expect(v.edge(r.edge), context).toBe(true);
-        }
+        const hiddenRelation = [...hood!.incoming, ...hood!.outgoing].find((r) => !v.edge(r.edge));
+        expect(hiddenRelation, context).toBeUndefined();
         expect(defaultFilter(options).showUncertain).toBe(false);
       }
     },

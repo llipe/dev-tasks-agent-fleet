@@ -61,7 +61,7 @@ function location(rng: () => number): string | null | undefined {
   return LOCATIONS[Math.floor(rng() * LOCATIONS.length)];
 }
 
-describe("RT-12 source link properties (seed 522003)", () => {
+describe("RKV RT-12 source link properties (seed 522003)", () => {
   it(
     "RKV RT-12 GitHub origin, blob path at the SHA, segments round-trip, G-33 anchor",
     () => {

@@ -49,7 +49,7 @@ function drawQuery(rng: () => number, labels: string[]): string {
   return q;
 }
 
-describe("RT-10 search properties (seed 522001)", () => {
+describe("RKV RT-10 search properties (seed 522001)", () => {
   it(
     "RKV RT-10 results are matching labels, capped at 20, prefix first, deterministic",
     () => {

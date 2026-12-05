@@ -81,7 +81,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("RT-13 report sanitisation (seed 522004)", () => {
+describe("RKV RT-13 report sanitisation (seed 522004)", () => {
   it(
     "RKV RT-13 hostile Markdown never yields active elements, handlers or unsafe URLs",
     () => {
