@@ -217,46 +217,42 @@ test.describe("RKV Dependency graph — S-229", () => {
   test("RKV TC-229-30 the graph route through next start is gzip-encoded (S-224 F-09)", async ({
     page,
     baseURL,
-  }) => {
+  }, testInfo) => {
     const repo = await seedFixtureRepo("big");
     await page.goto("/");
     const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
     const { hostname, port } = new URL(baseURL as string);
-    const result = await new Promise<{
-      status: number;
-      encoding: string | undefined;
-      cacheControl: string | undefined;
-      transferred: number;
-    }>((resolve, reject) => {
-      const req = http.request(
-        {
-          host: hostname,
-          port,
-          path: `/api/repositories/${repo.id}/graph/${repo.head}`,
-          headers: { cookie, "accept-encoding": "gzip" },
-        },
-        (res) => {
-          let transferred = 0;
-          res.on("data", (c: Buffer) => (transferred += c.length));
-          res.on("end", () =>
-            resolve({
-              status: res.statusCode ?? 0,
-              encoding: res.headers["content-encoding"],
-              cacheControl: res.headers["cache-control"],
-              transferred,
-            }),
+    const get = (path: string) =>
+      new Promise<{ status: number; headers: http.IncomingHttpHeaders; transferred: number }>(
+        (resolve, reject) => {
+          const req = http.request(
+            { host: hostname, port, path, headers: { cookie, "accept-encoding": "gzip" } },
+            (res) => {
+              let transferred = 0;
+              res.on("data", (c: Buffer) => (transferred += c.length));
+              res.on("end", () =>
+                resolve({ status: res.statusCode ?? 0, headers: res.headers, transferred }),
+              );
+            },
           );
+          req.on("error", reject);
+          req.end();
         },
       );
-      req.on("error", reject);
-      req.end();
-    });
+    // The same client and session against the page HTML, for comparison.
+    const html = await get(`/repositories/${repo.id}?tab=activity`);
+    const graph = await get(`/api/repositories/${repo.id}/graph/${repo.head}`);
     const decoded = readFileSync(
       join(FIXTURE_ROOT, "big", "docs", "graph", "graph.json"),
     ).byteLength;
-    expect(result.status).toBe(200);
-    expect(result.encoding).toBe("gzip");
-    expect(result.cacheControl).toBe("private, max-age=300");
-    expect(result.transferred).toBeLessThan(decoded / 3);
+    await testInfo.attach("tc-229-30-encoding.json", {
+      body: JSON.stringify({ decoded, html, graph }, null, 2),
+      contentType: "application/json",
+    });
+    expect(html.headers["content-encoding"], "the page HTML is gzip-encoded").toBe("gzip");
+    expect(graph.status).toBe(200);
+    expect(graph.headers["cache-control"]).toBe("private, max-age=300");
+    expect(graph.headers["content-encoding"]).toBe("gzip");
+    expect(graph.transferred).toBeLessThan(decoded / 3);
   });
 });

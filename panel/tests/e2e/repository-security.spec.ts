@@ -74,6 +74,7 @@ function expectContained(r: ProbeResult, cookieValues: string[]) {
   expect(r.xhr).toMatch(/^(error|threw )/);
   expect(r.eventSource).toMatch(/^(error|threw )/);
   expect(r.serviceWorker).not.toBe("resolved");
+  expect(r).not.toHaveProperty("probeError");
   expect(r.violations).toContain("connect-src");
 }
 

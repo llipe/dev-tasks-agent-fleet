@@ -84,6 +84,13 @@ test.describe("RKV repository page — S-229", () => {
     page,
   }, testInfo) => {
     const repo = await seedFixtureRepo("guide");
+    await seedRun({
+      status: "succeeded",
+      outcome: "no_vulnerabilities",
+      startedAgoSecs: 300,
+      finishedAgoSecs: 120,
+      repositoryId: repo.id,
+    });
     await page.setViewportSize({ width: 1024, height: 768 });
 
     // Field guide: the frame takes the content width.
