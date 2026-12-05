@@ -20,7 +20,7 @@
 
 ## Current Position
 
-- Next story: none. Phase 5 complete; consolidated PR to `main` open for Llipe
+- Next story: none. Phase 5 complete; consolidated PR #573 to `main` open (draft) for Llipe
 - Last merged PR: #572 (S-229)
 - Integration branch HEAD: bc14530 (planner Phase 5 commit follows)
 
