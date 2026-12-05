@@ -34,15 +34,15 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
 - `panel/lib/knowledge/artifact-state.ts`, `panel/components/ArtifactState.tsx` - Remove `pending` (D-42, S-227)
 - `panel/styles/tokens.css`, `DESIGN.md` - Graph tokens (S-227), staleness label (S-226), §3.12 without `pending`
 - `panel/package.json`, `pnpm-lock.yaml` - Exact pins (S-227, S-228)
-- `panel/components/graph/GraphToolbar.tsx`, `NodePanel.tsx`, `ReportPanel.tsx` - Search, filters, focus, side panel (S-228)
-- `panel/lib/graph/search.ts`, `filter.ts`, `links.ts` - Ranking, filter predicate, source-link builder (S-228)
+- `panel/components/graph/GraphToolbar.tsx`, `NodePanel.tsx`, `ReportPanel.tsx` - Search, filters, focus, side panel (S-228); `GraphViewer.tsx`, `GraphCanvas.tsx`, `GraphViewer.module.css` wire them in (S-228)
+- `panel/lib/graph/search.ts`, `filter.ts`, `links.ts`, `focus.ts` - Ranking, filter predicate and neighbourhood, source-link builder, focus highlight styles (S-228); `community.ts` gains a visibility argument and `viewKeyOf` (S-228)
 - `panel/tests/e2e/github-stub.ts` - Local `api.github.com` stub (S-229)
 - `panel/tests/e2e/fixtures/repo-knowledge/**` - riel-shaped guide, 2,000- and 200-node graphs, report (S-229)
 - `panel/tests/e2e/repository-*.spec.ts` - Wave C E2E and security-negative scenarios (S-229)
 - `panel/playwright.config.ts` - Stub wiring (S-229)
 - `.github/workflows/ci.yml` - `RUN_BUNDLE_SECRET_TEST=1` in the panel job (OI-12, S-229)
 - `TESTING.md` - GitHub stub and fixture layout (S-229)
-- Tests (DF-47): node-side `.ts` tests under `panel/tests/unit/**` (`csp.test.ts`, `graph-model.test.ts`, `graph-route.test.ts`, `search.test.ts`, `filter.test.ts`, `links.test.ts`); jsdom `.tsx` component tests under `panel/tests/component/**` (`repositories/FieldGuideTab.test.tsx`, `repositories/StalenessLabel.test.tsx`, `repository-page.test.tsx`, `ArtifactState.test.tsx`, `GraphViewer.test.tsx`, `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`). Test plan v1.2 §2.4 is authoritative for locations. S-226 added `panel/tests/unit/static/no-same-origin.test.ts` (TC-226-03, -20) and `panel/tests/unit/knowledge/staleness-label.property.test.ts` (RT-14). S-227 added `panel/tests/unit/graph/{graph-model,community,layout,color,graph-fixtures}.test.ts`, `graph-model.property.test.ts` (RT-09), `panel/tests/unit/static/{graph-imports,no-pending-variant}.test.ts`, `panel/tests/unit/design-tokens.test.ts`, `panel/tests/unit/bundle-graph-split.test.ts` (scan-only, `RUN_BUNDLE_GRAPH_SPLIT_TEST=1`), `panel/tests/component/graph/GraphViewer.test.tsx`, `panel/tests/helpers/graph-gen.ts`, fixtures `communities-7.json` and `duplicates.json`
+- Tests (DF-47): node-side `.ts` tests under `panel/tests/unit/**` (`csp.test.ts`, `graph-model.test.ts`, `graph-route.test.ts`, `search.test.ts`, `filter.test.ts`, `links.test.ts`); jsdom `.tsx` component tests under `panel/tests/component/**` (`repositories/FieldGuideTab.test.tsx`, `repositories/StalenessLabel.test.tsx`, `repository-page.test.tsx`, `ArtifactState.test.tsx`, `GraphViewer.test.tsx`, `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`). Test plan v1.2 §2.4 is authoritative for locations. S-226 added `panel/tests/unit/static/no-same-origin.test.ts` (TC-226-03, -20) and `panel/tests/unit/knowledge/staleness-label.property.test.ts` (RT-14). S-227 added `panel/tests/unit/graph/{graph-model,community,layout,color,graph-fixtures}.test.ts`, `graph-model.property.test.ts` (RT-09), `panel/tests/unit/static/{graph-imports,no-pending-variant}.test.ts`, `panel/tests/unit/design-tokens.test.ts`, `panel/tests/unit/bundle-graph-split.test.ts` (scan-only, `RUN_BUNDLE_GRAPH_SPLIT_TEST=1`), `panel/tests/component/graph/GraphViewer.test.tsx`, `panel/tests/helpers/graph-gen.ts`, fixtures `communities-7.json` and `duplicates.json`. S-228 added `panel/tests/unit/graph/{search,filter,links,focus,report-renderer}.test.ts`, `{search,filter,links}.property.test.ts` (RT-10…12), `panel/tests/component/graph/{GraphToolbar,NodePanel,report,keyboard-flow}.test.tsx`, `report.property.test.tsx` (RT-13) and `panel/tests/helpers/fake-sigma.ts`
 
 ## Tasks
 
@@ -103,24 +103,24 @@ PRD `docs/requirements/prd-repo-knowledge-views.md` v1.5 · spec `workstream/spe
   - [x] 2.25 AC-to-test mapping: AC1–AC8 → `graph-model.test.ts`, `GraphViewer.test.tsx`; AC9 → `GraphViewer.test.tsx`, `repository-page.test.tsx`; AC10 → `graph-route.test.ts`; AC11 → static scan; visual check in S-229 (TC-227-28…32)
   - [x] 2.26 Run Tests: `pnpm run test`, `pnpm run audit`, `pnpm run validate`
 
-- [ ] 3.0 Implement Story S-228 - https://github.com/llipe/dev-tasks-agent-fleet/issues/522: Graph viewer interactions — search, filters, focus, report
-  - [ ] 3.1 [panel] Add one Markdown renderer exact-pinned with raw HTML disabled; `pnpm run audit` clean (FR-20)
-  - [ ] 3.2 [panel] Write failing L1 tests: search ranking (case-insensitive prefix before substring, top 20, regex characters treated literally, no hits); filter predicate (`file_type`, `relation`, INFERRED/AMBIGUOUS hidden by default); link builder: `source_file: ""` → no link; `source_location` `null`, `""`, absent, `L0`, `L01`, `L12-L20` → no anchor; `L42` → `#L42` (OI-03, G-33)
-  - [ ] 3.3 [panel] Write failing jsdom tests: `/` focuses search; keyboard flow through toolbar and side panel; Esc clears focus; a `<script>` in the report renders as text, no element; report links `target=_blank rel="noopener noreferrer"`; `report: null` reasons for `reportOmitted` absent, `too_large`, `upstream_error` (D-41)
-  - [ ] 3.4 [panel] Implement `lib/graph/search.ts`, `filter.ts`, `links.ts` (spec §8.5; G-33 rule `^L[1-9][0-9]*$`)
-  - [ ] 3.5 [panel] Implement `GraphToolbar.tsx` (search, multi-select filters, INFERRED/AMBIGUOUS toggle) (FR-18)
-  - [ ] 3.6 [panel] Implement focus: node + 1-hop neighbourhood highlighted, the rest dimmed (`--graph-focus`, `--graph-dim`); Esc clears
-  - [ ] 3.7 [panel] Implement `NodePanel.tsx` (incoming/outgoing relations as text, GitHub link at the SHA) and `ReportPanel.tsx` (FR-18, FR-20, AC-7)
-  - [ ] 3.8 [panel] Layout: side panel beside the canvas at 1,024 px without sideways scroll (D-35)
-  - [ ] 3.9 Verify Acceptance Criterion: search (FR-18)
-  - [ ] 3.10 Verify Acceptance Criterion: filters and default-hidden INFERRED/AMBIGUOUS (FR-18)
-  - [ ] 3.11 Verify Acceptance Criterion: focus and Esc
-  - [ ] 3.12 Verify Acceptance Criterion: side panel relations and source link rule (FR-18, AC-7, OI-03, G-33)
-  - [ ] 3.13 Verify Acceptance Criterion: report rendering and `report: null` reasons (FR-20, D-41)
-  - [ ] 3.14 Verify Acceptance Criterion: keyboard-operable; 1,024 px layout (D-35)
-  - [ ] 3.15 Edge cases: no hits; regex characters in a label; node with no neighbours; report absent, too large or unreadable; external node; empty or missing location
-  - [ ] 3.16 AC-to-test mapping: AC1–AC6 → `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`, `search.test.ts`, `filter.test.ts`, `links.test.ts`
-  - [ ] 3.17 Run Tests: `pnpm run test`, `pnpm run audit`, `pnpm run validate`
+- [x] 3.0 Implement Story S-228 - https://github.com/llipe/dev-tasks-agent-fleet/issues/522: Graph viewer interactions — search, filters, focus, report
+  - [x] 3.1 [panel] Add one Markdown renderer exact-pinned with raw HTML disabled; `pnpm run audit` clean (FR-20)
+  - [x] 3.2 [panel] Write failing L1 tests: search ranking (case-insensitive prefix before substring, top 20, regex characters treated literally, no hits); filter predicate (`file_type`, `relation`, INFERRED/AMBIGUOUS hidden by default); link builder: `source_file: ""` → no link; `source_location` `null`, `""`, absent, `L0`, `L01`, `L12-L20` → no anchor; `L42` → `#L42` (OI-03, G-33)
+  - [x] 3.3 [panel] Write failing jsdom tests: `/` focuses search; keyboard flow through toolbar and side panel; Esc clears focus; a `<script>` in the report renders as text, no element; report links `target=_blank rel="noopener noreferrer"`; `report: null` reasons for `reportOmitted` absent, `too_large`, `upstream_error` (D-41)
+  - [x] 3.4 [panel] Implement `lib/graph/search.ts`, `filter.ts`, `links.ts` (spec §8.5; G-33 rule `^L[1-9][0-9]*$`)
+  - [x] 3.5 [panel] Implement `GraphToolbar.tsx` (search, multi-select filters, INFERRED/AMBIGUOUS toggle) (FR-18)
+  - [x] 3.6 [panel] Implement focus: node + 1-hop neighbourhood highlighted, the rest dimmed (`--graph-focus`, `--graph-dim`); Esc clears
+  - [x] 3.7 [panel] Implement `NodePanel.tsx` (incoming/outgoing relations as text, GitHub link at the SHA) and `ReportPanel.tsx` (FR-18, FR-20, AC-7)
+  - [x] 3.8 [panel] Layout: side panel beside the canvas at 1,024 px without sideways scroll (D-35)
+  - [x] 3.9 Verify Acceptance Criterion: search (FR-18)
+  - [x] 3.10 Verify Acceptance Criterion: filters and default-hidden INFERRED/AMBIGUOUS (FR-18)
+  - [x] 3.11 Verify Acceptance Criterion: focus and Esc
+  - [x] 3.12 Verify Acceptance Criterion: side panel relations and source link rule (FR-18, AC-7, OI-03, G-33)
+  - [x] 3.13 Verify Acceptance Criterion: report rendering and `report: null` reasons (FR-20, D-41)
+  - [x] 3.14 Verify Acceptance Criterion: keyboard-operable; 1,024 px layout (D-35) — jsdom tab order and a static CSS check (`minmax(0, 1fr) 280px`, `min-width: 0`, wrap anywhere); the rendered 1,024 px check is TC-229-19 (S-229)
+  - [x] 3.15 Edge cases: no hits; regex characters in a label; node with no neighbours; report absent, too large or unreadable; external node; empty or missing location
+  - [x] 3.16 AC-to-test mapping: AC1–AC6 → `GraphToolbar.test.tsx`, `NodePanel.test.tsx`, `report.test.tsx`, `search.test.ts`, `filter.test.ts`, `links.test.ts`
+  - [x] 3.17 Run Tests: `pnpm run test`, `pnpm run audit`, `pnpm run validate` — locally lint, format:check, typecheck, audit and vitest `--project unit --project component` (4,949 passed); the `integration` project needs local Supabase and runs in CI on the PR
 
 - [ ] 4.0 Implement Story S-229 - https://github.com/llipe/dev-tasks-agent-fleet/issues/523: E2E with a GitHub stub and security-negative scenarios
   - [ ] 4.0a [panel] Write failing L1 tests, then add the loopback-only `GITHUB_API_ORIGIN` override in `lib/github/app-token.ts`: `http://127.0.0.1[:port]` and `http://localhost[:port]` accepted; any other value (https, other host, userinfo, path) ignored → `https://api.github.com` (D-44)

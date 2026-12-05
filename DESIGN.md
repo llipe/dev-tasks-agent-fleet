@@ -33,6 +33,7 @@
 | 1.25    | 2026-12-05 | Field guide tab wording fix (S-226 / issue #520, PR #564; D-40, D-48). §5.6.1 header strip: the date is labelled `guide committed {date}` and is the guide folder's own commit date, not HEAD's, because HEAD's date would need a read D-40 forbids. No token, component or layout change; the code already did this. | technical-writer |
 | 1.26    | 2026-12-05 | Added the **Dependency graph viewer** (Story S-227 / issue #521, PRD `repo-knowledge-views`; D-20, D-21, D-26, D-40, D-42, D-46). New **§2.10 Colors — Dependency graph**: nine tokens, dark values only, as plain hex because sigma's WebGL parser reads hex, `rgb(a)` and named colours only — nodes by `file_type` (`--graph-node-code`, `-rationale`, `-concept`, `-other`), edges by `confidence` (`--graph-edge-extracted`, `-inferred`, `-ambiguous`), and `--graph-focus`/`--graph-dim` for S-228's neighbourhood view. Dashed and dotted edges (DF-33): sigma 4 draws solid lines only, so INFERRED and AMBIGUOUS are told apart by their own token and a thinner width; the dash stays recorded for a later edge program. **§5.6.1 Dependency graph**: header strip (short SHA, commit date, `graphify {version}`), community view above 1,500 nodes with the keyboard community list, "Expand all"/"Group by community", canvas beside the list, footer with node/link counts and dropped links, the empty graph, and the on-demand load (D-40). **§3.16**: the Wave B `pending` variant is removed (D-42), and `error` takes an optional `onRetry` for a browser-fetched artifact. **§11.2** lists `GraphViewer` and `GraphTab`. | developer |
 | 1.27    | 2026-12-05 | Dependency graph wording fixes (S-227 / issue #521, PR #570), verified against the code; no token, component or layout change. **§5.6.1**: the community list is shown only in the community view (above 1,500 nodes, or after "Group by community"), not on the full graph; the route error codes list adds `GRAPH_RESPONSE_INVALID` (a 200 that is not a graph envelope, `panel/lib/knowledge/graph-client.ts`). | technical-writer |
+| 1.28    | 2026-12-05 | Added the **Dependency graph interactions** (Story S-228 / issue #522, PRD `repo-knowledge-views`; FR-18, FR-20; D-35, D-41, D-46). **§5.6.1 Dependency graph**: a toolbar row (search combobox with the `/` shortcut, `File type` and `Relation` multi-select disclosures, the INFERRED/AMBIGUOUS Toggle, off by default); focus with `--graph-focus`/`--graph-dim` and Esc; a `280px` side column beside the canvas holding the community list and either the node panel (label, source link, Incoming/Outgoing relation buttons) or the report panel (Markdown with raw HTML as text, safe links only, images as alt text, three "no report" messages). The canvas height becomes `calc(100dvh - 340px)` for the toolbar row. **§11.2** lists `GraphToolbar`, `NodePanel`, `ReportPanel`. No new token. Dark values only (D-21). | developer |
 
 ---
 
@@ -752,7 +753,7 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
     capability.
   - **Other states:** `not-present` when the guide folder has no commit, and `error` with
     Retry when HEAD, staleness or the capability key fails.
-- **Dependency graph (S-227):** the page passes only the HEAD SHA; the tab requests
+- **Dependency graph (S-227, S-228):** the page passes only the HEAD SHA; the tab requests
   `/api/repositories/{id}/graph/{sha}` from the browser the first time it is shown
   (on load for `?tab=graph`) and keeps the answer for the page view (D-40). The viewer
   loads with a dynamic import on this tab only (D-26). While the request runs, a
@@ -760,17 +761,60 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
   - **Header strip:** as on Field guide — the short SHA linked to the commit, then
     `committed {date}` (§7.1 UTC) and `graphify {version}` when the file names one, in
     `12px --faint` mono.
+  - **Toolbar (S-228):** a row above the controls that wraps at 1,024 px. In order:
+    - **Search:** a `28px` combobox ("Search nodes ( / )" placeholder,
+      `--color-surface`, `--color-divider` border, `--color-accent` on focus). Its
+      listbox floats below on `--color-surface`: at most 20 labels, prefix matches
+      first, the active option tinted `--color-accent` at 22%. ArrowDown/ArrowUp move
+      the active option, Enter or a click focuses that node. No hit shows "No matching
+      nodes." in `--muted`. `/` anywhere outside a text field moves focus here.
+    - **File type** and **Relation:** disclosures whose summary reads
+      `File type · {selected} of {all}`. Each opens a floating checkbox list of the
+      values present, sorted; an empty `file_type` reads "(no file type)".
+    - **Show INFERRED and AMBIGUOUS links:** the §3.10 Toggle switch, off by default.
+      Off, only `EXTRACTED` links are drawn.
+    - Filters change what is drawn, never the layout. A filter that hides the focused
+      node clears the focus.
+  - **Focus (S-228):** a search result, a click on a node, or a neighbour in the side
+    panel focuses that node. A node inside a collapsed community expands that
+    community first. The node and its 1-hop neighbourhood (visible links only) take
+    `--graph-focus` and keep their labels; everything else takes `--graph-dim` and
+    loses its label. A neighbour still inside a collapsed community lights its
+    super-node. Esc clears the focus and returns keyboard focus to the search box.
   - **Controls:** above 1,500 nodes the view opens on communities and **Expand all**
     (secondary `sm`) is disabled, with a `title` saying to expand one at a time; next
     to it `{n} communities · select one to expand it`. At 1,500 or fewer it opens on
     the full graph with **Group by community**; grouped, **Expand all** is enabled
     and returns to the full graph.
   - **Canvas:** sigma (WebGL) in a `1px --rule` box on `--color-bg`, radius `10px`,
-    height `calc(100dvh - 300px)` with a `360px` floor, colours from §2.10. A super-node
+    height `calc(100dvh - 340px)` with a `360px` floor, colours from §2.10. A super-node
     is sized by its member count and labelled `{label} ({n})` with its highest-degree
     member's label; clicking it expands the community. The canvas is torn down while
     another tab is shown and comes back at its cached layout.
-  - **Community list:** shown only in the community view (above 1,500 nodes, or after **Group by community**), beside the canvas, a `240px` scrolling list labelled
+  - **Side column (S-228):** `280px` beside the canvas (`minmax(0, 1fr) 280px`, so at
+    the 1,024 px minimum nothing scrolls the page sideways, D-35), the canvas's
+    height. It holds the community list (community view only), then one panel: the
+    node panel while a node is focused, otherwise the report panel. Each panel is a
+    `1px --rule` box, radius `10px`, `12.5px/1.55` body text that wraps anywhere, and
+    scrolls inside.
+    - **Node panel** ("Node details"): the label (`13.5px` heading), then
+      `{file_type} · {source_file}` in `11.5px --faint` mono, then "View source on
+      GitHub" in `--color-accent-300` (new tab, `noopener noreferrer`), or "This node
+      has no source file in the repository." for an external node. Then **Incoming
+      ({n})** and **Outgoing ({n})**: one button per link, "{relation} {neighbour}",
+      with ` ({confidence})` in `--faint` mono when it is not EXTRACTED, which focuses
+      that neighbour. Empty lists read "No incoming relations." / "No outgoing
+      relations.". A secondary `sm` **Clear focus** button ends the panel.
+    - **Report panel** ("Graph report"): `GRAPH_REPORT.md` as Markdown (CommonMark, no
+      tables), headings at `13–14px`, code in mono on `--color-surface`, links in
+      `--color-accent-300`. Raw HTML shows as text; only `http(s)` and `mailto` links
+      stay links (new tab, `noopener noreferrer`), any other link is dotted-underlined
+      text; an image shows its alt text in italic `--muted`. With no report the panel
+      says why in `--muted`: "This repository has no graph report
+      (docs/graph/GRAPH_REPORT.md).", "The graph report is too large to show.", or
+      "The graph report could not be read. Try again later." (D-41). None of these is
+      an error state.
+  - **Community list:** shown only in the community view (above 1,500 nodes, or after **Group by community**), at the top of the side column, a scrolling list labelled
     "Communities", one button per community (`Expand {label} ({n} nodes)` or
     `Collapse …` once open), `12px` text, `--color-surface` on hover, a `2px
     --color-accent` focus ring; Enter or click toggles it. This is the keyboard path.
@@ -1499,6 +1543,9 @@ The prototype maps cleanly to a small component set:
 | `ArtifactState` | variant (not-present/too-large/unsupported/malformed/error) + its fields; `onRetry` on `error` (§3.16) |
 | `GraphTab` | state `ready` (repoId, fullName, sha) or `error` (code) (§5.6.1) |
 | `GraphViewer` | repoId, fullName, data (the graph route's 200 body), createWorker (§5.6.1, §2.10) |
+| `GraphToolbar` | searchInputRef, search, onSelectNode, options, filter, onFilterChange (§5.6.1) |
+| `NodePanel` | fullName, sha, node, incoming, outgoing, onFocusNode, onClear (§5.6.1) |
+| `ReportPanel` | report, reportOmitted (§5.6.1) |
 | `StalenessLabel` | ageDays, commitsBehind, warning, committedAt (§3.17) |
 
 ### 11.3 Key Behavioral Contracts
