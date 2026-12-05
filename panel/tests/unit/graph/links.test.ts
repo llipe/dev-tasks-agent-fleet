@@ -152,7 +152,7 @@ describe("RKV TC-228-16 hostile source_file values cannot leave /{full_name}/blo
     ["a#b?c=d.ts", "a%23b%3Fc%3Dd.ts"],
     ["a\u0000b.ts", "a%00b.ts"],
     ["a\r\nb.ts", "a%0D%0Ab.ts"],
-    ["‮gnp.ts", "%E2%80%AEgnp.ts"],
+    ["\u202Egnp.ts", "%E2%80%AEgnp.ts"],
     ["．．/x.ts", "%EF%BC%8E%EF%BC%8E/x.ts"],
   ])("RKV TC-228-16 %j → encoded under the blob prefix", (file, path) => {
     const href = sourceLink(FULL, SHA, file, "L7");
