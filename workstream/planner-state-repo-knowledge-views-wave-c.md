@@ -20,9 +20,9 @@
 
 ## Current Position
 
-- Next story: none. All four stories merged; next step is Phase 5 (rollup + consolidated PR)
+- Next story: none. Phase 5 complete; consolidated PR to `main` open for Llipe
 - Last merged PR: #572 (S-229)
-- Integration branch HEAD: b636e1b (planner commits follow)
+- Integration branch HEAD: bc14530 (planner Phase 5 commit follows)
 
 ## Decisions Log
 
@@ -46,3 +46,6 @@
 - 2026-12-05 S-229: developer 51589bb…593df84 (D-44 tests and override in one commit; test-first not separately evidenced, DR-12). No hook blocks. QA PASS (a26bcac; +89 L1 cases incl. 35 D-44 parser-regression negatives and mutation-checked stub traversal cases; 85.81% lines, no panel floor). technical-writer drift-fixed a701d0a (tech.md 1.80, spec 1.7 §8.1/§9/§18 D-44, ADR-017, TESTING.md Node 26); memo written to `kb` (b5f90638) instead of a private bank, accepted. Audit High / Major (DR-01 is an S-224 defect confirmed live); summary posted on #572. CI 11/11 at a701d0a. Merged b636e1b.
 - S-229 open items for rollup: DR-01 Major graph route not gzip-encoded under `next start` (S-224 F-09 / AC5, spec §11; fix or accept — Llipe); DR-02 two token mints per page view (page render + field-guide route caches; TC-229-01 relaxed to ≤2; TC-229-24 missing — product decision); DR-03 `test.fail` in TC-229-30 wraps seed+fetch (qa); DR-04 test plan v1.3: TC-229-28/SN-16 vs D-44, TC-229-22/4.0a env-var name, TC-229-32 step layout; DR-05/06 uncovered TC-229-06 api.html, -11, -13/-23 server log, -24, -25, -26, frame-assets via stub; DR-07 unasserted probe results; DR-08 TC-229-02 order-dependent (move to teardown); DR-09 runbook `last_verified: never`; DR-10 spec §18 lacks D-45–D-48; DR-11 roadmap Wave C row stale (planner, consolidated PR); DR-12 PR body cites old head. Also: TESTING.md line 360 says install hard-rejects Node 26 though engines `>=24 <27` (qa); tech.md §11/§12 lack the bundle CI gates. Story-ID collision: `fidelity-report-S-229.md` belongs to the Control Tower S-229 (#497).
 - TC-229-21 graph screenshots are in the `playwright-report` artifact of CI run 47564812442; human review pending (Llipe).
+- 2026-12-05 Phase 5: integration CI green at 23f44c3 (run 47566693514) and bc14530 (run 47567681950). QA rollup coverage_gate PASS (85.81% lines, up from 84.69% at wave start; 4 must-fix-before-release, 11 follow-up, 4 accept; report `workstream/qa-rollup-repo-knowledge-views-wave-c.md`). Verifier rollup High / Major (WC-01 inherited), WC-01–WC-14, no blocking gaps (report `workstream/fidelity-report-repo-knowledge-views-wave-c-rollup.md`). technical-writer bc14530: spec 1.8, PRD 1.6 (AC-2, D-45), tech.md 1.81, ADR-016 amendment, ADR-018; memo kb 41992957. Roadmap Wave C row updated (In progress until Llipe merges and decides WC-01–WC-04).
+- memo_run_outcome: written(cc25032e-2521-473a-a251-a6c8384aba5e)
+- Decisions needed from Llipe: WC-01 gzip fix/accept; WC-02 cache scope; WC-03 focus on collapse; WC-04 edge style; Next.js upgrade (7 moderate advisories, fixed ≥16.4.5); WebKit run before panel-v1.3.0; TC-229-21 screenshot review; runbook `last_verified` date.
