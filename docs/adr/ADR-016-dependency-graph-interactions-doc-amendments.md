@@ -38,6 +38,12 @@ Three points needed settling in the written guideline:
 - Negative: none for runtime. This is documentation only.
 - Follow-up (not in this change): the §16 front-end pins for `next`, `react`, `ajv`, `@supabase/supabase-js` and `playwright` disagree with `panel/package.json`. ADR-015 recorded this and it is still open; it is not rewritten here.
 
+## Amendment 2026-12-05 (tech.md 1.81)
+
+The Context above and `docs/tech.md` 1.79 §8 say the `reportOmitted` values are `absent`, `too_large` and `upstream_error` when no report is served. That is not the wire value. When there is no report, the wire value is `null` (`panel/lib/knowledge/graph.ts`, `panel/lib/knowledge/graph-client.ts`; spec §6.2 and §8.5). `absent` is only the key of the message map in `panel/components/graph/ReportPanel.tsx`, which shows the `null` case as "This repository has no graph report". The original text above is kept. The corrected reading is: `reportOmitted` is `null`, `too_large` or `upstream_error`, and `null` shows the absent-report message.
+
+The `react-markdown` citation in `docs/tech.md` §16 is corrected to FR-20 (sanitised Markdown, no raw HTML). D-41 covers only the degraded report, not the choice of renderer. Recorded in [ADR-018](ADR-018-dependency-graph-ci-gates-and-pin-refresh.md).
+
 ## Related
 
 - Requirements: [`docs/requirements/prd-repo-knowledge-views.md`](../requirements/prd-repo-knowledge-views.md) (issue #522 / S-228)
