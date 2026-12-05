@@ -12,3 +12,9 @@ supabase db query --linked --output json "select schemaname, tablename from pg_p
 # Step 3 — dry run (read), 2026-12-05 UTC
 git diff --quiet c0ea0c6 -- supabase/migrations
 supabase db push --dry-run --linked > "$D/dry-run.txt" 2>&1
+
+# Step 4 — database migration, 2026-12-05T16:31:37Z (approved: "approve step 4")
+supabase db push --linked --yes > "$D/push.txt" 2>&1
+supabase db query --linked --output json -f infra/changes/20261202-control-tower-wave-a-live/verify-step4.sql > "$D/verify-step4.json"
+supabase db query --linked --output json -f infra/changes/20261202-control-tower-wave-a-live/verify-step4-roles.sql   # rolled back
+supabase db query --linked --output json -f infra/changes/20261202-control-tower-wave-a-live/verify-step4-rls.sql
