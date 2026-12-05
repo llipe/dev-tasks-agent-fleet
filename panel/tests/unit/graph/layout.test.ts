@@ -63,7 +63,11 @@ describe("RKV TC-227-14 layout controller (injected clock, fake ForceAtlas2 step
     const times = [0, 2_999, 3_000, 9_999];
     let i = 0;
     const step = vi.fn(() => 1);
-    const result = runLayout({ step, now: () => times[Math.min(i++, times.length - 1)]!, publish: () => {} });
+    const result = runLayout({
+      step,
+      now: () => times[Math.min(i++, times.length - 1)]!,
+      publish: () => {},
+    });
     expect(result.reason).toBe("timeout");
     expect(step).toHaveBeenCalledTimes(2);
   });

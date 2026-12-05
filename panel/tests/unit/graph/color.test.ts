@@ -32,9 +32,15 @@ describe("RKV TC-227-19 node colour by file_type", () => {
 
 describe("RKV TC-227-19 edge style by confidence (DF-33)", () => {
   it("RKV TC-227-19 EXTRACTED solid, INFERRED dashed, AMBIGUOUS dotted, each with its token", () => {
-    expect(edgeStyle("EXTRACTED")).toMatchObject({ token: "--graph-edge-extracted", dash: "solid" });
+    expect(edgeStyle("EXTRACTED")).toMatchObject({
+      token: "--graph-edge-extracted",
+      dash: "solid",
+    });
     expect(edgeStyle("INFERRED")).toMatchObject({ token: "--graph-edge-inferred", dash: "dashed" });
-    expect(edgeStyle("AMBIGUOUS")).toMatchObject({ token: "--graph-edge-ambiguous", dash: "dotted" });
+    expect(edgeStyle("AMBIGUOUS")).toMatchObject({
+      token: "--graph-edge-ambiguous",
+      dash: "dotted",
+    });
   });
 
   it("RKV TC-227-19 widths order the three classes: EXTRACTED > INFERRED > AMBIGUOUS", () => {

@@ -26,8 +26,7 @@ function fixture(name: string): GraphDocument {
 describe("RKV TC-227-05 build from communities-7.json", () => {
   const doc = fixture("communities-7");
   const kept = doc.links.filter(
-    (l) =>
-      doc.nodes.some((n) => n.id === l.source) && doc.nodes.some((n) => n.id === l.target),
+    (l) => doc.nodes.some((n) => n.id === l.source) && doc.nodes.some((n) => n.id === l.target),
   );
   const model = buildGraphModel(doc);
 

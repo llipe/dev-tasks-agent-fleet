@@ -29,9 +29,7 @@ import { mulberry32 } from "../../helpers/prng";
  */
 
 const fixtures = join(__dirname, "..", "..", "fixtures", "graph");
-const doc = JSON.parse(
-  readFileSync(join(fixtures, "communities-7.json"), "utf8"),
-) as GraphDocument;
+const doc = JSON.parse(readFileSync(join(fixtures, "communities-7.json"), "utf8")) as GraphDocument;
 const model = buildGraphModel(doc);
 
 /** Oracle: kept links (both endpoints exist, first node per id). */
@@ -173,9 +171,9 @@ describe("RKV TC-227-12 expand and collapse one community", () => {
     const memberEdges = aggregated.filter(
       (e) => !(superKeys.has(e.source) && superKeys.has(e.target)),
     );
-    expect(new Map(memberEdges.map((e) => [[e.source, e.target].sort().join("|"), e.weight]))).toEqual(
-      cross,
-    );
+    expect(
+      new Map(memberEdges.map((e) => [[e.source, e.target].sort().join("|"), e.weight])),
+    ).toEqual(cross);
   });
 
   it("RKV TC-227-12 collapsing again returns the exact prior view", () => {

@@ -34,7 +34,8 @@ const FILES = [
   ...walk(join(panel, "app")),
 ];
 
-const VARIANT = /variant\s*[:=]\s*\{?\s*["']pending["']|case\s+["']pending["']|viewer not available yet/;
+const VARIANT =
+  /variant\s*[:=]\s*\{?\s*["']pending["']|case\s+["']pending["']|viewer not available yet/;
 
 describe("RKV TC-227-32 no ArtifactState pending variant (D-42)", () => {
   it("RKV TC-227-32 no source or test names the pending variant", () => {
@@ -46,7 +47,7 @@ describe("RKV TC-227-32 no ArtifactState pending variant (D-42)", () => {
 
   it("RKV TC-227-32 ArtifactStateProps admits exactly the five variants", () => {
     const source = readFileSync(join(panel, "lib", "knowledge", "artifact-state.ts"), "utf8");
-    const type = /export type ArtifactStateProps =([\s\S]*?);/.exec(source)?.[1] ?? "";
+    const type = /export type ArtifactStateProps =([\s\S]*?\});\n/.exec(source)?.[1] ?? "";
     const variants = [...type.matchAll(/variant:\s*"([^"]+)"/g)].map((m) => m[1]);
     expect(variants).toEqual(["not-present", "too-large", "unsupported", "malformed", "error"]);
   });

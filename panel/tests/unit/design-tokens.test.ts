@@ -55,7 +55,9 @@ describe("RKV TC-227-18 graph tokens in tokens.css and DESIGN.md (FR-21, D-21)",
 
   it("RKV TC-227-18 no light-theme block defines a graph token", () => {
     const blocks = [
-      ...tokensCss.matchAll(/(prefers-color-scheme:\s*light|\[data-theme=["']?light["']?\])[^{]*\{([\s\S]*?)\}/g),
+      ...tokensCss.matchAll(
+        /(prefers-color-scheme:\s*light|\[data-theme=["']?light["']?\])[^{]*\{([\s\S]*?)\}/g,
+      ),
     ];
     for (const b of blocks) expect(b[2]).not.toMatch(/--graph-/);
     expect(tokensCss.match(/--graph-node-code:/g)).toHaveLength(1);

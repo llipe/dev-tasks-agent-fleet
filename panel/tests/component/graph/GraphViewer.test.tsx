@@ -36,6 +36,7 @@ interface FakeSigmaInstance {
 }
 const sigma = vi.hoisted(() => ({ instances: [] as FakeSigmaInstance[] }));
 vi.mock("sigma", () => ({
+  DEFAULT_STYLES: { nodes: {}, edges: {} },
   default: class FakeSigma {
     graph: unknown;
     container: unknown;
@@ -63,7 +64,7 @@ import { GraphViewer, type GraphViewerProps } from "@/components/graph/GraphView
 import { GraphTab } from "@/components/repositories/GraphTab";
 import { RepositoryTabs } from "@/components/repositories/RepositoryTabs";
 import { communityKey } from "@/lib/graph/community";
-import { clearPositionCache } from "@/lib/graph/layout";
+import { clearPositionCache, type LayoutWorker } from "@/lib/graph/layout";
 import type { GraphSuccess } from "@/lib/knowledge/graph-client";
 
 import { genGraph, genSized } from "../../helpers/graph-gen";
@@ -212,14 +213,17 @@ describe("RKV TC-227-21 route answers → ArtifactState (CT-08, spec v1.6 §8.4)
     [401, "GRAPH_UNAUTHORIZED"],
     [502, "GRAPH_UPSTREAM"],
     [500, "GRAPH_INTERNAL"],
-  ])("RKV TC-227-21 %i %s → error with that code and Retry, never not-present", async (status, code) => {
-    await renderAnswer(async () => jsonAnswer(status, { code }));
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveAttribute("data-variant", "error");
-    expect(within(alert).getByText(code)).toBeInTheDocument();
-    expect(within(alert).getByRole("button", { name: /retry/i })).toBeInTheDocument();
-    expect(document.querySelector('[data-variant="not-present"]')).toBeNull();
-  });
+  ])(
+    "RKV TC-227-21 %i %s → error with that code and Retry, never not-present",
+    async (status, code) => {
+      await renderAnswer(async () => jsonAnswer(status, { code }));
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveAttribute("data-variant", "error");
+      expect(within(alert).getByText(code)).toBeInTheDocument();
+      expect(within(alert).getByRole("button", { name: /retry/i })).toBeInTheDocument();
+      expect(document.querySelector('[data-variant="not-present"]')).toBeNull();
+    },
+  );
 
   it("RKV TC-227-21 413 → too-large showing the size", async () => {
     await renderAnswer(async () => jsonAnswer(413, { code: "GRAPH_TOO_LARGE", bytes: 15728641 }));
@@ -256,7 +260,9 @@ describe("RKV TC-227-21 route answers → ArtifactState (CT-08, spec v1.6 §8.4)
 
   it("RKV TC-227-21 a 200 that is not a graph envelope → error GRAPH_RESPONSE_INVALID", async () => {
     await renderAnswer(async () => new Response("<html>", { status: 200 }));
-    expect(within(screen.getByRole("alert")).getByText("GRAPH_RESPONSE_INVALID")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("alert")).getByText("GRAPH_RESPONSE_INVALID"),
+    ).toBeInTheDocument();
   });
 
   it("RKV TC-227-21 no canvas is created for any error state", async () => {
@@ -267,7 +273,9 @@ describe("RKV TC-227-21 route answers → ArtifactState (CT-08, spec v1.6 §8.4)
   it("RKV TC-227-21 Retry fetches again in the browser (not a server refresh) and can recover", async () => {
     let calls = 0;
     await renderAnswer(async () =>
-      ++calls === 1 ? jsonAnswer(502, { code: "GRAPH_UPSTREAM" }) : jsonAnswer(200, envelope(small())),
+      ++calls === 1
+        ? jsonAnswer(502, { code: "GRAPH_UPSTREAM" })
+        : jsonAnswer(200, envelope(small())),
     );
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
     await screen.findByRole("region", { name: /dependency graph/i });
@@ -287,14 +295,27 @@ describe("RKV TC-227-21 route answers → ArtifactState (CT-08, spec v1.6 §8.4)
 
 describe("RKV TC-227-22 the session expired while the tab was open", () => {
   it.each([
-    ["the handler's GRAPH_UNAUTHORIZED", () => jsonAnswer(401, { code: "GRAPH_UNAUTHORIZED" }), "GRAPH_UNAUTHORIZED"],
-    ["the proxy's 401 without that code", () => jsonAnswer(401, { error: "unauthorized" }), "HTTP_401"],
-  ])("RKV TC-227-22 %s → error with Retry, no redirect, never not-present or unsupported", async (_l, answer, code) => {
-    await renderAnswer(async () => answer());
-    const alert = screen.getByRole("alert");
-    expect(within(alert).getByText(code)).toBeInTheDocument();
-    expect(document.querySelector('[data-variant="not-present"], [data-variant="unsupported"]')).toBeNull();
-  });
+    [
+      "the handler's GRAPH_UNAUTHORIZED",
+      () => jsonAnswer(401, { code: "GRAPH_UNAUTHORIZED" }),
+      "GRAPH_UNAUTHORIZED",
+    ],
+    [
+      "the proxy's 401 without that code",
+      () => jsonAnswer(401, { error: "unauthorized" }),
+      "HTTP_401",
+    ],
+  ])(
+    "RKV TC-227-22 %s → error with Retry, no redirect, never not-present or unsupported",
+    async (_l, answer, code) => {
+      await renderAnswer(async () => answer());
+      const alert = screen.getByRole("alert");
+      expect(within(alert).getByText(code)).toBeInTheDocument();
+      expect(
+        document.querySelector('[data-variant="not-present"], [data-variant="unsupported"]'),
+      ).toBeNull();
+    },
+  );
 });
 
 // ------------------------------------------------------- the viewer
@@ -309,9 +330,14 @@ interface FakeWorker {
 function workerFactory() {
   const workers: FakeWorker[] = [];
   const create = vi.fn(() => {
-    const w: FakeWorker = { postMessage: vi.fn(), terminate: vi.fn(), onmessage: null, onerror: null };
+    const w: FakeWorker = {
+      postMessage: vi.fn(),
+      terminate: vi.fn(),
+      onmessage: null,
+      onerror: null,
+    };
     workers.push(w);
-    return w as unknown as Worker;
+    return w as unknown as LayoutWorker;
   });
   return { create, workers };
 }
@@ -368,7 +394,12 @@ describe("RKV TC-227-08 dropped links in the footer (story AC3)", () => {
     const ids = new Set(doc.nodes.map((n) => n.id));
     doc.links = doc.links.filter((l) => ids.has(l.source) && ids.has(l.target));
     for (const t of ["x1", "x2", "x3"]) {
-      doc.links.push({ source: doc.nodes[0]!.id, target: t, relation: "calls", confidence: "EXTRACTED" });
+      doc.links.push({
+        source: doc.nodes[0]!.id,
+        target: t,
+        relation: "calls",
+        confidence: "EXTRACTED",
+      });
     }
     viewer({ data: envelope(doc) });
     expect(screen.getByText("3 links dropped (missing endpoint)")).toBeInTheDocument();
@@ -398,7 +429,11 @@ describe("RKV TC-227-13 community view: click or Enter expands (FR-19, D-20)", (
   it("RKV TC-227-13 n1501 opens in the community view; Expand all is disabled", async () => {
     viewer({ data: big() });
     await waitFor(() => expect(sigma.instances.length).toBeGreaterThan(0));
-    expect(lastSigma().graph.nodes().every((k) => k.startsWith("community:"))).toBe(true);
+    expect(
+      lastSigma()
+        .graph.nodes()
+        .every((k) => k.startsWith("community:")),
+    ).toBe(true);
     expect(screen.getByRole("button", { name: /expand all/i })).toBeDisabled();
   });
 
@@ -449,7 +484,7 @@ describe("RKV TC-227-19 colours reach the canvas from the tokens", () => {
     expect(g.getNodeAttribute(doc.nodes[0]!.id, "color")).toBe("#111111");
     const extracted = g.findEdge((_e, a) => a.confidence === "EXTRACTED");
     if (extracted) expect(g.getEdgeAttribute(extracted, "color")).toBe("#555555");
-    expect(lastSigma().settings).toMatchObject({ allowInvalidContainer: true });
+    expect(lastSigma().settings).toMatchObject({ settings: { allowInvalidContainer: true } });
   });
 });
 
@@ -469,7 +504,11 @@ describe("RKV TC-227-16 the layout worker and the (repoId, sha) cache", () => {
     expect(lastSigma().graph.getNodeAttribute(node, "x")).toBe(10);
     again.unmount();
 
-    viewer({ repoId: "r1", createWorker: f.create, data: envelope(small(), { sha: "f".repeat(40) }) }).unmount();
+    viewer({
+      repoId: "r1",
+      createWorker: f.create,
+      data: envelope(small(), { sha: "f".repeat(40) }),
+    }).unmount();
     expect(f.create).toHaveBeenCalledTimes(2);
     viewer({ repoId: "r2", createWorker: f.create }).unmount();
     expect(f.create).toHaveBeenCalledTimes(3);

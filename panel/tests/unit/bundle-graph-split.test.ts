@@ -19,8 +19,9 @@ import { describe, expect, it } from "vitest";
  *   2. A route's initial JS is the build manifest's `rootMainFiles` plus its
  *      client reference manifest's `entryJSFiles`. No marker chunk is in any
  *      route's initial JS, the repository page's included.
- *   3. The graph chunks are referenced (as dynamic-import targets) only from
- *      the repository page's own chunks, never from another route's.
+ *   3. The graph chunks, closed over the chunks they load themselves (the
+ *      layout worker's bootstrap), are referenced only from the repository
+ *      page's own chunks, never from another route's.
  */
 
 const ENABLED = process.env.RUN_BUNDLE_GRAPH_SPLIT_TEST === "1";
@@ -70,25 +71,49 @@ function routeInitialChunks(): Map<string, Set<string>> {
 
 describe.skipIf(!ENABLED)("RKV TC-227-01 graph libraries only in the Graph tab's chunks", () => {
   it("RKV TC-227-01 a build exists", () => {
-    expect(existsSync(join(nextDir, "build-manifest.json")), "run `pnpm run build` first").toBe(true);
+    expect(existsSync(join(nextDir, "build-manifest.json")), "run `pnpm run build` first").toBe(
+      true,
+    );
   });
 
   const chunksDir = join(nextDir, "static", "chunks");
-  const chunks = existsSync(chunksDir)
-    ? walk(chunksDir).filter((p) => p.endsWith(".js"))
-    : [];
+  const chunks = existsSync(chunksDir) ? walk(chunksDir).filter((p) => p.endsWith(".js")) : [];
   const text = new Map(chunks.map((p) => [p, readFileSync(p, "utf8")]));
   const rel = (p: string) => `static/chunks/${p.slice(chunksDir.length + 1)}`;
   const markerChunks = new Map<string, Set<string>>();
   for (const [name, marker] of Object.entries(MARKERS)) {
     markerChunks.set(name, new Set(chunks.filter((p) => text.get(p)!.includes(marker)).map(rel)));
   }
-  const graphChunks = new Set([...markerChunks.values()].flatMap((s) => [...s]));
+  const markerSet = new Set([...markerChunks.values()].flatMap((s) => [...s]));
   const routes = existsSync(nextDir) ? routeInitialChunks() : new Map<string, Set<string>>();
+  const initial = new Set([...routes.values()].flatMap((s) => [...s]));
+  // Close the set over chunks a graph chunk loads (e.g. the layout worker's
+  // bootstrap chunk, which only lists the worker's own chunks). A chunk that is
+  // some route's initial JS is never pulled in this way, so test 2 still bites.
+  const graphChunks = new Set(markerSet);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of chunks) {
+      const r = rel(p);
+      if (graphChunks.has(r) || initial.has(r)) continue;
+      const name = basename(p);
+      if (
+        [...graphChunks].some((g) =>
+          text.get(join(chunksDir, g.slice("static/chunks/".length)))?.includes(name),
+        )
+      ) {
+        graphChunks.add(r);
+        grew = true;
+      }
+    }
+  }
 
-  it.each(Object.keys(MARKERS))("RKV TC-227-01 the %s marker is found in at least one chunk", (name) => {
-    expect(markerChunks.get(name)!.size).toBeGreaterThan(0);
-  });
+  it.each(Object.keys(MARKERS))(
+    "RKV TC-227-01 the %s marker is found in at least one chunk",
+    (name) => {
+      expect(markerChunks.get(name)!.size).toBeGreaterThan(0);
+    },
+  );
 
   it("RKV TC-227-01 every app route was read, the repository page among them", () => {
     expect(routes.size).toBeGreaterThan(5);
@@ -97,7 +122,7 @@ describe.skipIf(!ENABLED)("RKV TC-227-01 graph libraries only in the Graph tab's
 
   it("RKV TC-227-01 no route's initial JS holds a graph chunk", () => {
     const offenders = [...routes].flatMap(([route, files]) =>
-      [...files].filter((f) => graphChunks.has(f)).map((f) => `${route}: ${f}`),
+      [...files].filter((f) => markerSet.has(f)).map((f) => `${route}: ${f}`),
     );
     expect(offenders).toEqual([]);
   });
@@ -111,11 +136,16 @@ describe.skipIf(!ENABLED)("RKV TC-227-01 graph libraries only in the Graph tab's
     expect(referrers.size).toBeGreaterThan(0);
     const repositoryChunks = routes.get(REPOSITORY_ROUTE) ?? new Set<string>();
     const rootMain = new Set(
-      (JSON.parse(readFileSync(join(nextDir, "build-manifest.json"), "utf8")) as { rootMainFiles: string[] })
-        .rootMainFiles,
+      (
+        JSON.parse(readFileSync(join(nextDir, "build-manifest.json"), "utf8")) as {
+          rootMainFiles: string[];
+        }
+      ).rootMainFiles,
     );
     for (const r of referrers) {
-      expect(repositoryChunks.has(r) && !rootMain.has(r), `${r} references a graph chunk`).toBe(true);
+      expect(repositoryChunks.has(r) && !rootMain.has(r), `${r} references a graph chunk`).toBe(
+        true,
+      );
       for (const [route, files] of routes) {
         if (route !== REPOSITORY_ROUTE) expect(files.has(r), `${route} loads ${r}`).toBe(false);
       }

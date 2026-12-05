@@ -132,6 +132,12 @@ const STALENESS = {
 };
 
 beforeEach(() => {
+  // S-227: the Graph tab requests the graph from the browser when shown (D-40).
+  // Here that request never answers; TC-227-28 asserts on it.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise<Response>(() => {})),
+  );
   q.getRepositoryById.mockResolvedValue(repository());
   q.getFilteredRuns.mockResolvedValue({ rows: [run()], totalCount: 1 });
   q.getStepProgressForRuns.mockResolvedValue(new Map());
@@ -141,6 +147,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   for (const fn of [...Object.values(q), ...Object.values(r)]) fn.mockReset();
   cap.signer = undefined;
 });

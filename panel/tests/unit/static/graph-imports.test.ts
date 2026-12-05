@@ -43,7 +43,8 @@ const code = (p: string) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:])\/\/.*$/gm, "$1");
 
-const IMPORT_RE = /(?:import|export)\s[^;]*?from\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
+const IMPORT_RE =
+  /(?:import|export)\s[^;]*?from\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
 function imports(p: string): string[] {
   const out: string[] = [];
   for (const m of code(p).matchAll(IMPORT_RE)) out.push((m[1] ?? m[2])!);
@@ -60,7 +61,11 @@ describe("RKV TC-227-02 graph code stays behind the dynamic import (D-26)", () =
   it("RKV TC-227-02 sigma and graphology* are imported only under the graph folders", () => {
     const offenders = sources
       .filter((p) => !inGraphDirs(p))
-      .filter((p) => imports(p).some((s) => s === "sigma" || s.startsWith("sigma/") || s.startsWith("graphology")))
+      .filter((p) =>
+        imports(p).some(
+          (s) => s === "sigma" || s.startsWith("sigma/") || s.startsWith("graphology"),
+        ),
+      )
       .map(rel);
     expect(offenders).toEqual([]);
   });
@@ -68,7 +73,9 @@ describe("RKV TC-227-02 graph code stays behind the dynamic import (D-26)", () =
   it("RKV TC-227-02 nothing outside the graph folders imports lib/graph/**", () => {
     const offenders = sources
       .filter((p) => !inGraphDirs(p))
-      .filter((p) => imports(p).some((s) => s.startsWith("@/lib/graph") || /(^|\/)lib\/graph(\/|$)/.test(s)))
+      .filter((p) =>
+        imports(p).some((s) => s.startsWith("@/lib/graph") || /(^|\/)lib\/graph(\/|$)/.test(s)),
+      )
       .map(rel);
     expect(offenders).toEqual([]);
   });
@@ -90,7 +97,9 @@ describe("RKV TC-227-02 graph code stays behind the dynamic import (D-26)", () =
     expect(dynamicUsers).toEqual(["components/repositories/GraphTab.tsx"]);
     const tab = code(join(panel, "components", "repositories", "GraphTab.tsx"));
     expect(tab).toMatch(/from\s*["']next\/dynamic["']/);
-    expect(tab).toMatch(/dynamic\(\s*\(\)\s*=>\s*import\(\s*["']@\/components\/graph\/GraphViewer["']\s*\)[\s\S]*?ssr:\s*false/);
+    expect(tab).toMatch(
+      /dynamic\(\s*\(\)\s*=>\s*import\(\s*["']@\/components\/graph\/GraphViewer["']\s*\)[\s\S]*?ssr:\s*false/,
+    );
   });
 });
 
@@ -145,7 +154,11 @@ describe("RKV TC-227-25 no graph.html; the graph route is the only data source (
     const files = GRAPH_DIRS.flatMap((d) => walk(d));
     expect(files.filter((p) => /\bfetch\(/.test(code(p))).map(rel)).toEqual([]);
     const client = code(join(panel, "lib", "knowledge", "graph-client.ts"));
-    const urls = [...client.matchAll(/`([^`]*)`/g)].map((m) => m[1]!).filter((u) => u.startsWith("/"));
-    expect(urls).toEqual(["/api/repositories/${encodeURIComponent(repoId)}/graph/${encodeURIComponent(sha)}"]);
+    const urls = [...client.matchAll(/`([^`]*)`/g)]
+      .map((m) => m[1]!)
+      .filter((u) => u.startsWith("/"));
+    expect(urls).toEqual([
+      "/api/repositories/${encodeURIComponent(repoId)}/graph/${encodeURIComponent(sha)}",
+    ]);
   });
 });
