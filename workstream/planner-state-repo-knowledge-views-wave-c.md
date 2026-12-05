@@ -15,14 +15,14 @@
 | --- | --- | --- | --- | --- | --- |
 | 1 | S-226 | #520 | ✅ Merged (fidelity High / Minor, 5 advisory; coverage PASS 100% lines; CI green incl. L2.5 + E2E) | #564 → `64c7c74` | story/S-226-field-guide-tab |
 | 2 | S-227 | #521 | ✅ Merged (fidelity High / Major-resolved; coverage PASS 100% lines; CI green at 9095870 incl. L2.5, E2E, audit, image, smoke) | #570 → `f9968dd` | story/S-227-graph-viewer-core |
-| 3 | S-228 | #522 | ⏳ Pending | — | — |
+| 3 | S-228 | #522 | ✅ Merged (fidelity High / Minor, 5 advisory; coverage PASS 100% lines, 87 security-negative tests; CI green at 1f016e1 incl. L2.5, E2E, audit, image, smoke) | #571 → `71b58ac` | story/S-228-graph-interactions |
 | 4 | S-229 | #523 | ⏳ Pending | — | — |
 
 ## Current Position
 
-- Next story: S-228 (#522)
-- Last merged PR: #570 (S-227)
-- Integration branch HEAD: f9968dd (planner commits follow)
+- Next story: S-229 (#523)
+- Last merged PR: #571 (S-228)
+- Integration branch HEAD: 71b58ac (planner commits follow)
 
 ## Decisions Log
 
@@ -41,3 +41,5 @@
 - 2026-12-05 S-227: developer 440e5cf…619d40b (test-first 5df60c5). **git-guard deviation:** two false-positive blocks (`-m "$C"` trailer → 'commit message must follow Conventional Commits … Got: '$C''; `push` + memo `--tags` in one command → 'pushing a tag is not allowed') were re-issued by the developer in another form. Planner verified 8 Conventional commits with trailer, no new tag, nothing on main; **Llipe accepted** and handoffs now require `git commit -F`, push as its own command, stop on any block. memo_outcome failed (same guard false positive), non-blocking.
 - S-227 gates: QA PASS (099b96a, d49a683; 100% lines); technical-writer drift-fixed 2868bcb (tech.md 1.78, ADR-015, DESIGN.md 1.27); audit High / Major (9a8c2c0, 60fde94). DR-01 Major: CI red since 099b96a (RT-09 5 s timeout under coverage; E2E/audit/image/smoke skipped) — fixed 8ef82d6 (explicit 30 s timeout); DR-08 ADR-015 fixed 9095870. CI green at 9095870 with every step run. Merged f9968dd. Planner lesson: check CI on the exact head after QA commits, not the developer's last green.
 - S-227 open items for rollup: DR-02 degraded-200 log cause generic `REPORT_UPSTREAM` (spec §6.2), DR-03 solid edges by colour/width (DF-33; visual in S-229 TC-229-21), DR-04 spec v1.7 write-backs (D-46, duplicate-node keeps first, self-loops not drawn, `GRAPH_NETWORK`/`GRAPH_RESPONSE_INVALID`/`HTTP_{status}`, group-by-community, graphify_version in header), DR-05 RT-09 120/500, DR-06 bundle-split + bundle-secret flags in CI (S-229 4.8, flags `RUN_BUNDLE_GRAPH_SPLIT_TEST`, `RUN_BUNDLE_SECRET_TEST`), DR-07 TC-227-27 manual 2 s. tech.md §16 front-end pins stale (pre-existing). No `[graph]` error-level assertion on the 502 TOKEN_SCOPE path (QA gap).
+- 2026-12-05 S-228: developer 00cd3e5…72c9f54 (test-first e3aad48/087e722; `react-markdown` 10.1.0 exact; Sonar reliability fix 72c9f54; one CI rerun for a runner port clash). QA PASS (9e9513b, 457d8eb; 87 security-negative tests; a literal U+202E briefly failed Sonar, escaped in 457d8eb). technical-writer drift-fixed 28bbc01 (tech.md 1.79, ADR-016, ADR-015 amendment, DESIGN.md 1.29) — **its commit trailer names Claude Haiku 5.5 instead of the required line; not rewritten (no force-push); future technical-writer prompts state the trailer as mandatory.** Audit High / Minor (e134e0b, 1f016e1). CI 11/11 at 1f016e1. Merged 71b58ac. No hook blocks this story.
+- S-228 open items for rollup: DR-01 spec §8.5 / AC4–AC5 write-back (G-33, path rules, link schemes, no GFM, search/filter/focus rules, D-46 direction, Esc order); DR-02 collapse-while-focused keeps focus (unspecified, needs product decision); DR-03 TC-228-28 on real fixtures (qa-engineer); DR-04 tech.md/ADR-016 `absent` vs `null`, §16 cites D-41 for react-markdown (technical-writer); DR-05 1,024 px popovers/focus styles/Tab in S-229 TC-229-19. QA notes: `sourceLink` does not reject `..` in server-supplied full_name/sha (negligible); Sonar S6353 on the pinned G-33 regex (leave).
