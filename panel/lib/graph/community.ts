@@ -25,10 +25,17 @@
  *     where its first member was, an aggregated edge where its first link
  *     was. So the same model and mode always give the same view.
  *
+ * Filters (S-228 / issue 522; DF-29 pinned): with a `Visibility`, hidden
+ * nodes and links leave the view and aggregated weights count visible links
+ * only, so a pair with no visible link has no edge. A community with no
+ * visible member is not drawn. A super-node keeps the label and size of the
+ * full model, so a community keeps its name while the filters change.
+ *
  * Super-node keys are `community:{n}`. graphify node ids are identifier
  * slugs, so they do not collide with that form.
  */
 
+import type { Visibility } from "./filter";
 import type { GraphModel } from "./model";
 
 /** Above this many nodes the viewer opens on the community view (FR-19, D-20). */
@@ -126,13 +133,27 @@ export function summarizeCommunities(model: GraphModel): CommunitySummary[] {
   });
 }
 
-export function buildView(model: GraphModel, mode: ViewMode): GraphView {
+/** The view key a model node is drawn under: itself, or its collapsed community. */
+export function viewKeyOf(model: GraphModel, mode: ViewMode, id: string): string {
+  if (!mode.collapsed) return id;
+  const community = model.graph.getNodeAttribute(id, "community");
+  return mode.expanded.has(community) ? id : communityKey(community);
+}
+
+const EVERYTHING: Visibility = { node: () => true, edge: () => true };
+
+export function buildView(
+  model: GraphModel,
+  mode: ViewMode,
+  visible: Visibility = EVERYTHING,
+): GraphView {
   const { graph } = model;
   const nodes: ViewNode[] = [];
   const edges: ViewEdge[] = [];
 
   if (!mode.collapsed) {
     graph.forEachNode((id, a) => {
+      if (!visible.node(id)) return;
       nodes.push({
         key: id,
         kind: "node",
@@ -143,6 +164,7 @@ export function buildView(model: GraphModel, mode: ViewMode): GraphView {
       });
     });
     graph.forEachEdge((key, a, source, target) => {
+      if (!visible.edge(key)) return;
       edges.push({
         key,
         source,
@@ -163,6 +185,7 @@ export function buildView(model: GraphModel, mode: ViewMode): GraphView {
 
   const placed = new Set<number>();
   graph.forEachNode((id, a) => {
+    if (!visible.node(id)) return;
     if (mode.expanded.has(a.community)) {
       nodes.push({
         key: id,
@@ -189,6 +212,7 @@ export function buildView(model: GraphModel, mode: ViewMode): GraphView {
 
   const aggregated = new Map<string, ViewEdge>();
   graph.forEachEdge((key, a, source, target) => {
+    if (!visible.edge(key)) return;
     const from = viewKey(source);
     const to = viewKey(target);
     if (from === source && to === target) {

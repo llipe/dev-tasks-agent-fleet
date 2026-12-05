@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Records the documentation changes for the Dependency graph tab (S-227, issue #521, PR #570), including the degraded-report rule of D-41 and G-31 for the graph route. It amends no earlier ADR; the Field guide record is [ADR-014](ADR-014-field-guide-tab-doc-amendments.md).
+Accepted. Records the documentation changes for the Dependency graph tab (S-227, issue #521, PR #570), including the degraded-report rule of D-41 and G-31 for the graph route. It amends no earlier ADR; the Field guide record is [ADR-014](ADR-014-field-guide-tab-doc-amendments.md). Amended 2026-12-05 by [ADR-016](ADR-016-dependency-graph-interactions-doc-amendments.md): one Consequences sentence about the report side panel is superseded, see [Amendment 2026-12-05](#amendment-2026-12-05-report-side-panel-s-228).
 
 ## Context
 
@@ -34,6 +34,10 @@ S-227 ships the Dependency graph tab and changes the graph route. Three parts of
 - Positive: the guideline matches the route, the tab and the `panel/package.json` pins. The degraded report rule is written in one place.
 - Negative: none for runtime. This is documentation only.
 - Follow-up (not in this change, flagged to the product owner): `docs/tech.md` §16 front-end pins for `next`, `react`, `ajv`, `@supabase/supabase-js` and `playwright` disagree with `panel/package.json`. They predate S-227 and are not rewritten here. The Graph tab's report side panel (S-228) is not yet built. The header strip is built (S-227, story AC8): the short SHA linked to the commit, the `committedAt` commit date, and `graphify {version}` when the document names one (`panel/components/graph/GraphViewer.tsx`).
+
+## Amendment 2026-12-05: report side panel (S-228)
+
+The Consequences follow-up above says "The Graph tab's report side panel (S-228) is not yet built." That sentence is superseded. S-228 (issue #522, PR #571) built it: [`panel/components/graph/ReportPanel.tsx`](../../panel/components/graph/ReportPanel.tsx) renders `GRAPH_REPORT.md` with `react-markdown` while no node is focused, and shows the three `reportOmitted` messages. The original sentence is kept as written, and the rest of the follow-up is unchanged. The record is [ADR-016](ADR-016-dependency-graph-interactions-doc-amendments.md) and [`docs/tech.md`](../tech.md) 1.79.
 
 ## Related
 
