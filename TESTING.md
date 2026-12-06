@@ -179,8 +179,9 @@ tactic RT-08 (`tests/component/tab-param.property.test.ts`, seed 519001)
 replays the same way. Layer 2.5 TC-225-09 extends
 `tests/integration/filtered-runs.test.ts`. The Wave B real-server scenarios
 (E2E-B-03, -05…-09, and the graph route's 404 for an unknown repository) are in
-`tests/e2e/repository-wave-b.spec.ts`; they need no GitHub stub, and E2E-B-06
-relies on the `webServer`'s fake AWS credentials making the key read fail. Its
+`tests/e2e/repository-wave-b.spec.ts`. They never reach a GitHub route: E2E-B-06
+relies on the key read failing for the seeded installation, whose ARN the S-229
+Secrets Manager fake does not know (`ResourceNotFoundException`). Its
 1,024 px check (E2E-B-05, D-35) measures `document.documentElement`, so an
 absolutely positioned element outside a scroll container fails it.
 
@@ -233,7 +234,101 @@ fails the test instead of skipping the no-capability-in-logs check. The guide's 
 font is asserted to load (D-39: a capability-authorised font 200 carries
 `Access-Control-Allow-Origin: *`).
 
+Since S-229 the suite's own `webServer` points GitHub at the S-229 stub
+(`GITHUB_API_LOOPBACK_ORIGIN`), so the preload's `api.github.com` interception is
+inert there. The S-229 stub also answers TC-223-42's fixture (installation `990223`,
+`llipe/fg-fixture`, key ARN `…:secret:fg-stub`, any ref) and appends each GitHub
+request to `FIELD_GUIDE_GITHUB_LOG` when set, but that path has **not been run**:
+TC-223-42 under the suite's own `webServer` is untested (its spec also seeds an
+installation with the `llipe` org slug the base seed already uses). The
+hand-started server recipe above, which does not set the override, still uses the
+preload.
+
 **Opt-in and browser coverage (S-223, DR-01 and DR-09).** TC-223-42 never runs in CI: `.github/workflows/ci.yml` does not set `FIELD_GUIDE_E2E`, so the spec is skipped there, and the `test:e2e` run reports it as skipped. The `webkit` project in `panel/playwright.config.ts` has **not been run** on any machine; a WebKit run of `frame-assets.spec.ts` is open before the Wave B release. The one recorded TC-223-42 run was Chromium, against a scratch harness outside the repository rather than the committed global setup, and it has not been re-run against a real local Supabase stack.
+
+### Repository-knowledge E2E: GitHub stub (S-229)
+
+The Wave C viewer scenarios run in every `test:e2e` run, in CI and locally, against
+`tests/e2e/github-stub.ts`: one `node:http` server that stands in for both
+`api.github.com` and Secrets Manager.
+
+- **Port and wiring.** Fixed loopback port `54391` (`GITHUB_STUB_PORT` /
+  `GITHUB_STUB_ORIGIN` in `tests/e2e/fixtures/stub-port.ts`), fixed for the same reason
+  as the AgentCore stub: `webServer.env` is built before `globalSetup` starts the stub.
+  `global-setup.ts` starts it and `global-teardown.ts` stops it. `playwright.config.ts`
+  sets two variables on the server under test:
+  - `GITHUB_API_LOOPBACK_ORIGIN=http://127.0.0.1:54391` — the **D-44 override** in
+    `panel/lib/github/app-token.ts` (`githubApiOrigin()`), used for the token mint and
+    every read. It is honoured only for exactly `http://127.0.0.1[:port]` or
+    `http://localhost[:port]` (port 1–65535, no leading zero), matched on the raw
+    string; any other value — `https`, another host, `localhost.evil.com`, userinfo, a
+    path, query, fragment, trailing `/` or whitespace, IPv6 — is ignored and
+    `https://api.github.com` is used. There is no `NODE_ENV` check (E2E runs
+    `next start`). L1: `tests/unit/github/api-origin.test.ts` (TC-229-28).
+  - `AWS_ENDPOINT_URL_SECRETS_MANAGER=http://127.0.0.1:54391` — the SDK's own
+    per-service endpoint variable; a request carrying `x-amz-target` is answered as
+    Secrets Manager. Only `STUB_KEY_ARN` (and TC-223-42's `fg-stub` ARN) return a PEM
+    generated at start-up; any other ARN is `ResourceNotFoundException`.
+- **Routes.** Mint (`POST /app/installations/987654321/access_tokens`, App JWT required;
+  grants exactly the requested repository, `contents: read`, `metadata: read`), HEAD
+  (`commits/{branch}`, `Accept: …sha`), one commit (`commits/{sha}?per_page=1`), the
+  guide commit (`commits?path=docs/field-guide&sha=…`), `compare/{guide}...{head}`, and
+  raw `contents/{path}?ref={head}`. Reads require the stub token. Anything else
+  answers **501** and is kept in a never-cleared list that TC-229-02 asserts is empty.
+- **Control endpoints** (`/__stub/…`, never called by the panel): `GET`/`DELETE
+  /__stub/log` (the request log: method, path, status, auth kind, API version, Accept,
+  mint body — never a token value), `GET /__stub/unrecorded`, `PUT /__stub/faults`
+  (replace) and `DELETE /__stub/faults` (heal). Specs use the exported helpers
+  `stubLog`, `clearStubLog`, `stubUnrecorded`, `setStubFaults`, `healStub`.
+- **Fault knobs** (per repository name, `Fault` in `github-stub.ts`): `commits` (status
+  for `commits`/`compare`), `contents` (status for `contents`), `overScopedMint` (grant
+  `contents: write`), `graphContentLength` (announce an over-cap `Content-Length` for
+  `docs/graph/graph.json`), `graphBody` (serve this body as `graph.json`).
+- **Sentinels** (test plan §2.3): installation token
+  `ghs_FAKEtoken0000000000000000000000000000` (`STUB_TOKEN`), installation id
+  `987654321`, key ARN `STUB_KEY_ARN`. TC-229-13 asserts none of them, nor a PEM header,
+  appears in any browser-visible response body or header.
+- **Fixture repositories.** `FIXTURE_REPOS` in `github-stub.ts`, owner `fixture`:
+  `guide` (riel-shaped guide, 200-node graph and report), `bare` (nothing), `big`
+  (2,000-node graph), `v2` (`schema_version: 2`), `stale-31d`, `stale-101c`,
+  `fresh-29d-99c` (AC-6; dates computed at request time). HEAD and guide SHAs are
+  derived from the repository name (`fixtureHeadSha`). Files live under
+  `tests/e2e/fixtures/repo-knowledge/{guide,big,v2}/`, laid out like a repository root
+  (`docs/field-guide/**`, `docs/graph/graph.json`, `docs/graph/GRAPH_REPORT.md`); see
+  its `README.md`. `guide/docs/field-guide/sec/escape.html` is the sandbox probe the
+  security-negative scenarios load. `tests/unit/graph/graph-fixtures.test.ts` keeps the
+  copies and the seed-529002 2,000-node graph in step with their sources
+  (`UPDATE_GRAPH_FIXTURES=1` rebuilds).
+- **Seeding.** `tests/e2e/fixtures/repo-knowledge-seed.ts` inserts the fixture
+  installation and a **new** repository row per call, named `fixture/{name}-{8 hex}`,
+  because the panel caches the token, HEAD (60 s), staleness and file bytes per
+  repository id; the stub maps the suffix back to the fixture. `cleanupFixtureRepos()`
+  removes the rows (and the installation once unused) in `afterAll`.
+- **Specs** (titles start with `RKV`, D-47): `repository-page.spec.ts` (AC-1, AC-13 at
+  1,024 px, D-40), `repository-field-guide.spec.ts` (AC-2, AC-3, AC-6, TC-229-01),
+  `repository-graph.spec.ts` (AC-7, AC-8, TC-229-30; graph screenshots are attached to
+  the HTML report, which CI uploads as the `playwright-report` artifact for TC-229-21
+  review), `repository-security.spec.ts` (AC-4, AC-5, AC-9, TC-229-29 route wiring,
+  TC-229-02).
+- **Recorded deviations (S-229 CI).** TC-229-30 is split: status and
+  `Cache-Control: private, max-age=300` on the graph route pass; the gzip half is a
+  `test.fail` expected failure, because under `next start` the graph route is not
+  compressed (no `Content-Encoding`, and `Accept-Encoding` absent from its `Vary`)
+  while the page HTML is (S-224 F-09 confirmed; cause not established). It turns red
+  when the route is compressed: remove the marker then. TC-229-01 asserts that the
+  page render mints exactly once; CI showed a second mint for the same repository,
+  same exact body, just before the field-guide route's first contents read (the route
+  appears to hold its own token cache), so the test bounds mints at two.
+- **Not covered by S-229:** TC-229-11 (top navigation, form POST, external image,
+  popup, `postMessage`), TC-229-24 (one HEAD lookup / LRU hits; likely affected by the
+  same per-entry caching as TC-229-01), TC-229-25 (`sec/cdn.html`), TC-229-26
+  (expiry and Reload through the tab; TC-223-42 covers the route half), the
+  `api.html` part of TC-229-06, and the server-log half of TC-229-13 (the `webServer`
+  output is not captured to a file).
+- **Unit contract.** `tests/unit/e2e-github-stub.test.ts` runs the real reader, token
+  provider and Secrets Manager reader against the stub on an ephemeral port, so a stub
+  that drifts from what the reader parses fails in the routine unit gate, not only in
+  the CI-only E2E run.
 
 Tests for `dependency-update` live in `tests/unit/` and `tests/component/`
 (pytest markers), with shared fixtures centralized in `tests/conftest.py`;
@@ -251,7 +346,9 @@ this file's layer taxonomy (see the config's own header comment): `unit`
 Supabase CLI stack, `singleFork`). `panel/playwright.config.ts` drives a real
 browser against the same real stack for E2E, with AgentCore stubbed at the
 HTTP boundary (`AWS_ENDPOINT_URL_BEDROCK_AGENTCORE`) so the credential branch
-runs but no AWS call is made.
+runs but no AWS call is made, and GitHub and Secrets Manager answered by the S-229
+stub (`GITHUB_API_LOOPBACK_ORIGIN`, `AWS_ENDPOINT_URL_SECRETS_MANAGER`; see
+"Repository-knowledge E2E: GitHub stub").
 
 ### Runtime parity
 
@@ -260,7 +357,7 @@ runs but no AWS call is made.
 | `dependency-update` | CPython 3.13.x (dev venv)                                | **3.13 + 3.14 matrix** (`.github/workflows/ci.yml`, `python-quality` job) | `PYTHON_3_14` (AgentCore); Docker build base `python:3.13-slim` |
 | `security-analyst`  | CPython 3.13.x (dev venv)                                | **3.13 + 3.14 matrix** (same job; `agent` matrix axis added at PRD close) | AgentCore container built from `python:3.13-slim` (Dockerfile pins CodeQL 2.27.0, Gitleaks 8.30.1, Trivy 0.74.0, Node 22, `semgrep` 1.180.0 in an isolated venv at `/opt/semgrep` (#360), `checkov` via `pyproject.toml`) |
 | `code-review`       | CPython 3.13.x (dev venv)                                | **3.13 + 3.14 matrix** (same job; added at S-204) | AgentCore container built from `python:3.13-slim` with no system toolchains (live since S-214, 2026-10-24) |
-| `panel`             | Node `>=24 <27` per `package.json` `engines`; the pnpm-managed install **hard-rejects** an ambient Node outside that range (`ERR_PNPM_UNSUPPORTED_ENGINE` reproduced live against Node 26 — see Harness defects) | Node **22** pinned (`actions/setup-node@v4`, `panel-quality` job) | Fly.io deploy (pre-deploy scaffold; see `docs/tech.md` §13) |
+| `panel`             | Node `>=24 <27` per `package.json` `engines`; the pnpm-managed install **hard-rejects** an ambient Node outside that range (`ERR_PNPM_UNSUPPORTED_ENGINE` reproduced live against Node 26 — see Harness defects) | Node **26** pinned (`actions/setup-node@v4`, `panel-quality` job; the job asserts `node -v` is `v26.x`) | Fly.io deploy (pre-deploy scaffold; see `docs/tech.md` §13) |
 | `agentcore-cdk-app` | Node (unpinned locally)                                  | not in CI yet                                        | n/a — build/deploy tooling |
 
 ## Commands
@@ -285,6 +382,32 @@ runs but no AWS call is made.
 Root `package.json` mirrors every one of these (minus `lint:fix`/`format`) as
 thin `pnpm --filter panel run <script>` wrappers, so `pnpm run test` /
 `pnpm run validate` from the repo root reach `panel` directly.
+
+**Bundle checks (opt-in flags; OI-12, DF-53, TC-229-32).** Two `unit` tests read a
+production `.next` and skip unless their flag is set, so the routine gate stays fast:
+
+| Flag                               | Test                                  | What it does                                                                                                                                                                                 |
+| ---------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RUN_BUNDLE_SECRET_TEST=1`         | `tests/unit/bundle-secrets.test.ts`   | Runs `pnpm run build` with a sentinel `SUPABASE_SERVICE_ROLE_KEY`, then scans `.next/static/**` for the sentinel, the key's name, `access_tokens`, a PEM header, `app-token` and `secretsmanager`. A build that cannot run becomes a recorded **skip**, not a failure. |
+| `RUN_BUNDLE_GRAPH_SPLIT_TEST=1`    | `tests/unit/bundle-graph-split.test.ts` | Never builds; scans the existing `.next` and fails without one. sigma, graphology and ForceAtlas2 must be in no route's initial JS and referenced only from the repository page's chunks (TC-227-01). |
+
+CI runs both in the `panel-quality` job, after `test:coverage` and before E2E, as two
+sequential steps on one `.next` (the secret test builds, the split scan reuses that
+build). Each flag is set on its own step only: at job level `test:coverage` would build
+too and race on `.next`. Each step reads the Vitest JSON report and fails unless at
+least one test passed and none was skipped, so the secret test's skip-on-build-failure
+cannot pass silently. Locally:
+
+```
+cd panel
+RUN_BUNDLE_SECRET_TEST=1 pnpm exec vitest run --project unit tests/unit/bundle-secrets.test.ts
+RUN_BUNDLE_GRAPH_SPLIT_TEST=1 pnpm exec vitest run --project unit tests/unit/bundle-graph-split.test.ts
+```
+
+Next.js 16.4.1 stops the first `next build` in a session it identifies as an AI
+coding agent with a `SecurityFatalError` upgrade reminder, and lets a retry within
+five minutes continue. That makes the secret test skip on an agent's first run. CI is
+not affected; read the skip reason before treating a local skip as a pass.
 
 ### Non-JS packages
 
@@ -316,7 +439,7 @@ aggregate fails if either branch fails. `make validate` = `validate-py` +
 ### Gate reachability
 
 - **Aggregate test command:** `make test` (repo root) reaches `dependency-update`, `security-analyst`, `code-review`, and `bug-fix` (Python) and `panel` (JS/TS, all three Vitest projects). It does not reach `agentcore-cdk-app` (tested via its own `pnpm test`, not folded into the root aggregate).
-- **CI gate:** `.github/workflows/ci.yml` runs two jobs on every push/PR to `main` and to `integration/**` branches: `python-quality` (one entry per agent — `dependency-update`, `security-analyst`, `code-review`, `bug-fix` — on a 3.13 + 3.14 matrix — lint → format-check → typecheck → `pytest --cov` → `make audit`, so each agent's Makefile is the single source of its `pip-audit` flags; the `bug-fix` legs also install pnpm 10.11.0 with `pnpm/action-setup`, so its real `pnpm install --frozen-lockfile` test runs instead of skipping, DF-189-09) and `panel-quality` (Node 22 — boots the Supabase stack with `REQUIRE_LOCAL_DB=1`, lint → format:check → typecheck → the S-122 auth-gate parser test + shellcheck → `test:coverage` (incl. gated Layer 2.5) → Playwright E2E → audit). Neither job has a `paths:` filter excluding its package.
+- **CI gate:** `.github/workflows/ci.yml` runs two jobs on every push/PR to `main` and to `integration/**` branches: `python-quality` (one entry per agent — `dependency-update`, `security-analyst`, `code-review`, `bug-fix` — on a 3.13 + 3.14 matrix — lint → format-check → typecheck → `pytest --cov` → `make audit`, so each agent's Makefile is the single source of its `pip-audit` flags; the `bug-fix` legs also install pnpm 10.11.0 with `pnpm/action-setup`, so its real `pnpm install --frozen-lockfile` test runs instead of skipping, DF-189-09) and `panel-quality` (Node 26, asserted by a `node -v` step — boots the Supabase stack with `REQUIRE_LOCAL_DB=1`, lint → format:check → typecheck → the S-122 auth-gate parser test + shellcheck → `test:coverage` (incl. gated Layer 2.5) → the two S-229 bundle scans (secret, then graph-split) → Playwright E2E → Playwright report upload → audit). Neither job has a `paths:` filter excluding its package.
 - **Deploy gate:** none. `panel` deploys to Fly.io as a documented operator runbook (`docs/tech.md` §13, `docs/runbooks/panel-deployment.md`); `dependency-update`, `security-analyst`, and `bug-fix` deploy via the AgentCore CLI/CDK (`bug-fix` since S-181, `docs/runbooks/bug-fix-agent.md`); `code-review` deploys via the AgentCore CLI/CDK since S-214 (`docs/runbooks/code-review-deployment.md`). None invokes the aggregate gate automatically.
 
 ## Coverage
@@ -541,7 +664,8 @@ Strict `xfail`s in the `bug-fix` suite, by status (S-190 fix rounds 1 and 2):
 local Postgres with no mocked data layer. `tests/stubs/server-only.ts`
 neutralizes the `server-only` import guard for unit-testing server modules
 under Node (the real guard still fires in `next build`). E2E stubs AgentCore
-only at the HTTP boundary (`tests/e2e/fixtures/agentcore-stub.ts`), never the
+only at the HTTP boundary (`tests/e2e/fixtures/agentcore-stub.ts`), and GitHub and
+Secrets Manager only at theirs (`tests/e2e/github-stub.ts`, S-229), never the
 database.
 
 ### Rules

@@ -3,8 +3,8 @@
  * spec §8.4, FR-10; CT-04).
  *
  * Client-safe: no `server-only` import, so the `ArtifactState` component, the
- * server page and (in S-227) the graph viewer's `fetch` handler share one
- * vocabulary.
+ * server page and the Graph tab's browser request (`graph-client.ts`, S-227)
+ * share one vocabulary.
  *
  *   not-present  the artifact is not in the repository at that commit; names
  *                the expected path (and the component links the skill)
@@ -12,8 +12,9 @@
  *   unsupported  `graph.schema_version` is not one this panel renders
  *   malformed    the graph fails the §5.1 shape; carries the JSON path
  *   error        credential or upstream failure; retryable, carries a code
- *   pending      Wave B only: HEAD resolved, but the viewer is not built yet
- *                (S-226 and S-227 replace it)
+ *
+ * Wave B's sixth variant, a placeholder for a viewer not built yet, was
+ * removed once both viewers shipped (D-42, S-227).
  *
  * Codes are the stable codes of the read-path errors (ADR-009). An error that
  * is not one of those classes becomes `KNOWLEDGE_INTERNAL`; its message is
@@ -36,8 +37,7 @@ export type ArtifactStateProps =
   | { variant: "too-large"; bytes: number; capBytes?: number }
   | { variant: "unsupported"; found: string | number; supported: number[] }
   | { variant: "malformed"; path: string }
-  | { variant: "error"; code: string }
-  | { variant: "pending"; artifact: string; sha: string | null };
+  | { variant: "error"; code: string };
 
 export type ArtifactStateVariant = ArtifactStateProps["variant"];
 

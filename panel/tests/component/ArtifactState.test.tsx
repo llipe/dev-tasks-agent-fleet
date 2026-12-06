@@ -15,8 +15,8 @@ import { ArtifactState, REPO_KNOWLEDGE_SKILL_URL } from "@/components/ArtifactSt
  * `not-present` (names the expected path and links the `repo-knowledge`
  * skill), `too-large` (the size), `unsupported` (found and supported schema
  * versions), `malformed` (the failing JSON path) and `error` (Retry, with the
- * code in small print). Wave B adds `pending`, the placeholder the Field guide
- * and Graph tabs show until S-226/S-227 ship their viewers.
+ * code in small print). Wave B's sixth placeholder variant was removed by S-227
+ * once both viewers shipped (D-42).
  *
  * TC-225-12, TC-225-13.
  */
@@ -107,20 +107,6 @@ describe("ArtifactState — variants (TC-225-12)", () => {
     const code = within(region).getByText("INSTALLATION_KEY_UNAVAILABLE");
     expect(code.tagName).toBe("SMALL");
   });
-
-  it("pending names the artifact and the short commit", () => {
-    render(
-      <ArtifactState
-        variant="pending"
-        artifact="Field guide"
-        sha="0123456789abcdef0123456789abcdef01234567"
-      />,
-    );
-    const region = screen.getByRole("status");
-    expect(region).toHaveTextContent("Field guide");
-    expect(region).toHaveTextContent("0123456");
-    expect(region).not.toHaveTextContent("0123456789abcdef0123456789abcdef01234567");
-  });
 });
 
 describe("ArtifactState — not-present vs error (TC-225-13)", () => {
@@ -149,7 +135,6 @@ describe("ArtifactState — not-present vs error (TC-225-13)", () => {
       <ArtifactState key="a" variant="too-large" bytes={1} />,
       <ArtifactState key="b" variant="unsupported" found={2} supported={[1]} />,
       <ArtifactState key="c" variant="malformed" path="/x" />,
-      <ArtifactState key="d" variant="pending" artifact="Graph" sha={null} />,
     ];
     for (const v of variants) {
       const { unmount } = render(v);
@@ -162,5 +147,13 @@ describe("ArtifactState — not-present vs error (TC-225-13)", () => {
     render(<ArtifactState variant="error" code="UPSTREAM_SERVER" />);
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("RKV TC-227-21 Retry calls onRetry instead when given (a browser-fetched artifact)", () => {
+    const onRetry = vi.fn();
+    render(<ArtifactState variant="error" code="GRAPH_UPSTREAM" onRetry={onRetry} />);
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

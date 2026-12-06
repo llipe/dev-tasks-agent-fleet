@@ -8,11 +8,14 @@ import { resetRuns, seedRun, withDb } from "./fixtures/seed";
  * Wave B E2E for the repository page (S-225 / #519, task 7.8a; DF-23, D-35).
  *
  * Runs against the real panel (`next build && next start`) and the real local
- * Supabase stack, signed in through the shared operator session. No GitHub
- * stub: every scenario either never reaches GitHub (404s, the graph route's
- * own id check) or expects the credential-failure state, because the Wave B
- * `webServer` env has fixed fake AWS credentials and no Secrets Manager fake
- * (E2E-B-06; S-229 changes that precondition).
+ * Supabase stack, signed in through the shared operator session. Every
+ * scenario either never reaches GitHub (404s, the graph route's own id check)
+ * or expects the credential-failure state. Since S-229 the suite runs with the
+ * GitHub + Secrets Manager stub (`github-stub.ts`), but the stub's Secrets
+ * Manager fake knows only the fixture installation's key ARN: the seeded
+ * `llipe/*` installation's ARN answers `ResourceNotFoundException`, so these
+ * repositories still fail at the key read (`INSTALLATION_KEY_UNAVAILABLE`)
+ * and never reach a GitHub route (E2E-B-06).
  *
  *   E2E-B-03  Repositories list → repository → Agent activity: three tabs,
  *             only that repository's runs, the telemetry card.
@@ -356,8 +359,8 @@ test.describe("field-guide route — Wave B (S-223)", () => {
         // redirect stays under this repository's field-guide prefix; a 200 can only be
         // a file inside the guide (the normalised path never leaves the route).
         // PT-06/PT-21/PT-21b normalise to a real in-guide file, so the handler reads it
-        // from GitHub. CI has no GitHub stub or App credentials, so that read is a
-        // 502 FG_UPSTREAM there — still proof the request stayed inside the route.
+        // from GitHub. The seeded installation's key is unknown to the S-229 stub, so
+        // that read is a 502 FG_UPSTREAM in CI — still proof it stayed inside the route.
         const inGuide = ["PT-06", "PT-21", "PT-21b"].includes(row);
         if (inGuide && res.status === 502) {
           expect(res.body, row).toBe("FG_UPSTREAM");

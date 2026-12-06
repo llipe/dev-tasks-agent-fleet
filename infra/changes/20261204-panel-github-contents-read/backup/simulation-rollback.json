@@ -1,0 +1,18 @@
+{
+    "EvaluationResults": [
+        {
+            "EvalActionName": "secretsmanager:GetSecretValue",
+            "EvalResourceName": "arn:aws:secretsmanager:us-east-1:755641879575:secret:agent-fleet/prod/GITHUB_APP_PRIVATE_KEY-t4sXT2",
+            "EvalDecision": "implicitDeny",
+            "MatchedStatements": [],
+            "MissingContextValues": [],
+            "EvalDecisionDetails": {},
+            "ResourceSpecificResults": [
+                {
+                    "EvalResourceName": "arn:aws:secretsmanager:us-east-1:755641879575:secret:agent-fleet/prod/GITHUB_APP_PRIVATE_KEY-t4sXT2",
+                    "EvalResourceDecision": "implicitDeny"
+                }
+            ]
+        }
+    ]
+}

@@ -27,6 +27,7 @@ import { Client } from "pg";
 
 import { resolveLocalSupabaseEnv } from "./fixtures/local-env";
 import { startAgentCoreStub, type AgentCoreStubHandle } from "./fixtures/agentcore-stub";
+import { startGithubStub, type GithubStubHandle } from "./github-stub";
 import { AGENTCORE_STUB_PORT } from "./fixtures/stub-port";
 import { provisionTestOperator } from "./fixtures/auth";
 
@@ -39,6 +40,8 @@ const SUPABASE_BIN = process.env.SUPABASE_BIN ?? "supabase";
 declare global {
   // eslint-disable-next-line no-var
   var __AGENTCORE_STUB__: AgentCoreStubHandle | undefined;
+  // eslint-disable-next-line no-var
+  var __GITHUB_STUB__: GithubStubHandle | undefined;
 }
 
 function repoRoot(): string {
@@ -286,4 +289,11 @@ export default async function globalSetup(): Promise<void> {
   const stub = await startAgentCoreStub(AGENTCORE_STUB_PORT);
   globalThis.__AGENTCORE_STUB__ = stub;
   console.log(`[e2e] AgentCore stub listening on ${stub.endpoint}`);
+
+  // 5. Start the GitHub + Secrets Manager stub on its fixed port (S-229, D-29,
+  //    D-44). The config points the panel at it through
+  //    GITHUB_API_LOOPBACK_ORIGIN and AWS_ENDPOINT_URL_SECRETS_MANAGER.
+  const github = await startGithubStub();
+  globalThis.__GITHUB_STUB__ = github;
+  console.log(`[e2e] GitHub stub listening on ${github.origin}`);
 }
