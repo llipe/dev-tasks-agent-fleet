@@ -311,11 +311,11 @@ The Wave C viewer scenarios run in every `test:e2e` run, in CI and locally, agai
   review), `repository-security.spec.ts` (AC-4, AC-5, AC-9, TC-229-29 route wiring,
   TC-229-02).
 - **Recorded deviations (S-229 CI).** TC-229-30 is split: status and
-  `Cache-Control: private, max-age=300` on the graph route pass; the gzip half is a
-  `test.fail` expected failure, because under `next start` the graph route is not
-  compressed (no `Content-Encoding`, and `Accept-Encoding` absent from its `Vary`)
-  while the page HTML is (S-224 F-09 confirmed; cause not established). It turns red
-  when the route is compressed: remove the marker then. TC-229-01 asserts that the
+  `Cache-Control: private, max-age=300` on the graph route pass; the gzip half ran as
+  a `test.fail` expected failure on next 16.4.1, because under `next start` the graph
+  route was not compressed while the page HTML was (S-224 F-09). Since next 16.4.6
+  (#561) the route is gzip-encoded, the marker is removed and the gzip half is a
+  required assertion. TC-229-01 asserts that the
   page render mints exactly once; CI showed a second mint for the same repository,
   same exact body, just before the field-guide route's first contents read (the route
   appears to hold its own token cache), so the test bounds mints at two.
