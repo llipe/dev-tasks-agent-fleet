@@ -20,9 +20,9 @@ import { cleanupFixtureRepos, seedFixtureRepo } from "./fixtures/repo-knowledge-
  *   RKV AC-7  2,000-node graph opens in the community view (TC-229-16).
  *   RKV AC-8  schema_version 2 → unsupported, no canvas (TC-229-17).
  *   RKV AC-8  not present, too large, malformed (TC-229-18).
- *   RKV TC-229-30 the graph route through `next start`: status and cache headers
- *             (passes), and gzip encoding (expected failure today: S-224 F-09
- *             confirmed, the route is not compressed; cause not established).
+ *   RKV TC-229-30 the graph route through `next start`: status and cache headers,
+ *             and gzip encoding (S-224 F-09: uncompressed on next 16.4.1,
+ *             compressed since next 16.4.6, #561).
  */
 
 const GRAPH_PANEL = "#repository-panel-graph";
@@ -273,15 +273,11 @@ test.describe("RKV Dependency graph — S-229", () => {
     page,
     baseURL,
   }) => {
-    // KNOWN DEFECT found by this scenario (CI run 47559457035; S-224 F-09
-    // confirmed). Through the same client and session the page HTML is gzip-
-    // encoded and its `Vary` carries `Accept-Encoding`; the graph route's
-    // answer carries neither, so Next's compression middleware did not reach
-    // encoding negotiation for it. Cause not established. Only the encoding
-    // assertions live here (the status and headers are pinned by the test
-    // above), so nothing else can satisfy this expected failure. When the
-    // route is compressed this test turns red: remove `test.fail`.
-    test.fail(true, "S-224 F-09: the graph route is not gzip-encoded under next start");
+    // S-224 F-09. On next 16.4.1 the graph route answered uncompressed
+    // (CI run 47559457035) while the page HTML was gzip-encoded, so this ran
+    // as an expected failure. With next 16.4.6 (#561) it passed (CI run
+    // 47594299472), so it is now a required assertion: a regression to an
+    // uncompressed graph route fails CI.
     const repo = await seedFixtureRepo("big");
     const { graph } = await encodings(page, baseURL as string, repo.id, repo.head);
     expect(graph.headers["content-encoding"]).toBe("gzip");
