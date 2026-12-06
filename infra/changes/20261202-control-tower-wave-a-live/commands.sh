@@ -18,3 +18,6 @@ supabase db push --linked --yes > "$D/push.txt" 2>&1
 supabase db query --linked --output json -f infra/changes/20261202-control-tower-wave-a-live/verify-step4.sql > "$D/verify-step4.json"
 supabase db query --linked --output json -f infra/changes/20261202-control-tower-wave-a-live/verify-step4-roles.sql   # rolled back
 supabase db query --linked --output json -f infra/changes/20261202-control-tower-wave-a-live/verify-step4-rls.sql
+
+# Step 5 — prune dry run (rolled back), 2026-12-06T01:39:58Z (approved: "Step 5, prune dry run")
+supabase db query --linked --output json -f infra/changes/20261202-control-tower-wave-a-live/verify-step5-prune.sql > "$D/prune-dry-run.json"
