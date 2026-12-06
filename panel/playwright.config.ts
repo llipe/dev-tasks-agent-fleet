@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { AGENTCORE_STUB_ENDPOINT } from "./tests/e2e/fixtures/stub-port";
+import { AGENTCORE_STUB_ENDPOINT, GITHUB_STUB_ORIGIN } from "./tests/e2e/fixtures/stub-port";
 import { OPERATOR_STORAGE_STATE } from "./tests/e2e/fixtures/storage";
 
 /**
@@ -164,6 +164,12 @@ export default defineConfig({
       AWS_ACCESS_KEY_ID: "test",
       AWS_SECRET_ACCESS_KEY: "test",
       AWS_REGION: "us-east-1",
+      // GitHub and Secrets Manager stubbed at the network boundary (S-229, D-29):
+      // `tests/e2e/github-stub.ts`, started by global-setup on a fixed port. The
+      // GitHub origin moves only because D-44 honours a loopback value; the SDK
+      // reads its own per-service endpoint variable for Secrets Manager.
+      GITHUB_API_LOOPBACK_ORIGIN: GITHUB_STUB_ORIGIN,
+      AWS_ENDPOINT_URL_SECRETS_MANAGER: GITHUB_STUB_ORIGIN,
       // Supabase config forwarded EXPLICITLY (CI-fix for #170) so the dev server
       // no longer relies on implicit process.env inheritance. The auth clients
       // (S-116, #172) need the NEXT_PUBLIC_* client pair; prefer the publishable

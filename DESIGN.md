@@ -29,6 +29,12 @@
 | 1.21    | 2026-12-03 | S-233 fix round (issue #501, verifier DR-1, DR-2). §5.10 *Live updates*: a quiet page re-reads the list one second after the earliest stale-threshold crossing the summaries allow, and every 10 minutes; the server's `stale` flag still decides. §5.10 *Scope*: after a scope change the block shows the loading line or the error, never the previous scope's tree. No new token or component. | developer |
 | 1.22    | 2026-12-03 | Added the **repository page** (Story S-225 / issue #519, PRD `repo-knowledge-views`; D-05, D-21, D-28, D-35, DF-17, DF-24). New **§3.15 Tabs** (underline tabs on the `--rule` baseline; the active tab takes `--color-text` and a 2px `--color-accent` underline; arrow keys, Home/End and a roving `tabindex`; the tablist scrolls inside its own container) and **§3.16 ArtifactState** (the dashed panel for `not-present`, `too-large`, `unsupported`, `malformed` and the Wave B `pending` placeholder; a solid `--st-fail` tint with Retry and the code in `--faint` mono for `error`). New **§5.6.1 Repository page (`/repositories/[id]`)**: mono breadcrumb, `h1`, stat line, the three tabs with the tab in `?tab=`, the Agent activity run table with the agent column and the unlinked telemetry card, and the 1,024 px width rule. **§5.6**: the repository name now links to the page. **§4.1**: Repositories is active on `/repositories/*`. **§11.2** lists `Tabs` and `ArtifactState`. No new token: dark values only, every colour an existing token or a `color-mix()` of one (D-21). Renumbered from 1.15 when `main` (Control Tower 1.15) was merged in. | developer |
 | 1.23    | 2026-12-03 | Merged `main` (Control Tower Wave B, DESIGN 1.16–1.21) into the repo-knowledge Wave B branch (PR #549). The repository-page row, first numbered 1.16, is now 1.22; its sections moved from §3.11 Tabs and §3.12 Artifact State to **§3.15 Tabs** and **§3.16 Artifact State**, after main's §3.11–§3.14. Point-in-time fidelity reports keep the old numbers. |
+| 1.24    | 2026-12-04 | Added the **Field guide tab** (Story S-226 / issue #520, PRD `repo-knowledge-views`; D-07, D-11, D-21, D-35, D-38, D-40, D-42). New **§3.17 Staleness Label**: the line `Updated {n} days ago · {m} commits behind` in mono 12px `--muted`. The warning treatment uses `--st-timeout` plus a filled Warning icon and a `Stale` tag, so it is never colour alone. The singular is `1 day` / `1 commit`, zero stays plural, and the `title` gives the guide commit date in the §7.1 UTC form. The server's flag drives the treatment and the label never re-derives the rule. **§5.6.1** Field guide is no longer the Wave B placeholder: it has a header strip (short SHA linked to the commit, the guide commit date, the label, and "Open full screen" through the opener) over the sandboxed frame, which mounts only while the tab is shown. The frame is full content width and the viewport height minus the page chrome, and it scrolls inside. Once the capability expires, a dashed panel with **Reload** replaces it. **§11.2** lists `StalenessLabel`. No new token. Dark values only (D-21). `pending` stays in §3.16 until S-227. | developer |
+| 1.25    | 2026-12-05 | Field guide tab wording fix (S-226 / issue #520, PR #564; D-40, D-48). §5.6.1 header strip: the date is labelled `guide committed {date}` and is the guide folder's own commit date, not HEAD's, because HEAD's date would need a read D-40 forbids. No token, component or layout change; the code already did this. | technical-writer |
+| 1.26    | 2026-12-05 | Added the **Dependency graph viewer** (Story S-227 / issue #521, PRD `repo-knowledge-views`; D-20, D-21, D-26, D-40, D-42, D-46). New **§2.10 Colors — Dependency graph**: nine tokens, dark values only, as plain hex because sigma's WebGL parser reads hex, `rgb(a)` and named colours only — nodes by `file_type` (`--graph-node-code`, `-rationale`, `-concept`, `-other`), edges by `confidence` (`--graph-edge-extracted`, `-inferred`, `-ambiguous`), and `--graph-focus`/`--graph-dim` for S-228's neighbourhood view. Dashed and dotted edges (DF-33): sigma 4 draws solid lines only, so INFERRED and AMBIGUOUS are told apart by their own token and a thinner width; the dash stays recorded for a later edge program. **§5.6.1 Dependency graph**: header strip (short SHA, commit date, `graphify {version}`), community view above 1,500 nodes with the keyboard community list, "Expand all"/"Group by community", canvas beside the list, footer with node/link counts and dropped links, the empty graph, and the on-demand load (D-40). **§3.16**: the Wave B `pending` variant is removed (D-42), and `error` takes an optional `onRetry` for a browser-fetched artifact. **§11.2** lists `GraphViewer` and `GraphTab`. | developer |
+| 1.27    | 2026-12-05 | Dependency graph wording fixes (S-227 / issue #521, PR #570), verified against the code; no token, component or layout change. **§5.6.1**: the community list is shown only in the community view (above 1,500 nodes, or after "Group by community"), not on the full graph; the route error codes list adds `GRAPH_RESPONSE_INVALID` (a 200 that is not a graph envelope, `panel/lib/knowledge/graph-client.ts`). | technical-writer |
+| 1.28    | 2026-12-05 | Added the **Dependency graph interactions** (Story S-228 / issue #522, PRD `repo-knowledge-views`; FR-18, FR-20; D-35, D-41, D-46). **§5.6.1 Dependency graph**: a toolbar row (search combobox with the `/` shortcut, `File type` and `Relation` multi-select disclosures, the INFERRED/AMBIGUOUS Toggle, off by default); focus with `--graph-focus`/`--graph-dim` and Esc; a `280px` side column beside the canvas holding the community list and either the node panel (label, source link, Incoming/Outgoing relation buttons) or the report panel (Markdown with raw HTML as text, safe links only, images as alt text, three "no report" messages). The canvas height becomes `calc(100dvh - 340px)` for the toolbar row. **§11.2** lists `GraphToolbar`, `NodePanel`, `ReportPanel`. No new token. Dark values only (D-21). | developer |
+| 1.29    | 2026-12-05 | Dependency graph interactions wording fixes (S-228 / issue #522, PR #571), verified against `panel/components/graph/*.tsx` and `panel/lib/graph/*.ts`; no token, component or layout change. **§5.6.1**: `/` is ignored in an input, textarea, select or contenteditable element and with Ctrl, Meta or Alt; Esc closes an open result list before it clears the focus; the node panel's meta line reads `(no file type)` for an empty `file_type` and omits `· {source_file}` for an empty path; the no-source message is for a node with no linkable source (external, or a `..` path), not only an external node; code is mono, and only code blocks sit on `--color-surface`. Recorded in [ADR-016](docs/adr/ADR-016-dependency-graph-interactions-doc-amendments.md). | technical-writer |
 
 ---
 
@@ -206,6 +212,32 @@ These are NOT in the Nocturne DS stylesheet — defined per-page in the prototyp
 | `--shadow-sm` | `0 0 0 1px #3f424d` | Cards, subtle elevation |
 | `--shadow-md` | `0 0 0 1px #595d6c, 0 6px 18px rgba(0,0,0,0.55)` | Dropdowns |
 | `--shadow-lg` | `0 0 0 1px #9397ab, 0 16px 40px rgba(0,0,0,0.65)` | Dialogs, prototype cards |
+
+### 2.10 Colors — Dependency graph
+
+The graph viewer's colours (S-227, FR-21; spec §10). Dark values only (D-21). They are
+plain hex — 8 digits where alpha is needed — and never `var()` or `color-mix()`,
+because the viewer reads them at runtime and hands them to sigma, whose WebGL colour
+parser reads hex, `rgb(a)` and named colours only. No graph code holds a colour
+literal (TC-227-20).
+
+| Token | Value | Usage |
+|-------|-------|-------|
+| `--graph-node-code` | `#7fa6e6` | Node with `file_type` `code` |
+| `--graph-node-rationale` | `#c98fd3` | Node with `file_type` `rationale` |
+| `--graph-node-concept` | `#6fc0b0` | Node with `file_type` `concept` |
+| `--graph-node-other` | `#9397ab` | Any other `file_type` (matched exactly, lower case: `CODE` is other) |
+| `--graph-edge-extracted` | `#e9e9ed38` | `EXTRACTED` edge, and every aggregated community edge; widest |
+| `--graph-edge-inferred` | `#b5abfc80` | `INFERRED` edge (intended dashed); thinner |
+| `--graph-edge-ambiguous` | `#d1a45e80` | `AMBIGUOUS` or unknown confidence (intended dotted); thinnest |
+| `--graph-focus` | `#f5f4ff` | Focused node and its 1-hop neighbourhood (S-228) |
+| `--graph-dim` | `#e9e9ed1f` | Everything outside the focus (S-228) |
+
+A super-node takes its members' most common `file_type` colour. **Dashes (DF-33):**
+sigma 4's WebGL edge programs draw solid lines only, so INFERRED and AMBIGUOUS are
+told apart by their own token and a thinner width (1 · 0.7 · 0.45), not by a dash
+pattern. The intended dash is kept in the mapping (`lib/graph/color.ts`) for a later
+custom edge program.
 
 ---
 
@@ -468,11 +500,34 @@ artifact tab (Field guide, Dependency graph). Every variant is a column with a
 | `too-large` | `status` | dashed `--rule` | "Too large to show" | `15.0 MiB (15,728,641 bytes)`: one decimal in MiB, then the exact count; the limit when known. |
 | `unsupported` | `status` | dashed `--rule` | "Unsupported format" | "Found schema version {found}; this panel supports version(s) {list}." |
 | `malformed` | `status` | dashed `--rule` | "Could not read this file" | "Validation failed at {path}" (`the document root` for an empty path). |
-| `error` | `alert` | `1px solid` `--st-fail` at 45%, background `--st-fail` at 6% | "Could not load" | One plain sentence, a secondary `sm` **Retry** button (re-runs the server render) and the stable code in `--faint` `10.5px` mono `<small>`. |
-| `pending` | `status` | dashed `--rule` | "{Artifact} viewer not available yet" | Wave B only: the short HEAD SHA and "The viewer ships in a later release." S-226/S-227 remove it. |
+| `error` | `alert` | `1px solid` `--st-fail` at 45%, background `--st-fail` at 6% | "Could not load" | One plain sentence, a secondary `sm` **Retry** button and the stable code in `--faint` `10.5px` mono `<small>`. Retry re-runs the server render, or calls `onRetry` when the artifact was fetched in the browser (the Dependency graph tab). |
+
+Wave B's sixth variant, the `pending` placeholder for a viewer not built yet, was
+removed in S-227 once both viewers shipped (D-42).
 
 `not-present` and `error` never share a heading or a role, so "nothing there" is
 never read as "could not look" (AC-2). Every value renders as text.
+
+### 3.17 Staleness Label
+
+`components/repositories/StalenessLabel.tsx` (S-226, FR-15, D-11). It says how old the
+field guide is, on the Field guide tab's header strip (§5.6.1). It is advisory only and
+never blocks, notifies or overlays (BR-5).
+
+- **Text:** `Updated {n} days ago · {m} commits behind`. The middle dot is U+00B7 with a
+  space either side. `1 day` and `1 commit` are singular. Every other count, zero
+  included, is plural, so a guide at HEAD reads `0 commits behind`. A count that is not a
+  finite, non-negative number renders as `0`, never `NaN` or a negative.
+- **Normal:** mono `12px` `--muted`, single line (`white-space: nowrap`).
+- **Warning:** the text turns `--st-timeout` and is preceded by a filled Phosphor
+  `Warning` icon (13px, `aria-hidden`) and a `Stale` tag. The tag is mono `10.5px` 500
+  uppercase, on a 14% `--st-timeout` tint with radius `4px`. Colour is never the only
+  cue.
+- **Rule:** the treatment follows the `warning` flag from the server's `staleness()`
+  (`> 30` days or `> 100` commits behind, `lib/knowledge/staleness.ts`). The component
+  never re-derives it.
+- **Tooltip:** `title="Guide last committed YYYY-MM-DD HH:MM:SS UTC"` (§7.1), or no
+  title when the date does not parse.
 
 ---
 
@@ -674,10 +729,108 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
   "Repository views". The selection is in `?tab=guide|graph|activity` (default
   `guide`; any other value falls back to `guide`); a switch rewrites the URL without
   adding history, and a reload keeps it.
-- **Field guide and Dependency graph:** an `ArtifactState` (§3.16). In Wave B this is
-  `pending` once the default branch's HEAD resolves, `not-present` for a guide folder
-  with no commit, and `error` with its code when GitHub or the credentials fail. The
-  viewers (S-226, S-227) add their own sections here.
+- **Field guide (S-226):** once HEAD and the guide's staleness resolve, the tab shows a
+  header strip over the guide frame.
+  - **Header strip:** a wrapping mono `12px` `--faint` row containing:
+    - the short SHA (7 characters, `--color-accent-300`), linked to the commit on GitHub
+      in a new tab;
+    - `guide committed {YYYY-MM-DD HH:MM:SS UTC}`, the guide folder's own last-commit date
+      (not HEAD's: HEAD's date would need a read that D-40 forbids, D-48);
+    - the §3.17 staleness label;
+    - right-aligned, "Open full screen" (`12px` `--color-accent-300`). This links to the
+      opener `/repositories/{id}/field-guide/open?sha={sha}` with
+      `target="_blank" rel="noopener noreferrer"`. No raw capability URL is ever
+      rendered.
+  - **Frame:** the frame is sandboxed to scripts and popups, with
+    `referrerpolicy="no-referrer"` and the title "Field guide for {full_name}". It has a
+    `1px --rule` border, radius `10px` and a `--color-surface` background. It is full
+    content width, with height `calc(100dvh - 260px)` (the viewport minus the page
+    chrome) and a `360px` floor. The guide scrolls inside the frame, never the page.
+  - **Mounting:** the frame mounts only while the tab is shown, so a page opened on
+    another tab never loads the guide.
+  - **Reload:** once the capability expires, the frame is replaced by a dashed `--rule`
+    panel. It reads "This view's access has expired. Reload to keep reading the guide."
+    and has a secondary `sm` **Reload** button that re-renders the page with a fresh
+    capability.
+  - **Other states:** `not-present` when the guide folder has no commit, and `error` with
+    Retry when HEAD, staleness or the capability key fails.
+- **Dependency graph (S-227, S-228):** the page passes only the HEAD SHA; the tab requests
+  `/api/repositories/{id}/graph/{sha}` from the browser the first time it is shown
+  (on load for `?tab=graph`) and keeps the answer for the page view (D-40). The viewer
+  loads with a dynamic import on this tab only (D-26). While the request runs, a
+  dashed `--rule` panel reads "Loading the dependency graph…".
+  - **Header strip:** as on Field guide — the short SHA linked to the commit, then
+    `committed {date}` (§7.1 UTC) and `graphify {version}` when the file names one, in
+    `12px --faint` mono.
+  - **Toolbar (S-228):** a row above the controls that wraps at 1,024 px. In order:
+    - **Search:** a `28px` combobox ("Search nodes ( / )" placeholder,
+      `--color-surface`, `--color-divider` border, `--color-accent` on focus). Its
+      listbox floats below on `--color-surface`: at most 20 labels, prefix matches
+      first, the active option tinted `--color-accent` at 22%. ArrowDown/ArrowUp move
+      the active option, Enter or a click focuses that node. No hit shows "No matching
+      nodes." in `--muted`. `/` moves focus here unless focus is already in an input,
+      textarea, select or contenteditable element, or Ctrl, Meta or Alt is held.
+    - **File type** and **Relation:** disclosures whose summary reads
+      `File type · {selected} of {all}`. Each opens a floating checkbox list of the
+      values present, sorted; an empty `file_type` reads "(no file type)".
+    - **Show INFERRED and AMBIGUOUS links:** the §3.10 Toggle switch, off by default.
+      Off, only `EXTRACTED` links are drawn.
+    - Filters change what is drawn, never the layout. A filter that hides the focused
+      node clears the focus.
+  - **Focus (S-228):** a search result, a click on a node, or a neighbour in the side
+    panel focuses that node. A node inside a collapsed community expands that
+    community first. The node and its 1-hop neighbourhood (visible links only) take
+    `--graph-focus` and keep their labels; everything else takes `--graph-dim` and
+    loses its label. A neighbour still inside a collapsed community lights its
+    super-node. Esc closes an open result list first; otherwise it clears the focus and
+    returns keyboard focus to the search box.
+  - **Controls:** above 1,500 nodes the view opens on communities and **Expand all**
+    (secondary `sm`) is disabled, with a `title` saying to expand one at a time; next
+    to it `{n} communities · select one to expand it`. At 1,500 or fewer it opens on
+    the full graph with **Group by community**; grouped, **Expand all** is enabled
+    and returns to the full graph.
+  - **Canvas:** sigma (WebGL) in a `1px --rule` box on `--color-bg`, radius `10px`,
+    height `calc(100dvh - 340px)` with a `360px` floor, colours from §2.10. A super-node
+    is sized by its member count and labelled `{label} ({n})` with its highest-degree
+    member's label; clicking it expands the community. The canvas is torn down while
+    another tab is shown and comes back at its cached layout.
+  - **Side column (S-228):** `280px` beside the canvas (`minmax(0, 1fr) 280px`, so at
+    the 1,024 px minimum nothing scrolls the page sideways, D-35), the canvas's
+    height. It holds the community list (community view only), then one panel: the
+    node panel while a node is focused, otherwise the report panel. Each panel is a
+    `1px --rule` box, radius `10px`, `12.5px/1.55` body text that wraps anywhere, and
+    scrolls inside.
+    - **Node panel** ("Node details"): the label (`13.5px` heading), then
+      `{file_type} · {source_file}` in `11.5px --faint` mono (`(no file type)` for an
+      empty `file_type`; the `· {source_file}` part is omitted for an empty path), then
+      "View source on GitHub" in `--color-accent-300` (new tab, `noopener noreferrer`),
+      or "This node has no source file in the repository." when no link can be built: an
+      external node, or a path with a `..` segment. Then **Incoming
+      ({n})** and **Outgoing ({n})**: one button per link, "{relation} {neighbour}",
+      with ` ({confidence})` in `--faint` mono when it is not EXTRACTED, which focuses
+      that neighbour. Empty lists read "No incoming relations." / "No outgoing
+      relations.". A secondary `sm` **Clear focus** button ends the panel.
+    - **Report panel** ("Graph report"): `GRAPH_REPORT.md` as Markdown (CommonMark, no
+      tables), headings at `13–14px`, code in mono (code blocks on `--color-surface`), links in
+      `--color-accent-300`. Raw HTML shows as text; only `http(s)` and `mailto` links
+      stay links (new tab, `noopener noreferrer`), any other link is dotted-underlined
+      text; an image shows its alt text in italic `--muted`. With no report the panel
+      says why in `--muted`: "This repository has no graph report
+      (docs/graph/GRAPH_REPORT.md).", "The graph report is too large to show.", or
+      "The graph report could not be read. Try again later." (D-41). None of these is
+      an error state.
+  - **Community list:** shown only in the community view (above 1,500 nodes, or after **Group by community**), at the top of the side column, a scrolling list labelled
+    "Communities", one button per community (`Expand {label} ({n} nodes)` or
+    `Collapse …` once open), `12px` text, `--color-surface` on hover, a `2px
+    --color-accent` focus ring; Enter or click toggles it. This is the keyboard path.
+  - **Footer:** `{n} nodes · {m} links` in `12px --faint` mono, then, only when some
+    were dropped, `{k} links dropped (missing endpoint)` in `--st-timeout`.
+  - **States:** an empty graph reads "This graph has no nodes." in the dashed panel,
+    with no canvas. Route errors use §3.16: `not-present` for a missing
+    `docs/graph/graph.json`, `too-large`, `unsupported`, `malformed`, and `error` with
+    its code (`GRAPH_NOT_FOUND`, `GRAPH_UNAUTHORIZED`, `GRAPH_UPSTREAM`,
+    `GRAPH_INTERNAL`, `HTTP_{status}`, `GRAPH_NETWORK`, `GRAPH_RESPONSE_INVALID`) whose Retry fetches again. A
+    HEAD failure is `error` with its code, retried by re-rendering the page.
 - **Agent activity:** the §5.2a run table with the Agent column, newest 25, inside an
   `overflow-x: auto` container (which is also the positioning context for the table's
   visually hidden header cell). The table has a `980px` floor so the flexible
@@ -688,8 +841,9 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
   exactly "Workflow telemetry — not yet collected. Planned in a separate PRD.", with no
   link until that PRD exists (FR-4).
 - **Width (D-35):** designed for the panel's 1,024 px minimum (§9). Every block has
-  `min-width: 0`; the tabs and the run table scroll inside their own containers, and
-  nothing scrolls the page sideways. Narrower widths stay undefined.
+  `min-width: 0`; the tabs and the run table scroll inside their own containers, the
+  Field guide strip wraps and its frame takes the content width, and nothing scrolls
+  the page sideways. Narrower widths stay undefined.
 
 ### 5.7 Schedules (`/schedules`)
 
@@ -1391,7 +1545,13 @@ The prototype maps cleanly to a small component set:
 | `HierarchyRow` (§3.12) | name, header, children (none = leaf), open, defaultOpen, onOpenChange |
 | `NotReported` (§3.13) | what (optional qualifier: `reason`, `title`) |
 | `Tabs` | label, idPrefix, items: {id, label, panel}[], selected, onSelect (§3.15) |
-| `ArtifactState` | variant (not-present/too-large/unsupported/malformed/error/pending) + its fields (§3.16) |
+| `ArtifactState` | variant (not-present/too-large/unsupported/malformed/error) + its fields; `onRetry` on `error` (§3.16) |
+| `GraphTab` | state `ready` (repoId, fullName, sha) or `error` (code) (§5.6.1) |
+| `GraphViewer` | repoId, fullName, data (the graph route's 200 body), createWorker (§5.6.1, §2.10) |
+| `GraphToolbar` | searchInputRef, search, onSelectNode, options, filter, onFilterChange (§5.6.1) |
+| `NodePanel` | fullName, sha, node, incoming, outgoing, onFocusNode, onClear (§5.6.1) |
+| `ReportPanel` | report, reportOmitted (§5.6.1) |
+| `StalenessLabel` | ageDays, commitsBehind, warning, committedAt (§3.17) |
 
 ### 11.3 Key Behavioral Contracts
 

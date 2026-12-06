@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (implements decision D-38, confirmed by Llipe on 2026-12-02). Amended by D-39 (guide fonts, confirmed by Llipe on 2026-12-02): decision 5 and the font consequence.
+Accepted (implements decision D-38, confirmed by Llipe on 2026-12-02). Amended by D-39 (guide fonts, confirmed by Llipe on 2026-12-02): decision 5 and the font consequence. Amended by D-43 (narrows D-39 to `.woff` and `.woff2`, confirmed by Llipe on 2026-12-02; recorded here 2026-12-05): decision 5 and the font consequence, see [Amendment 2026-12-05](#amendment-2026-12-05-font-extensions-d-43).
 
 > **Renumbered.** Written as ADR-011 on the repository-knowledge branch. `main` had already used ADR-011 (code-review selection on the Anthropic API), so it became ADR-012 when the branches merged (PR #549). The release-gate field-guide check this ADR calls check 7 is check 9 after the same merge: the Control Tower probes on `main` hold checks 7 and 8.
 
@@ -38,6 +38,13 @@ The S-223 spike (TC-223-29, Chromium 158) showed that this cannot serve a guide'
 - When the hour passes, the frame's next asset or navigation gets 401. The Field guide tab (S-226) offers Reload, which mints a fresh capability.
 - Paths that match the exemption but do not route to the field-guide handler (for example an encoded `/%61pi/…` form) reach no handler and answer 404. Dot segments are normalised before matching, so `…/~cap.x/../…` paths are matched after normalisation and stay gated. The release gate and the E2E rows in `panel/tests/e2e/repository-wave-b.spec.ts` check these cases.
 - A guide's own web fonts load (D-39). A font fetch is a CORS request, which from the opaque origin carries `Origin: null`, so the font response needs `Access-Control-Allow-Origin`. The wildcard is not a credentialed grant, so a session cookie never unlocks a read; another page can read a font only if it already holds the capability URL, which already lets it read the whole guide.
+
+## Amendment 2026-12-05: font extensions (D-43)
+
+D-39 named `.woff`, `.woff2`, `.ttf` and `.otf` for `Access-Control-Allow-Origin: *`. D-43 (confirmed by Llipe on 2026-12-02) narrows that list, and this amendment records the narrowing in the decision text. The original text of decision 5 and of the font consequence above is kept as written.
+
+- **Decision 5, font extensions (amended).** The wildcard applies to a capability-authorised 200 that serves `.woff` or `.woff2` only. `.ttf` and `.otf` are not in the list. The D-23 allowlist answers them 415 `FG_TYPE` (pinned by RKV TC-226-27), so no `.ttf` or `.otf` response reaches a 200 and none carries the header. Implementation: `FIELD_GUIDE_FONT_EXTENSIONS = ["woff", "woff2"]` in [`panel/lib/knowledge/csp.ts`](../../panel/lib/knowledge/csp.ts).
+- **Font consequence (amended).** The same narrowing applies: only `.woff` and `.woff2` 200s carry the wildcard. The rest of the consequence stands: a wildcard is not a credentialed grant, and no other response carries any `Access-Control-Allow-*` header.
 
 ## Related
 

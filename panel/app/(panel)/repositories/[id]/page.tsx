@@ -13,13 +13,22 @@
  *      normally: enablement governs agent invocation, not viewing (DF-24).
  *   2. In parallel (spec §11): the default branch's HEAD — then, because it
  *      needs that SHA, the field-guide staleness — and the repository's runs.
+ *      Nothing else: no graph or guide file is read here (D-40).
  *      A HEAD or staleness failure never fails the page: the artifact tabs show
  *      the retryable `error` state with its code and Agent activity still
  *      renders (D-30).
- *   3. Wave B: the Field guide and Graph tabs show a placeholder
- *      `ArtifactState` (`pending`) once HEAD resolves. A guide folder with no
- *      commit is already known here, so that case shows `not-present`. S-226
- *      and S-227 replace the placeholders with the viewers.
+ *   3. Field guide (S-226): once HEAD and staleness resolve, the page mints
+ *      the field-guide capability for that HEAD SHA (G-32, D-38; an HMAC, no
+ *      I/O) and hands `src` and `exp` to the client tab, which mounts the
+ *      frame only while the tab is shown (D-40). No guide file is read here:
+ *      a guide folder with no commit is `not-present` from staleness alone,
+ *      and a folder without `index.html` shows the route's `FG_NOT_FOUND` in
+ *      the frame (D-45, accepted). A missing capability key is the `error`
+ *      state, never a thrown page.
+ *   4. Dependency graph (S-227): the page passes only the HEAD SHA. The tab
+ *      fetches `/api/repositories/{id}/graph/{sha}` from the browser when it
+ *      is first shown and loads the viewer with a dynamic import (D-40,
+ *      D-26); a HEAD failure is its `error` state.
  *
  * Agent activity reuses `getFilteredRuns({repositoryId})` with no agent filter
  * and `RunHistoryRow` with the agent column on (one repository spans several
@@ -45,19 +54,17 @@ import {
 } from "@/lib/supabase/queries";
 import type { Json, VRunRow } from "@/lib/supabase/types";
 import { resolveHead, staleness, type KnowledgeRepository } from "@/lib/knowledge/reader";
+import { capabilitySignerFromEnv, fieldGuideCapabilityUrl } from "@/lib/knowledge/capability";
 import { REPOSITORY_ID_RE } from "@/lib/knowledge/route-guards";
 import { NotPresentError } from "@/lib/knowledge/errors";
-import {
-  artifactErrorCode,
-  GUIDE_EXPECTED_PATH,
-  type ArtifactStateProps,
-} from "@/lib/knowledge/artifact-state";
+import { artifactErrorCode } from "@/lib/knowledge/artifact-state";
 import { parseRepositoryTab } from "@/lib/domain/repository-tab";
 import { serializeRunFilter, type RunFilter } from "@/lib/domain/run-filter";
 import { buildRunRows, type RunRow, type RunRowInput } from "@/lib/domain/run-row";
 import { renderInstantMs } from "@/lib/time/render-instant";
-import { ArtifactState } from "@/components/ArtifactState";
 import { KLabel } from "@/components/KLabel";
+import { FieldGuideTab, type FieldGuideTabProps } from "@/components/repositories/FieldGuideTab";
+import { GraphTab, type GraphTabProps } from "@/components/repositories/GraphTab";
 import { RepositoryTabs } from "@/components/repositories/RepositoryTabs";
 import { RunHistoryTable } from "@/components/runs/RunHistoryTable";
 
@@ -73,33 +80,67 @@ const ACTIVITY_PAGE_SIZE = 25;
 /** FR-4 wording, pinned by spec §10 and PRD v1.3 (DF-17). Unlinked until that PRD exists. */
 const TELEMETRY_PLACEHOLDER = "Workflow telemetry — not yet collected. Planned in a separate PRD.";
 
+/** The code the Field guide tab shows when no capability can be minted (key missing). */
+const CAPABILITY_KEY_UNAVAILABLE = "CAPABILITY_KEY_UNAVAILABLE";
+
 interface ArtifactStates {
-  guide: ArtifactStateProps;
-  graph: ArtifactStateProps;
+  guide: FieldGuideTabProps;
+  graph: GraphTabProps;
 }
 
 /** HEAD, then staleness at HEAD, folded into the two tabs' states. Never rejects. */
-async function loadArtifactStates(repository: KnowledgeRepository): Promise<ArtifactStates> {
+async function loadArtifactStates(
+  repository: KnowledgeRepository,
+  fullName: string,
+): Promise<ArtifactStates> {
   let head: string;
   try {
     head = await resolveHead(repository);
   } catch (err) {
-    const failed: ArtifactStateProps = { variant: "error", code: artifactErrorCode(err) };
-    return { guide: failed, graph: failed };
+    const code = artifactErrorCode(err);
+    return { guide: { state: "error", code }, graph: { state: "error", code } };
   }
 
-  const graph: ArtifactStateProps = { variant: "pending", artifact: "Dependency graph", sha: head };
+  const graph: GraphTabProps = { state: "ready", repoId: repository.id, fullName, sha: head };
   try {
-    // Wave B reads staleness only to learn whether a guide exists; the header
-    // strip that shows it is S-226's.
-    await staleness(repository, head);
-    return { guide: { variant: "pending", artifact: "Field guide", sha: head }, graph };
+    const guide = await staleness(repository, head);
+    return {
+      guide: readyGuide(repository.id, fullName, head, {
+        // Only the label's fields cross to the client, never the whole payload.
+        ageDays: guide.ageDays,
+        commitsBehind: guide.commitsBehind,
+        warning: guide.warning,
+        committedAt: guide.committedAt,
+      }),
+      graph,
+    };
   } catch (err) {
-    if (err instanceof NotPresentError) {
-      return { guide: { variant: "not-present", path: GUIDE_EXPECTED_PATH }, graph };
-    }
-    return { guide: { variant: "error", code: artifactErrorCode(err) }, graph };
+    if (err instanceof NotPresentError) return { guide: { state: "not-present" }, graph };
+    return { guide: { state: "error", code: artifactErrorCode(err) }, graph };
   }
+}
+
+/** Mints the capability for `(repoId, head)` at render (G-32); a missing key is an error state. */
+function readyGuide(
+  repoId: string,
+  fullName: string,
+  head: string,
+  stale: Extract<FieldGuideTabProps, { state: "ready" }>["staleness"],
+): FieldGuideTabProps {
+  const signer = capabilitySignerFromEnv();
+  if (signer === null) return { state: "error", code: CAPABILITY_KEY_UNAVAILABLE };
+  const capability = signer.mint(repoId, head, renderInstantMs());
+  // `exp` is read back from the minted value, so it can never drift from the MAC.
+  const exp = Number(capability.slice(0, capability.indexOf(".")));
+  return {
+    state: "ready",
+    repoId,
+    fullName,
+    sha: head,
+    src: fieldGuideCapabilityUrl(repoId, head, capability),
+    exp,
+    staleness: stale,
+  };
 }
 
 interface Activity {
@@ -194,7 +235,7 @@ export default async function RepositoryPage({
   };
 
   const [artifacts, activity] = await Promise.all([
-    loadArtifactStates(repository),
+    loadArtifactStates(repository, row.full_name),
     loadActivity(client, row.id),
   ]);
 
@@ -211,8 +252,8 @@ export default async function RepositoryPage({
 
       <RepositoryTabs
         initialTab={tab}
-        guide={<ArtifactState {...artifacts.guide} />}
-        graph={<ArtifactState {...artifacts.graph} />}
+        guide={<FieldGuideTab {...artifacts.guide} />}
+        graph={<GraphTab {...artifacts.graph} />}
         activity={<ActivityPanel fullName={row.full_name} activity={activity} />}
       />
     </main>

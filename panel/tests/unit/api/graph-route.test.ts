@@ -65,6 +65,10 @@ function routeHarness(
   opts: {
     rows?: GuardRepository[];
     reader?: Pick<KnowledgeReader, "readArtifact" | "commitDate">;
+    /** Wraps the harness's real reader (S-227: fail only the report read). */
+    wrapReader?: (
+      reader: Pick<KnowledgeReader, "readArtifact" | "commitDate">,
+    ) => Pick<KnowledgeReader, "readArtifact" | "commitDate">;
   } = {},
 ): RouteHarness {
   const k = knowledgeHarness(logs);
@@ -72,7 +76,7 @@ function routeHarness(
   const deps = {
     getClaims: vi.fn(async () => ({ data: { claims: { sub: "user-1" } }, error: null })),
     findRepository: vi.fn(async (id: string) => rows.get(id) ?? null),
-    reader: opts.reader ?? k.reader,
+    reader: opts.reader ?? (opts.wrapReader ? opts.wrapReader(k.reader) : k.reader),
     logger: logs.logger,
     claimsTimeoutMs: 5_000,
   };
@@ -403,12 +407,12 @@ describe("statuses (TC-224-04, -07, -17, -24, -27, -29)", () => {
     expect(await body(res)).toEqual({ code: "GRAPH_UPSTREAM" });
   });
 
-  it("TC-224-07: a report read failing upstream → 502 GRAPH_UPSTREAM (the report is not silently dropped)", async () => {
+  it("RKV TC-227-30 superseded TC-224-07 (D-41): a report read failing upstream is a 200 without the report", async () => {
     const h = routeHarness();
     serve(h, "valid-200", 503);
     const res = await h.get();
-    expectError(res, 502);
-    expect(await body(res)).toEqual({ code: "GRAPH_UPSTREAM" });
+    expect(res.status).toBe(200);
+    expect(await body(res)).toMatchObject({ report: null, reportOmitted: "upstream_error" });
   });
 
   it("TC-224-09 via the route: schema_version 2 → 422 {code, found: 2, supported: [1]}", async () => {
@@ -686,4 +690,202 @@ describe("headers and caching (TC-224-18, -22)", () => {
       expect(second.report).toBeNull();
     },
   );
+});
+
+// ------------------------------------------------------------- S-227 (#521)
+
+/** Fails only the `GRAPH_REPORT.md` read with `err`; everything else is the real reader. */
+function failReport(err: () => unknown) {
+  return (reader: Pick<KnowledgeReader, "readArtifact" | "commitDate">) => ({
+    commitDate: reader.commitDate.bind(reader),
+    readArtifact: (async (...args: Parameters<KnowledgeReader["readArtifact"]>) => {
+      if (args[2].endsWith("GRAPH_REPORT.md")) throw err();
+      return reader.readArtifact(...args);
+    }) as KnowledgeReader["readArtifact"],
+  });
+}
+
+describe("RKV TC-227-30 a report read failing upstream → 200 without the report (D-41, G-31)", () => {
+  it.each([401, 429, 503])(
+    "RKV TC-227-30 GitHub %i on the report → 200, report null, reportOmitted upstream_error, no-store",
+    async (status) => {
+      const h = routeHarness();
+      serve(h, "valid-200", status);
+      const res = await h.get();
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+      const b = await body(res);
+      expect(Object.keys(b).sort()).toEqual(SUCCESS_KEYS);
+      expect(b.graph).toEqual(graphFixture("valid-200"));
+      expect(b.report).toBeNull();
+      expect(b.reportOmitted).toBe("upstream_error");
+      expect(b.committedAt).toBe(COMMITTED);
+      expect(b.sha).toBe(HEAD_SHA);
+    },
+  );
+
+  it.each([
+    ["CredentialError", () => new CredentialError("TOKEN_MINT_DENIED", 403)],
+    ["TokenScopeError", () => new TokenScopeError()],
+  ])("RKV TC-227-30 %s on the report → 200 upstream_error, no-store", async (_label, make) => {
+    const h = routeHarness({ wrapReader: failReport(make) });
+    serve(h);
+    const res = await h.get();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await body(res)).toMatchObject({ report: null, reportOmitted: "upstream_error" });
+  });
+
+  it("RKV TC-227-30 the envelope carries no upstream body or code", async () => {
+    const h = routeHarness();
+    serve(h, "valid-200", 503);
+    h.k.gh.on("GET", REPORT_URL, async () => jsonResponse(503, { message: UPSTREAM_SENTINEL }));
+    const res = await h.get();
+    const text = await res.text();
+    expect(text).not.toContain(UPSTREAM_SENTINEL);
+    expect(text).not.toContain("UPSTREAM_SERVER");
+    for (const [, value] of res.headers) expect(value).not.toContain(UPSTREAM_SENTINEL);
+  });
+
+  it.each([
+    ["absent", 404, null],
+    ["too large", "a".repeat(GRAPH_REPORT_CAP_BYTES + 1), "too_large"],
+    ["served", FIXTURE_REPORT, null],
+  ] as const)(
+    "RKV TC-227-30 negative: the report %s keeps private, max-age=300",
+    async (_label, report, omitted) => {
+      const h = routeHarness();
+      serve(h, "valid-200", report);
+      const res = await h.get();
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("private, max-age=300");
+      expect((await body(res)).reportOmitted).toBe(omitted);
+    },
+  );
+
+  it("RKV TC-227-30 graph.json failing upstream is still 502 GRAPH_UPSTREAM", async () => {
+    const h = routeHarness();
+    serve(h, async () => jsonResponse(503, {}));
+    const res = await h.get();
+    expectError(res, 502);
+    expect(await body(res)).toEqual({ code: "GRAPH_UPSTREAM" });
+  });
+
+  it("RKV TC-227-30 the commit date failing is still 502 GRAPH_UPSTREAM, even when the report fails too", async () => {
+    for (const report of [FIXTURE_REPORT, 503] as const) {
+      const h = routeHarness();
+      serve(h, "valid-200", report, async () => jsonResponse(503, {}));
+      const res = await h.get();
+      expectError(res, 502);
+      expect(await body(res)).toEqual({ code: "GRAPH_UPSTREAM" });
+    }
+  });
+});
+
+describe("RKV TC-227-31 the report failure is not remembered (D-41)", () => {
+  it("RKV TC-227-31 fails once, then succeeds: the second request reads GitHub again and serves it", async () => {
+    const h = routeHarness();
+    serve(h);
+    let reportCalls = 0;
+    h.k.gh.on("GET", REPORT_URL, async () => {
+      reportCalls++;
+      return reportCalls === 1
+        ? jsonResponse(503, {})
+        : new Response(new TextEncoder().encode(FIXTURE_REPORT), { status: 200 });
+    });
+    const first = await h.get();
+    expect((await body(first)).reportOmitted).toBe("upstream_error");
+    const second = await h.get();
+    expect(second.status).toBe(200);
+    expect(second.headers.get("cache-control")).toBe("private, max-age=300");
+    const b = await body(second);
+    expect(b.report).toBe(FIXTURE_REPORT);
+    expect(b.reportOmitted).toBeNull();
+    expect(reportCalls).toBeGreaterThanOrEqual(2);
+  });
+});
+
+// ------------------------------------------------- S-227 QA (#521, D-41)
+
+/** Fails the report read with `err` on the first `failures` calls; counts every report read. */
+function failReportTimes(err: () => unknown, failures: number) {
+  const counter = { reportReads: 0 };
+  const wrap = (reader: Pick<KnowledgeReader, "readArtifact" | "commitDate">) => ({
+    commitDate: reader.commitDate.bind(reader),
+    readArtifact: (async (...args: Parameters<KnowledgeReader["readArtifact"]>) => {
+      if (args[2].endsWith("GRAPH_REPORT.md")) {
+        counter.reportReads++;
+        if (counter.reportReads <= failures) throw err();
+      }
+      return reader.readArtifact(...args);
+    }) as KnowledgeReader["readArtifact"],
+  });
+  return { counter, wrap };
+}
+
+describe("RKV TC-227-30 QA: only the three upstream classes degrade (D-41)", () => {
+  it("RKV TC-227-30 a non-upstream error on the report read → 500 GRAPH_INTERNAL, never a degraded 200", async () => {
+    const h = routeHarness({ wrapReader: failReport(() => new Error(`boom ${TOKEN}`)) });
+    serve(h);
+    const res = await h.get();
+    expectError(res, 500);
+    expect(await body(res)).toEqual({ code: "GRAPH_INTERNAL" });
+    expect(logs.all()).not.toContain("boom");
+    expect(logs.all()).not.toContain(TOKEN);
+  });
+
+  it("RKV TC-227-30 the degraded 200 logs one [graph] line, status 200, cause REPORT_UPSTREAM, no secret", async () => {
+    const h = routeHarness();
+    serve(h, "valid-200", 503);
+    h.k.gh.on("GET", REPORT_URL, async () => jsonResponse(503, { message: UPSTREAM_SENTINEL }));
+    const res = await h.get();
+    expect(res.status).toBe(200);
+    const graphLines = logs.lines.filter((l) => l.text.startsWith("[graph] "));
+    expect(graphLines).toHaveLength(1);
+    const fields = JSON.parse(graphLines[0]!.text.slice("[graph] ".length)) as Record<
+      string,
+      unknown
+    >;
+    expect(fields).toMatchObject({ status: 200, outcome: "ok", cause: "REPORT_UPSTREAM" });
+    expect(logs.all()).not.toContain(UPSTREAM_SENTINEL);
+    expect(logs.all()).not.toContain(TOKEN);
+  });
+});
+
+describe("RKV TC-227-31 QA: no failure class is remembered (D-41)", () => {
+  it.each([
+    ["CredentialError", () => new CredentialError("TOKEN_MINT_DENIED", 403)],
+    ["TokenScopeError", () => new TokenScopeError()],
+  ])(
+    "RKV TC-227-31 %s once, then success: the second request reads the report again and caches normally",
+    async (_label, make) => {
+      const f = failReportTimes(make, 1);
+      const h = routeHarness({ wrapReader: f.wrap });
+      serve(h);
+      const first = await h.get();
+      expect(first.status).toBe(200);
+      expect(first.headers.get("cache-control")).toBe("no-store");
+      expect((await body(first)).reportOmitted).toBe("upstream_error");
+      const second = await h.get();
+      expect(second.status).toBe(200);
+      expect(second.headers.get("cache-control")).toBe("private, max-age=300");
+      const b = await body(second);
+      expect(b.report).toBe(FIXTURE_REPORT);
+      expect(b.reportOmitted).toBeNull();
+      expect(f.counter.reportReads).toBe(2);
+    },
+  );
+
+  it("RKV TC-227-31 repeated failures are each re-read and each answered no-store", async () => {
+    const f = failReportTimes(() => new TokenScopeError(), 3);
+    const h = routeHarness({ wrapReader: f.wrap });
+    serve(h);
+    for (let i = 0; i < 3; i++) {
+      const res = await h.get();
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(f.counter.reportReads).toBe(3);
+  });
 });

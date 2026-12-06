@@ -1,0 +1,418 @@
+/* Dependency graph viewer — /DESIGN.md §5.6.1 (S-227, S-228). A header
+   strip, the toolbar (search, filters, INFERRED/AMBIGUOUS switch), a control
+   row, the canvas beside the side column (community list, then the node or
+   report panel), and a footer. The canvas
+   takes the viewport height minus the page chrome, like the Field guide frame.
+   Every block keeps min-width: 0 and the rows wrap, so at the panel's 1,024 px
+   minimum nothing scrolls the page sideways (D-35). Colours are tokens only;
+   graph colours come from the --graph-* tokens (D-21, FR-21). */
+.viewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.strip,
+.controls,
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.sha {
+  font-family: var(--mono);
+  color: var(--color-accent-300);
+  text-decoration: none;
+}
+
+.sha:hover {
+  text-decoration: underline;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* The side column: the community list (community view) above the node or
+   report panel. Same height as the canvas; each part scrolls inside. */
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  height: calc(100dvh - 340px);
+  min-height: 360px;
+}
+
+.canvas {
+  position: relative;
+  min-width: 0;
+  height: calc(100dvh - 340px);
+  min-height: 360px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--color-bg);
+  overflow: hidden;
+}
+
+.communities {
+  flex: 0 1 40%;
+  min-width: 0;
+  min-height: 120px;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+
+.community {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.community:hover {
+  background: var(--color-surface);
+}
+
+.community:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.count {
+  color: var(--faint);
+  font-family: var(--mono);
+}
+
+.empty {
+  margin: 0;
+  padding: 28px 20px;
+  border: 1px dashed var(--rule);
+  border-radius: 10px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.dropped {
+  color: var(--st-timeout);
+}
+
+/* Toolbar (S-228): search with its result list, two multi-select
+   disclosures and the INFERRED/AMBIGUOUS switch. Wraps at 1,024 px. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.search {
+  position: relative;
+  flex: 1 1 220px;
+  max-width: 360px;
+  min-width: 0;
+}
+
+.searchInput {
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  caret-color: var(--color-accent);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+}
+
+.searchInput::placeholder {
+  color: var(--muted);
+}
+
+.searchInput:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.results {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  right: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.result {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.result:hover,
+.result[aria-selected="true"] {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+
+.noResults {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.multi {
+  position: relative;
+  min-width: 0;
+}
+
+.multiSummary {
+  min-height: 28px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.multiSummary:focus-visible,
+.relation:focus-visible,
+.sourceLink:focus-visible,
+.option:focus-within {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.multiOptions {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  min-width: 180px;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.multiLegend {
+  padding: 0 var(--space-1);
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.option input {
+  accent-color: var(--color-accent);
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  color: var(--color-text);
+}
+
+/* Side panels (S-228): the focused node, or the report. Text wraps anywhere
+   so a long path or label never widens the column. */
+.panel {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--color-text);
+}
+
+.panelTitle {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-heading);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.panelMeta {
+  margin: 0 0 var(--space-3);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--faint);
+}
+
+.panelNote {
+  margin: 0 0 var(--space-3);
+  color: var(--muted);
+}
+
+.sourceLink {
+  display: inline-block;
+  margin-bottom: var(--space-3);
+  color: var(--color-accent-300);
+}
+
+.relations {
+  margin-bottom: var(--space-3);
+}
+
+.relationsTitle {
+  margin: 0 0 var(--space-1);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--faint);
+}
+
+.relationList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relation {
+  display: block;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.relation:hover {
+  background: var(--color-surface);
+}
+
+.confidence {
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* The rendered GRAPH_REPORT.md: compact headings inside the side column. */
+.report h1,
+.report h2,
+.report h3,
+.report h4,
+.report h5,
+.report h6 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.report h1 {
+  font-size: 14px;
+}
+
+.report p,
+.report ul,
+.report ol,
+.report pre,
+.report blockquote {
+  margin: 0 0 var(--space-3);
+}
+
+.report ul,
+.report ol {
+  padding-left: var(--space-6);
+}
+
+.report code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.report pre {
+  overflow-x: auto;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.report a {
+  color: var(--color-accent-300);
+}
+
+.report blockquote {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--rule);
+  color: var(--muted);
+}
+
+.inertLink {
+  text-decoration: underline dotted;
+}
+
+.imageAlt {
+  color: var(--muted);
+  font-style: italic;
+}
