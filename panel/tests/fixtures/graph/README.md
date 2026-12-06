@@ -17,6 +17,15 @@ output.
 | `empty.json`                                                                                                | `nodes: []`, `links: []` (CT-G06).                                                                                                                                                                                                                                                                                             |
 | `no-version.json`, `version-null.json`, `version-string.json`, `version-float.json`, `no-graph-object.json` | The CT-02 fixture with `schema_version` removed, `null`, `"1"`, `1.5`, and the whole `graph` object removed.                                                                                                                                                                                                                   |
 
+S-227 (#521) adds two viewer-model fixtures. Both are `graph.json` v1 but not graphify output:
+
+| File                 | Source                                                                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `duplicates.json`    | Hand-written (TC-227-07, DF-27): the same pair with two relations, a reversed pair, a self-loop, a duplicate node id and one dangling link.                                                       |
+| `communities-7.json` | 40 nodes in 7 communities from `tests/helpers/graph-gen.ts` with seed 521007; `tests/unit/graph/graph-fixtures.test.ts` checks it still matches its seed. Rebuild with `UPDATE_GRAPH_FIXTURES=1`. |
+
+The test plan's `n1500.json` and `n1501.json` are not committed: the tests rebuild them from seeds 521500 and 521501 with `genSized`, which keeps the same reproducibility without two large files.
+
 The recorded `GET /repos/{o}/{r}/commits/{sha}` answer used by the route tests is
 `tests/fixtures/github/commit-response.json` (the recorded `commits?path=` entry
 with the single-commit `stats` and `files` members added).
