@@ -244,7 +244,7 @@ installation with the `llipe` org slug the base seed already uses). The
 hand-started server recipe above, which does not set the override, still uses the
 preload.
 
-**Opt-in and browser coverage (S-223, DR-01 and DR-09).** TC-223-42 never runs in CI: `.github/workflows/ci.yml` does not set `FIELD_GUIDE_E2E`, so the spec is skipped there, and the `test:e2e` run reports it as skipped. The `webkit` project in `panel/playwright.config.ts` has **not been run** on any machine; a WebKit run of `frame-assets.spec.ts` is open before the Wave B release. The one recorded TC-223-42 run was Chromium, against a scratch harness outside the repository rather than the committed global setup, and it has not been re-run against a real local Supabase stack.
+**Opt-in and browser coverage (S-223, DR-01 and DR-09).** TC-223-42 never runs in CI: `.github/workflows/ci.yml` does not set `FIELD_GUIDE_E2E`, so the spec is skipped there, and the `test:e2e` run reports it as skipped. A WebKit run of `frame-assets.spec.ts` itself has **not been done** on any machine. The one recorded TC-223-42 run was Chromium, against a scratch harness outside the repository rather than the committed global setup, and it has not been re-run against a real local Supabase stack. Since issue 574 the expiry half of TC-223-42 no longer rests on this spec: `repository-field-guide.spec.ts` proves it against the S-229 stub in every `test:e2e` run (TC-229-26, below), and the `webkit` project has run the two containment specs once (see "WebKit" below).
 
 ### Repository-knowledge E2E: GitHub stub (S-229)
 
@@ -284,6 +284,20 @@ The Wave C viewer scenarios run in every `test:e2e` run, in CI and locally, agai
   for `commits`/`compare`), `contents` (status for `contents`), `overScopedMint` (grant
   `contents: write`), `graphContentLength` (announce an over-cap `Content-Length` for
   `docs/graph/graph.json`), `graphBody` (serve this body as `graph.json`).
+- **Server-side request record (issue 574, G-03).** `playwright.config.ts` starts
+  `next start` (not the build) with
+  `NODE_OPTIONS=--import ./tests/e2e/fixtures/access-log.preload.mjs` and
+  `E2E_ACCESS_LOG` set to `ACCESS_LOG_FILE` (`tests/e2e/fixtures/access-log.ts`:
+  `panel-e2e-access-3100.log` in the OS temp directory). The preload appends one JSON
+  line per HTTP request the server **receives** (method, URL, whether a `Cookie` header
+  came with it, the `Origin` header), before Next routes it, and changes nothing about
+  how the request is handled. It never writes a cookie value, and it cuts the
+  field-guide capability down to `~cap`. `global-setup.ts` empties the file at the
+  start of a run. A spec reads it with `accessLogMark()` before the action and
+  `settleAccessLog()` after: the latter sends a sentinel request and returns what the
+  server received before it, and **throws** when the sentinel never appears, so a
+  server started without the preload (for example a hand-started one picked up by
+  `reuseExistingServer`) fails the spec instead of passing it on an empty record.
 - **Sentinels** (test plan §2.3): installation token
   `ghs_FAKEtoken0000000000000000000000000000` (`STUB_TOKEN`), installation id
   `987654321`, key ARN `STUB_KEY_ARN`. TC-229-13 asserts none of them, nor a PEM header,
@@ -296,7 +310,9 @@ The Wave C viewer scenarios run in every `test:e2e` run, in CI and locally, agai
   `tests/e2e/fixtures/repo-knowledge/{guide,big,v2}/`, laid out like a repository root
   (`docs/field-guide/**`, `docs/graph/graph.json`, `docs/graph/GRAPH_REPORT.md`); see
   its `README.md`. `guide/docs/field-guide/sec/escape.html` is the sandbox probe the
-  security-negative scenarios load. `tests/unit/graph/graph-fixtures.test.ts` keeps the
+  security-negative scenarios load; every network attempt it makes carries its own
+  `rkv-probe=` query, and it records the CSP violations that follow its `sendBeacon`
+  call on their own (`beaconViolations`). `tests/unit/graph/graph-fixtures.test.ts` keeps the
   copies and the seed-529002 2,000-node graph in step with their sources
   (`UPDATE_GRAPH_FIXTURES=1` rebuilds).
 - **Seeding.** `tests/e2e/fixtures/repo-knowledge-seed.ts` inserts the fixture
@@ -305,7 +321,7 @@ The Wave C viewer scenarios run in every `test:e2e` run, in CI and locally, agai
   repository id; the stub maps the suffix back to the fixture. `cleanupFixtureRepos()`
   removes the rows (and the installation once unused) in `afterAll`.
 - **Specs** (titles start with `RKV`, D-47): `repository-page.spec.ts` (AC-1, AC-13 at
-  1,024 px, D-40), `repository-field-guide.spec.ts` (AC-2, AC-3, AC-6, TC-229-01),
+  1,024 px, D-40), `repository-field-guide.spec.ts` (AC-2, AC-3, AC-6, TC-229-01, TC-229-26),
   `repository-graph.spec.ts` (AC-7, AC-8, TC-229-30; graph screenshots are attached to
   the HTML report, which CI uploads as the `playwright-report` artifact for TC-229-21
   review), `repository-security.spec.ts` (AC-4, AC-5, AC-9, TC-229-29 route wiring,
@@ -319,12 +335,52 @@ The Wave C viewer scenarios run in every `test:e2e` run, in CI and locally, agai
   page render mints exactly once; CI showed a second mint for the same repository,
   same exact body, just before the field-guide route's first contents read (the route
   appears to hold its own token cache), so the test bounds mints at two.
+- **Capability expiry and Reload (TC-229-26; issue 574, G-01).** Two scenarios in
+  `repository-field-guide.spec.ts`, in real time on both sides (no faked clock). The
+  server only mints one-hour capabilities, so the spec signs a short-lived one with the
+  D-38 formula, written out independently of `lib/knowledge/capability.ts`, from
+  `SUPABASE_SERVICE_ROLE_KEY` as resolved by `fixtures/local-env.ts`; a missing key
+  throws, it never skips.
+  - *Route:* the panel's own sandboxed frame is navigated to a capability that expires
+    in 5 s. The spec waits on the server (the same URL turns 401), then clicks the
+    in-frame relative link: 401 `FG_CAPABILITY_INVALID`, `Cache-Control: no-store`.
+    Controls taken at the same moment: the page-minted capability still answers 200,
+    the same MAC with `exp` moved forward is 401, and a session cookie does not rescue
+    the expired URL.
+  - *Tab:* `page.route` exchanges, once, the capability in the page document (frame
+    URL and `exp` prop, HTML and hydration payload) for a correctly signed one that
+    expires in 8 s. The frame loads, the tab swaps it for the Reload control at `exp`,
+    the server answers 401 for the capability the page held, and Reload
+    (`router.refresh()`, not intercepted) shows the guide again under a fresh one-hour
+    capability. The exchange depends on how Next serialises the props; the spec fails,
+    it does not pass, when it finds fewer than two places to exchange.
+- **Request-level containment (issue 574, G-03).** In `repository-security.spec.ts`
+  the three probe cases (in the frame, top level with the session, top level with no
+  cookies) assert from both ends that no probe request left the document:
+  the server-side request record holds none (the deciding assertion), the browser
+  recorded no response to one, every probe request the browser reports as started
+  also failed, and the stub served no read for the probe's graph SHA. Chromium reports
+  a CSP-blocked XHR and EventSource as a request that then fails with `csp`, and a
+  blocked `fetch` and beacon not at all; WebKit reports none of the four. So "no
+  request event" is not asserted. `sendBeacon` must return false or be followed by a
+  `connect-src` violation (both engines return true and report the violation).
+- **WebKit (issue 574, G-02; OI-11).** Opt-in: `PW_WEBKIT_RKV=1` widens the `webkit`
+  project to `repository-security.spec.ts` and `repository-field-guide.spec.ts`.
+  **CI does not run it** (CI installs Chromium only). One local run is on record:
+  2026-12-25, WebKit 27.2 (Playwright 1.64.1 build v2370), macOS,
+  `PW_WEBKIT_RKV=1 pnpm exec playwright test --project=webkit tests/e2e/repository-security.spec.ts tests/e2e/repository-field-guide.spec.ts`,
+  16 of 16 passed (setup + 15). A first run was 14 of 16: the two probe scenarios
+  expected an `error` event from `EventSource`, and WebKit throws `SecurityError` from
+  the constructor instead; the expectation now accepts either refusal. Observed and
+  **not asserted anywhere**: under WebKit the sandboxed frame's own subresource and
+  navigation requests reach the server **with** the session cookie; under Chromium
+  they carry none. The probe's escape attempts fail on both.
 - **Not covered by S-229:** TC-229-11 (top navigation, form POST, external image,
   popup, `postMessage`), TC-229-24 (one HEAD lookup / LRU hits; likely affected by the
-  same per-entry caching as TC-229-01), TC-229-25 (`sec/cdn.html`), TC-229-26
-  (expiry and Reload through the tab; TC-223-42 covers the route half), the
+  same per-entry caching as TC-229-01), TC-229-25 (`sec/cdn.html`), the
   `api.html` part of TC-229-06, and the server-log half of TC-229-13 (the `webServer`
-  output is not captured to a file).
+  output is not captured to a file; the request record above holds requests, not log
+  lines).
 - **Unit contract.** `tests/unit/e2e-github-stub.test.ts` runs the real reader, token
   provider and Secrets Manager reader against the stub on an ephemeral port, so a stub
   that drifts from what the reader parses fails in the routine unit gate, not only in
@@ -747,3 +803,4 @@ pushed strings (a `javascript:` URL, a `<script>` title) back as plain text
 7. **Story PRs into an integration branch get no CI (`code-review`, any planner run).** `.github/workflows/ci.yml` triggers on `push` to `main` and `pull_request` to `main` only, so story PRs that target `integration/<feature>` (for example S-204–S-213 into `integration/code-review-agent`) never run the `python-quality` job; their gates are local runs only, and CI first sees the code on the consolidated PR to `main`. Expected state: `pull_request` also matches `integration/**` (or the planner records that CI is deferred to the consolidated PR). Found at the code-review Wave A PRD-level gate (2026-10-23). _Resolved: `.github/workflows/ci.yml` lines 5 and 7 now trigger `push` and `pull_request` on `[main, "integration/**"]` (confirmed 2026-11-25 at the code-review v1.7 PRD gate)._
 8. **The root Python aggregate is fail-fast in `AGENT_DIRS` order.** `make test-py`/`validate-py` stop at the first failing package, and `code-review` is last, so a sibling failure (the pre-existing `security-analyst` audit CVE, S-204 D8) or a missing sibling venv means root `make validate` never reaches `code-review`. CI is not affected (one matrix job per agent, `fail-fast: false`). Expected state: the loop runs every package and fails at the end, or the report records which packages were not reached.
 9. **CI does not run any `agents/*/agentcore/cdk` jest suite.** There are four CDK packages (`bug-fix`, `code-review`, `dependency-update`, `security-analyst`) and `.github/workflows/ci.yml` has no job that runs any of them (no `cdk`/`jest` reference). For `code-review` this suite is no longer a synth smoke test: `agents/code-review/agentcore/cdk/test/code-review-runtime.test.ts` carries 22 tests including the SN-16 IAM security-negatives (no `bedrock:` action anywhere in the synthesized template, the secret read limited to three exact ARNs, CT-21, TC-217-21…24), so those guarantees are gated by local runs only. The Packages row for `agentcore-cdk-app` names only `agents/dependency-update/agentcore/cdk/` and `pnpm test`; `agents/code-review/agentcore/cdk` ships a `package-lock.json` and runs under `npm test`. Expected state: a CI job matrixed over the four `agents/*/agentcore/cdk` directories, each running its own install and test command, triggered on `main` and `integration/**` like `python-quality` and `panel-quality`; and the Packages row lists every CDK package with its actual package manager. Found at the code-review v1.7 PRD-level gate (2026-11-25).
+10. **`panel` — a local `pnpm test:e2e` needs the Supabase variables exported first.** `panel/playwright.config.ts` says that locally `global-setup.ts` resolves the stack's values and the spawned server inherits them. It does not on Playwright 1.64.1: the `webServer` process (`next build && next start`) does not receive them, and `/login` fails with `AuthConfigError: NEXT_PUBLIC_SUPABASE_URL is not set` (reproduced 2026-12-25; the auth setup project times out and nothing else runs). Exporting `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` from `supabase status -o env` first, as the CI job does, works. CI is not affected. Expected state: the config resolves the local values itself at load (it can call `resolveLocalSupabaseEnv()`), or the config comment and this file state that the export is required locally.
