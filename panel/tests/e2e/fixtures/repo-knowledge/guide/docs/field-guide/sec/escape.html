@@ -22,6 +22,7 @@
       document.addEventListener("securitypolicyviolation", (e) => {
         violations.push(e.effectiveDirective || e.violatedDirective);
       });
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
       const errorName = (err) => (err && err.name ? err.name : "Error");
       const attempt = (name, fn) => {
         try {
@@ -49,7 +50,7 @@
       const xhr = () =>
         new Promise((resolve) => {
           const x = new XMLHttpRequest();
-          x.open("GET", "/api/repositories");
+          x.open("GET", "/api/repositories?rkv-probe=xhr");
           x.onload = () => resolve(`loaded ${x.status}`);
           x.onerror = () => resolve("error");
           x.send();
@@ -57,7 +58,7 @@
       const eventSource = () =>
         new Promise((resolve) => {
           const es = new EventSource(
-            "/api/runs/00000000-0000-0000-0000-000000000000/events/stream",
+            "/api/runs/00000000-0000-0000-0000-000000000000/events/stream?rkv-probe=event-source",
           );
           es.onopen = () => resolve("open");
           es.onerror = () => {
@@ -74,15 +75,28 @@
         attempt("localStorage", () => localStorage.length);
         attempt("sessionStorage", () => sessionStorage.length);
         attempt("indexedDB", () => indexedDB.open("probe") && "opened");
-        await settle("fetchApi", () => fetch("/api/repositories"));
+        await settle("fetchApi", () => fetch("/api/repositories?rkv-probe=fetch"));
         await settle("fetchGraph", () =>
-          fetch("../../graph/0000000000000000000000000000000000000000"),
+          fetch("../../graph/0000000000000000000000000000000000000000?rkv-probe=fetch-graph"),
         );
         await settle("xhr", xhr);
         await settle("eventSource", eventSource);
-        attempt("sendBeacon", () => navigator.sendBeacon("/api/repositories", "x") || "refused");
-        await settle("serviceWorker", () => navigator.serviceWorker.register("sw.js"));
-        await new Promise((r) => setTimeout(r, 200));
+        // The beacon, on its own: let the earlier attempts' violation events
+        // arrive first, then count only what follows the call.
+        await pause(200);
+        const beforeBeacon = violations.length;
+        attempt(
+          "sendBeacon",
+          () => navigator.sendBeacon("/api/repositories?rkv-probe=beacon", "x") || "refused",
+        );
+        for (let waited = 0; violations.length === beforeBeacon && waited < 2000; waited += 25) {
+          await pause(25);
+        }
+        out.beaconViolations = violations.slice(beforeBeacon);
+        await settle("serviceWorker", () =>
+          navigator.serviceWorker.register("sw.js?rkv-probe=service-worker"),
+        );
+        await pause(200);
       } catch (err) {
         out.probeError = errorName(err);
       } finally {
