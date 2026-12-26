@@ -93,6 +93,16 @@ async function cleanup(): Promise<void> {
 const hide = (id: string, target: TowerHideTarget, hidden = true) =>
   resolveSetTowerHidden(id, target, hidden, { store: towerHideStore(client) });
 
+/**
+ * The clock the tree is read at: one minute after the fixture's own `sent_at`.
+ * The fixture ships issues 917 and 940 at 2026-11-25T12:00Z, and `scope=recent`
+ * keeps shipped items for `default_window_days` (14). Reading at the wall clock
+ * dropped them once the fixture aged past that window (#579).
+ */
+const FIXTURE_NOW = new Date(
+  Date.parse(readJson("valid-snapshot-hierarchy.json").sent_at as string) + 60_000,
+);
+
 async function tree(name: string, showHidden = false): Promise<RepositoryTree> {
   const [owner, repo] = name.split("/") as [string, string];
   const res = await handleTowerRepositoryTree(
@@ -100,7 +110,7 @@ async function tree(name: string, showHidden = false): Promise<RepositoryTree> {
     owner,
     repo,
     new URLSearchParams(`scope=recent&show_hidden=${showHidden}`),
-    new Date(),
+    FIXTURE_NOW,
   );
   expect(res.status).toBe(200);
   return ((await res.json()) as { repository: RepositoryTree }).repository;
