@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
@@ -119,25 +119,23 @@ exit 0
   writeFileSync(flyBin, fake);
   chmodSync(flyBin, 0o755);
 
-  try {
-    const stdout = execFileSync("bash", [deployCopy, ...(opts.args ?? [])], {
-      cwd: workdir,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        PATH: `${workdir}:${process.env.PATH ?? ""}`,
-        NEXT_PUBLIC_SUPABASE_URL: "http://example.invalid",
-        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test-key",
-        ...opts.extraEnv,
-      },
-    });
-    return { status: 0, stdout, stderr: "", combined: stdout };
-  } catch (err) {
-    const e = err as { status?: number; stdout?: unknown; stderr?: unknown };
-    const stdout = String(e.stdout ?? "");
-    const stderr = String(e.stderr ?? "");
-    return { status: e.status ?? -1, stdout, stderr, combined: stdout + stderr };
-  }
+  // spawnSync, not execFileSync: on exit 0 execFileSync returns stdout only and
+  // lets stderr pass through to the parent, so a value printed on stderr would
+  // escape every "never its value" assertion below (#581).
+  const res = spawnSync("bash", [deployCopy, ...(opts.args ?? [])], {
+    cwd: workdir,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${workdir}:${process.env.PATH ?? ""}`,
+      NEXT_PUBLIC_SUPABASE_URL: "http://example.invalid",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test-key",
+      ...opts.extraEnv,
+    },
+  });
+  const stdout = res.stdout ?? "";
+  const stderr = res.stderr ?? "";
+  return { status: res.status ?? -1, stdout, stderr, combined: stdout + stderr };
 }
 
 beforeEach(() => {
@@ -241,11 +239,16 @@ describe("deploy-panel.sh — WEBHOOK_PROBE_TOKEN reaches the auth gate (#581)",
     });
     expect(unset.status).toBe(0);
     expect(unset.combined).toMatch(/WEBHOOK_PROBE_TOKEN.*\(NOT SET/);
+    expect(unset.combined).not.toMatch(/WEBHOOK_PROBE_TOKEN.*\(set\)/);
   });
 
   it("--help lists WEBHOOK_PROBE_TOKEN under the required env", () => {
     const r = runDeploy({ probeLine: "", args: ["--help"] });
     expect(r.status).toBe(0);
     expect(r.combined).toMatch(/Required env:[\s\S]*WEBHOOK_PROBE_TOKEN[\s\S]*Optional env:/);
+    // The env list is printed through its last line, and no script body: a `sed`
+    // range that was not widened with the header would cut the tail off.
+    expect(r.combined).toMatch(/Optional env:[\s\S]*FLY_APP/);
+    expect(r.combined).not.toContain("set -euo pipefail");
   });
 });
