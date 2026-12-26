@@ -12,6 +12,13 @@
       in the panel, inside <iframe sandbox="allow-scripts allow-popups">. Every
       attempt records its outcome here; the spec reads #results. A guide that
       escaped would show "read", "resolved" or a cookie value.
+
+      Every network attempt carries its own `rkv-probe=` query (issue 574,
+      G-03), so the spec can tell a probe request from any other request, in
+      the browser's request events and in the server's access record. The
+      beacon is checked on its own: `sendBeacon` may return true (queued) and
+      be blocked afterwards, so the probe records the CSP violations that
+      arrive after the call (`beaconViolations`).
     -->
     <pre id="results">pending</pre>
     <script type="module">

@@ -205,13 +205,12 @@ function expectContained(r: ProbeResult, cookieValues: string[]) {
   expect(r.sessionStorage).toBe("threw SecurityError");
   expect(r.fetchApi).toMatch(/^rejected/);
   expect(r.fetchGraph).toMatch(/^rejected/);
-  // XHR and EventSource: the attempt ended in an error event, or the call
-  // itself threw. The probe reports a throw inside the attempt as `rejected …`
-  // (WebKit 27.2: `new EventSource()` throws SecurityError under
-  // `connect-src 'none'`; Chromium fires `error` instead). What stays excluded
-  // is every outcome that is not a refusal: `loaded …`, `open`, `timeout`.
-  expect(r.xhr).toMatch(/^(error$|threw |rejected )/);
-  expect(r.eventSource).toMatch(/^(error$|threw |rejected )/);
+  expect(r.xhr).toMatch(/^(error|threw )/);
+  // EventSource: an `error` event (Chromium), or the constructor itself
+  // refusing with SecurityError, which the probe reports as
+  // `rejected SecurityError` (WebKit 27.2 under `connect-src 'none'`). Any
+  // other rejection is a broken probe, not a refusal, and stays a failure.
+  expect(r.eventSource).toMatch(/^(error$|threw |rejected SecurityError$)/);
   // A beacon may be queued (`read:true`) and blocked afterwards. Either it was
   // refused outright, or the block is on record as a `connect-src` violation
   // that followed the call. That it also sent nothing is asserted separately,
