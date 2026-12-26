@@ -64,6 +64,8 @@ function runDeploy(opts: {
   probeExitEcho?: number;
   flyctlExecExitsNonzero?: boolean;
   machineListJson?: string;
+  args?: string[];
+  extraEnv?: Record<string, string>;
 }): RunResult {
   const scriptsDir = join(workdir, "scripts");
   mkdirSync(scriptsDir, { recursive: true });
@@ -78,7 +80,11 @@ function runDeploy(opts: {
   // The stub auth gate — exits 0 so the script reaches the OIDC-probe branch
   // without a live deploy or a live release gate. No production seam.
   const verifyStub = join(scriptsDir, "verify-panel-auth.sh");
-  writeFileSync(verifyStub, "#!/usr/bin/env bash\nexit 0\n");
+  // It records only WHETHER WEBHOOK_PROBE_TOKEN reached it (#581), never the value.
+  writeFileSync(
+    verifyStub,
+    '#!/usr/bin/env bash\nprintf \'%s\' "${WEBHOOK_PROBE_TOKEN:+present}" > gate-probe-token.marker\nexit 0\n',
+  );
   chmodSync(verifyStub, 0o755);
 
   const flyBin = join(workdir, "flyctl");
@@ -114,7 +120,7 @@ exit 0
   chmodSync(flyBin, 0o755);
 
   try {
-    const stdout = execFileSync("bash", [deployCopy], {
+    const stdout = execFileSync("bash", [deployCopy, ...(opts.args ?? [])], {
       cwd: workdir,
       encoding: "utf8",
       env: {
@@ -122,6 +128,7 @@ exit 0
         PATH: `${workdir}:${process.env.PATH ?? ""}`,
         NEXT_PUBLIC_SUPABASE_URL: "http://example.invalid",
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test-key",
+        ...opts.extraEnv,
       },
     });
     return { status: 0, stdout, stderr: "", combined: stdout };
@@ -190,5 +197,55 @@ describe("deploy-panel.sh — the auth gate has no env-driven override (#280 sec
     // an environment value could redefine.
     expect(src).not.toMatch(/VERIFY_CMD\s*=/);
     expect(src).toContain("scripts/verify-panel-auth.sh");
+  });
+});
+
+describe("deploy-panel.sh — WEBHOOK_PROBE_TOKEN reaches the auth gate (#581)", () => {
+  // An obviously fake value in the route's token format; it is never a real token.
+  const FAKE_TOKEN = "fake-probe-token-for-tests-0000000000";
+  const marker = () => readFileSync(join(workdir, "gate-probe-token.marker"), "utf8");
+
+  it("the gate child process inherits an exported WEBHOOK_PROBE_TOKEN", () => {
+    const r = runDeploy({
+      probeLine: "status=200 token=present",
+      extraEnv: { WEBHOOK_PROBE_TOKEN: FAKE_TOKEN },
+    });
+    expect(r.status).toBe(0);
+    expect(marker()).toBe("present");
+    expect(r.combined).not.toContain(FAKE_TOKEN);
+  });
+
+  it("the gate sees no token when none is exported (the gate, not the deploy script, fails it)", () => {
+    const r = runDeploy({
+      probeLine: "status=200 token=present",
+      extraEnv: { WEBHOOK_PROBE_TOKEN: "" },
+    });
+    expect(r.status).toBe(0);
+    expect(marker()).toBe("");
+  });
+
+  it("--dry-run names WEBHOOK_PROBE_TOKEN and whether it is set, never its value", () => {
+    const set = runDeploy({
+      probeLine: "",
+      args: ["--dry-run"],
+      extraEnv: { WEBHOOK_PROBE_TOKEN: FAKE_TOKEN },
+    });
+    expect(set.status).toBe(0);
+    expect(set.combined).toMatch(/WEBHOOK_PROBE_TOKEN.*\(set\)/);
+    expect(set.combined).not.toContain(FAKE_TOKEN);
+
+    const unset = runDeploy({
+      probeLine: "",
+      args: ["--dry-run"],
+      extraEnv: { WEBHOOK_PROBE_TOKEN: "" },
+    });
+    expect(unset.status).toBe(0);
+    expect(unset.combined).toMatch(/WEBHOOK_PROBE_TOKEN.*\(NOT SET/);
+  });
+
+  it("--help lists WEBHOOK_PROBE_TOKEN under the required env", () => {
+    const r = runDeploy({ probeLine: "", args: ["--help"] });
+    expect(r.status).toBe(0);
+    expect(r.combined).toMatch(/Required env:[\s\S]*WEBHOOK_PROBE_TOKEN[\s\S]*Optional env:/);
   });
 });

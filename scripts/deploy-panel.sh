@@ -19,6 +19,9 @@
 # Required env:
 #   NEXT_PUBLIC_SUPABASE_URL             — for the post-deploy auth gate
 #   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  (or legacy NEXT_PUBLIC_SUPABASE_ANON_KEY)
+#   WEBHOOK_PROBE_TOKEN                  — URL token of the ENABLED release-gate probe
+#                                          endpoint; gate check 6 fails without it
+#                                          (docs/runbooks/webhook-deployment.md step 5)
 # Optional env:
 #   SUPABASE_SERVICE_ROLE_KEY  — lets the gate auto-delete its disposable signup probe
 #   FLY_APP                   — override the app name (default: dt-agent-fleet-panel)
@@ -32,7 +35,7 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=true ;;
     --help|-h)
-      sed -n '2,25p' "$0"
+      sed -n '2,28p' "$0"
       exit 0
       ;;
     *)
@@ -79,6 +82,13 @@ if $DRY_RUN; then
   echo "-- DRY RUN: would run --"
   echo "fly deploy -a $FLY_APP --config panel/fly.toml --local-only"
   echo "scripts/verify-panel-auth.sh https://${FLY_APP}.fly.dev -a $FLY_APP"
+  # Presence only — the token value is never printed. The gate reads it from
+  # the environment it inherits from this script (check 6, S-175).
+  if [[ -n "${WEBHOOK_PROBE_TOKEN:-}" ]]; then
+    echo "#   gate check 6 reads WEBHOOK_PROBE_TOKEN from the environment (set)"
+  else
+    echo "#   gate check 6 reads WEBHOOK_PROBE_TOKEN from the environment (NOT SET — the gate would fail AFTER the deploy, exit 3)"
+  fi
   echo "# then, for EACH started Machine, the OIDC token probe as uid 1001 (#280):"
   echo "flyctl machine exec <id> \"setpriv --reuid=1001 --regid=1001 --init-groups node /app/fly-oidc-probe.mjs\" -a $FLY_APP"
   echo "#   probe POSTs {\"aud\":\"sts.amazonaws.com\"} to /v1/tokens/oidc on /.fly/api,"
