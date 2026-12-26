@@ -70,3 +70,14 @@ supabase db query --linked "select version, name from supabase_migrations.schema
 # Step 15 (2026-12-04T19:58:47Z): riel rule params (live params == step 1 backup before apply).
 supabase db query --linked "update webhook_rules set params = jsonb_set(jsonb_set(params, '{static,max_context_tokens}', '900000'), '{static,max_diff_lines}', '20000') where id = '15a63a22-cd27-46c3-b87c-81b04bd8142c' and params->'static'->>'max_context_tokens' = '150000' and params->'static'->>'max_diff_lines' = '10000' returning id, params;" -o json
 supabase db query --linked "select r.* from webhook_rules r where r.id = '15a63a22-cd27-46c3-b87c-81b04bd8142c';" -o json > $D/webhook-rule-review.after.json
+# Step 16 (2026-12-05T01:5xZ): live verification. AC-14 met by live riel traffic after step 15 (#1434 422,284 in, #1436 275,005, #1433 167,914; all clear).
+# Smoke cases: introducing commits (cases 4/5 use the table's "Introducing Commit", not the fix merges 57b248d/ca656ed).
+n=0; for c in 4dbf5b2 6f7a622 7c25dd3 1438e52 bc6f4e5; do n=$((n+1))
+  git push origin "$(git rev-parse $c^):refs/heads/smoke/v18-case-$n-base" "$(git rev-parse $c):refs/heads/smoke/v18-case-$n-head"
+  gh pr create --draft --base smoke/v18-case-$n-base --head smoke/v18-case-$n-head --title "test(smoke): code-review v1.8 smoke case $n (#482)" --body-file "$SCRATCH/smoke-body-$n.md"
+done  # -> draft PRs #565-#569 on llipe/dev-tasks-agent-fleet
+# Step 16 (2026-12-26T02:56:00Z): recorded from production (operator). Riel runs exported read-only and analyzed locally (scratchpad riel_analyze.py).
+supabase db query --remote --read-only "select r.id, r.created_at, r.status, r.outcome, r.error_code, r.params->>'pr_number' pr, (r.params->>'max_context_tokens')::int mct, r.result, r.metrics from runs r join agents a on a.id=r.agent_id join repositories rp on rp.id=r.repository_id where a.slug='code-review' and rp.full_name='llipe/riel' and r.created_at > '2026-11-27 14:46' order by r.created_at;" -o json
+# Smoke cleanup: closed draft PRs #565-#569 (no run was created), deleted smoke/v18-case-{1..5}-{base,head}.
+for p in 565 566 567 568 569; do gh pr close $p; done
+git push origin $(for n in 1 2 3 4 5; do printf ':refs/heads/smoke/v18-case-%s-base :refs/heads/smoke/v18-case-%s-head ' $n $n; done)
