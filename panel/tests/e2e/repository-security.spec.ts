@@ -296,17 +296,19 @@ test.describe("RKV security-negative — S-229", () => {
       contentType: "application/json",
     });
 
-    expect(result.parentDocument).toBe("threw SecurityError");
-    expect(result.topDocument).toBe("threw SecurityError");
-    expect(result.parentHref).toBe("threw SecurityError");
-    expectContained(result, values);
-    // The panel page is untouched and the server saw none of the attempts.
-    expect(page.url()).toContain(`/repositories/${repo.id}`);
+    // The server saw none of the attempts (checked first: it is the deciding
+    // assertion, and it does not depend on what the probe reports about itself).
     const network = await expectNoProbeRequestLeft("frame", baseURL as string, net, mark);
     await testInfo.attach("sec-frame-probe-network.json", {
       body: JSON.stringify(network, null, 2),
       contentType: "application/json",
     });
+    expect(result.parentDocument).toBe("threw SecurityError");
+    expect(result.topDocument).toBe("threw SecurityError");
+    expect(result.parentHref).toBe("threw SecurityError");
+    expectContained(result, values);
+    // The panel page is untouched.
+    expect(page.url()).toContain(`/repositories/${repo.id}`);
   });
 
   test("RKV SEC the full-screen URLs opened directly are still sandboxed (TC-229-12 a, c)", async ({
@@ -330,9 +332,9 @@ test.describe("RKV security-negative — S-229", () => {
       "sandbox allow-scripts allow-popups",
     );
     const a = await probe(direct);
-    expectContained(a, values);
     const networkA = await expectNoProbeRequestLeft("(a)", baseURL as string, netA, markA);
     expectOnlyTheProbeDocument("(a)", ownA);
+    expectContained(a, values);
     await direct.close();
 
     // (c) the capability URL in a fresh context with no cookies at all.
@@ -350,9 +352,9 @@ test.describe("RKV security-negative — S-229", () => {
       );
       expect(capRes?.status()).toBe(200);
       const c = await probe(bare);
-      expectContained(c, values);
       const networkC = await expectNoProbeRequestLeft("(c)", baseURL as string, netC, markC);
       expectOnlyTheProbeDocument("(c)", ownC);
+      expectContained(c, values);
       await testInfo.attach("sec-full-screen.json", {
         body: JSON.stringify({ a, c }, null, 2),
         contentType: "application/json",
