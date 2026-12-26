@@ -83,7 +83,7 @@ function runDeploy(opts: {
   // It records only WHETHER WEBHOOK_PROBE_TOKEN reached it (#581), never the value.
   writeFileSync(
     verifyStub,
-    '#!/usr/bin/env bash\nprintf \'%s\' "${WEBHOOK_PROBE_TOKEN:+present}" > gate-probe-token.marker\nexit 0\n',
+    "#!/usr/bin/env bash\nprintf '%s' \"${WEBHOOK_PROBE_TOKEN:+present}\" > gate-probe-token.marker\nexit 0\n",
   );
   chmodSync(verifyStub, 0o755);
 

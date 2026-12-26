@@ -3,12 +3,12 @@ name: runbook-panel-deployment
 trigger: Deploying or redeploying the panel to Fly.io, running the auth release gate against a deployed panel, changing the panel's AWS OIDC role or trust policy, or running the OIDC socket probe
 owner: operator (repository owner)
 last_verified: 2026-09-11
-related: ["scripts/verify-panel-auth.sh", "panel/scripts/panel-auth-check.mjs", "scripts/deploy-panel.sh", "panel/fly.toml", "Dockerfile.panel", "panel/scripts/fly-oidc-probe.mjs"]
+related: ["scripts/verify-panel-auth.sh", "panel/scripts/panel-auth-check.mjs", "scripts/deploy-panel.sh", ".github/workflows/deploy-panel.yml", "panel/fly.toml", "Dockerfile.panel", "panel/scripts/fly-oidc-probe.mjs"]
 ---
 
 # Operator Runbook — Panel deployment, auth release gate, and OIDC probe (auth wave: #128/S-115 + #161/S-122; go-public: #162/S-123)
 
-> **Verification record:** last end-to-end auth release gate run 2026-09-11 (public host, exit 0; see the Phase B row in the checklist). The check 9 (field-guide; numbered check 7 before the merge with the control-tower checks 7 and 8) and capability-URL sections were added on 2026-12-02 and have not yet been run against a deployed panel.
+> **Verification record:** last end-to-end auth release gate run 2026-09-11 (public host, exit 0; see the Phase B row in the checklist). The check 9 (field-guide; numbered check 7 before the merge with the control-tower checks 7 and 8) and capability-URL sections were added on 2026-12-02 and have not yet been run against a deployed panel. The `WEBHOOK_PROBE_TOKEN` environment secret for the GitHub Actions deploy (#581) was documented on 2026-12-25 and has not yet been exercised by a release.
 
 
 > **What this runbook now covers.** It began as the S-115 deploy + privacy-gate + OIDC-probe
@@ -741,6 +741,10 @@ full runbook. The release flow is:
    public host as part of the same run — a deploy that ships but leaves the
    auth boundary unverified is treated as a failed release (exit 3), with the
    containment (`fly ips release`) and rollback commands printed on failure.
+   The gate reads `WEBHOOK_PROBE_TOKEN` for check 6; the workflow passes it
+   from the `production` environment secret of the same name (see
+   [`WEBHOOK_PROBE_TOKEN`](#webhook_probe_token--the-gate-check-6-secret-581)
+   below).
 
 Locally, the same script can be run by hand (from the repo root, with `fly
 auth login` done and the auth-gate env exported):
@@ -749,9 +753,49 @@ auth login` done and the auth-gate env exported):
 export NEXT_PUBLIC_SUPABASE_URL='https://hegxeycmbmjfgzqpdiik.supabase.co'
 export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='sb_publishable_…'
 export SUPABASE_SERVICE_ROLE_KEY='<service role key>'   # optional, lets the gate clean up its probe account
+export WEBHOOK_PROBE_TOKEN='<probe endpoint token>'      # required for gate check 6 (S-175)
 
 scripts/deploy-panel.sh            # or --dry-run to print the commands without deploying
 ```
+
+`--dry-run` also reports whether `WEBHOOK_PROBE_TOKEN` is set. It prints
+`(set)` or `(NOT SET …)`, never the value.
+
+### `WEBHOOK_PROBE_TOKEN` — the gate check 6 secret (#581)
+
+Gate check 6 sends an unsigned POST to `/api/webhooks/<token>` and requires
+`401`. It needs the URL token of the release-gate probe endpoint in
+`WEBHOOK_PROBE_TOKEN`. The gate never skips the check: an unset token fails it.
+
+- **The token must belong to an ENABLED probe endpoint.** The route answers
+  `404` for an unknown or disabled token before it checks the signature, and
+  `404` fails check 6. Create the endpoint once, and never disable it or add
+  rules to it: see
+  [`webhook-deployment.md` step 5](webhook-deployment.md#5-create-the-release-gate-probe-endpoint-s-175).
+- **The operator sets it** as a `production` environment secret, not a
+  repository secret. `gh` prompts for the value, so it stays out of shell
+  history:
+  ```bash
+  gh secret set WEBHOOK_PROBE_TOKEN --env production
+  gh secret list --env production      # names only: confirm WEBHOOK_PROBE_TOKEN is listed
+  ```
+- **Set it before publishing the release.** `scripts/deploy-panel.sh` has no
+  preflight for this variable, so the deploy runs first and the gate fails
+  afterwards.
+
+**What a missing or wrong secret looks like.** The new image is already live
+when the failure appears:
+
+| Cause | Check 6 result | Run result |
+| ----- | -------------- | ---------- |
+| Secret not set in `production` (the step gets an empty value) | fails: token unset | gate exit 1, then `VERIFY-FAIL` and `deploy-panel.sh` exit 3 |
+| Value is not 32-64 characters of `[A-Za-z0-9_-]` | fails: not a valid endpoint token | same |
+| Token unknown, or its endpoint is disabled | fails: route answered `404` | same |
+
+The other checks still run and report their own results. To recover, set or
+correct the secret, then re-run the failed workflow job (it redeploys the same
+tag and re-runs the gate). The deployed image is not unguarded because of this
+failure alone: check 6 could not be confirmed, which is why the release fails.
 
 ### Gate check 9 — field-guide files require a session (S-222, #516)
 
@@ -822,8 +866,12 @@ not code):
 - Create a `production` Environment (Settings → Environments) with at least
   one required reviewer.
 - Add environment secrets: `FLY_API_TOKEN`, `PANEL_SUPABASE_URL`,
-  `PANEL_SUPABASE_PUBLISHABLE_KEY`, `PANEL_SUPABASE_SERVICE_ROLE_KEY` (names
-  only recorded here, per this runbook's no-secrets-in-file rule).
+  `PANEL_SUPABASE_PUBLISHABLE_KEY`, `PANEL_SUPABASE_SERVICE_ROLE_KEY`,
+  `WEBHOOK_PROBE_TOKEN` (names only recorded here, per this runbook's
+  no-secrets-in-file rule). `WEBHOOK_PROBE_TOKEN` is the URL token of the
+  enabled release-gate probe endpoint: see
+  [`WEBHOOK_PROBE_TOKEN`](#webhook_probe_token--the-gate-check-6-secret-581)
+  above. Without it every release fails gate check 6 after the deploy.
 
 ## Rollback
 
