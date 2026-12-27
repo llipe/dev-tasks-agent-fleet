@@ -8,7 +8,7 @@ related: ["scripts/verify-panel-auth.sh", "panel/scripts/panel-auth-check.mjs", 
 
 # Operator Runbook — Panel deployment, auth release gate, and OIDC probe (auth wave: #128/S-115 + #161/S-122; go-public: #162/S-123)
 
-> **Verification record:** last end-to-end auth release gate run 2026-09-11 (public host, exit 0; see the Phase B row in the checklist). The check 9 (field-guide; numbered check 7 before the merge with the control-tower checks 7 and 8) and capability-URL sections were added on 2026-12-02 and have not yet been run against a deployed panel. The `WEBHOOK_PROBE_TOKEN` environment secret for the GitHub Actions deploy (#581) was documented on 2026-12-25 and has not yet been exercised by a release.
+> **Verification record:** last end-to-end auth release gate run 2026-09-11 (public host, exit 0; see the Phase B row in the checklist). The check 9 (field-guide; numbered check 7 before the merge with the control-tower checks 7 and 8) and capability-URL sections were added on 2026-12-02 and have not yet been run against a deployed panel. The `WEBHOOK_PROBE_TOKEN` environment secret for the GitHub Actions deploy (#581) was documented on 2026-12-25 and has not yet been exercised by a release. The `WEBHOOK_PROBE_TOKEN` preflight in `scripts/deploy-panel.sh` (exit 2 before the deploy, #581) and the hand-run gate commands that now pass the variable were documented on 2026-12-27; the preflight is covered by unit tests against a stubbed `flyctl` and has not yet been run against Fly.
 
 
 > **What this runbook now covers.** It began as the S-115 deploy + privacy-gate + OIDC-probe
@@ -380,8 +380,11 @@ If the entrypoint's grant itself failed, its warning (`warn: could not grant gro
 
    ```bash
    NEXT_PUBLIC_SUPABASE_URL=… NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=… \
+   WEBHOOK_PROBE_TOKEN='<PROBE_TOKEN>' \
      scripts/verify-panel-auth.sh http://localhost:8080 -a dt-agent-fleet-panel
    # (Legacy fallback for one release: NEXT_PUBLIC_SUPABASE_ANON_KEY=… also works.)
+   # WEBHOOK_PROBE_TOKEN is required for check 6 (S-175): the gate fails without it.
+   # See docs/runbooks/webhook-deployment.md step 5 for where the token comes from.
    # PASS (exit 0): env names present, protected UI → 302 /login, SSE → 401, signup REJECTED.
    ```
 
@@ -514,6 +517,7 @@ window entirely (spec §15.1, R10): a public app never exists without a proven g
    NEXT_PUBLIC_SUPABASE_URL='https://<project>.supabase.co' \
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='<sb_publishable_… key>' \
    SUPABASE_SERVICE_ROLE_KEY='<service role key>'   `# optional: lets the gate auto-delete a stray signup account` \
+   WEBHOOK_PROBE_TOKEN='<PROBE_TOKEN>'              `# required for check 6 (S-175); see webhook-deployment.md step 5` \
      scripts/verify-panel-auth.sh http://localhost:8080 -a dt-agent-fleet-panel
    # PASS (exit 0): env names present, protected UI → 302 /login, SSE → 401, signUp REJECTED,
    # internal endpoint → 401, unsigned webhook → 401 (check 6 fails if WEBHOOK_PROBE_TOKEN is unset),
@@ -571,7 +575,9 @@ against the private host; the Supabase checklist (esp. **signups OFF**) is confi
    check is now load-bearing** (the Auth endpoint is internet-reachable):
    ```bash
    NEXT_PUBLIC_SUPABASE_URL=… NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=… SUPABASE_SERVICE_ROLE_KEY=… \
+   WEBHOOK_PROBE_TOKEN='<PROBE_TOKEN>' \
      scripts/verify-panel-auth.sh https://dt-agent-fleet-panel.fly.dev -a dt-agent-fleet-panel
+   # WEBHOOK_PROBE_TOKEN is required for check 6 (S-175); see webhook-deployment.md step 5.
    # MUST exit 0. If it FAILS → CONTAIN FIRST (step below), diagnose second.
    ```
 8. **Signed-in live walkthrough** (in a browser at the public URL): sign in as the operator →
@@ -741,6 +747,12 @@ full runbook. The release flow is:
    public host as part of the same run — a deploy that ships but leaves the
    auth boundary unverified is treated as a failed release (exit 3), with the
    containment (`fly ips release`) and rollback commands printed on failure.
+   Before it deploys anything, the script runs its preflight and exits 2
+   (`BLOCKED: …`) when `flyctl` is missing or not authenticated, or when
+   `NEXT_PUBLIC_SUPABASE_URL`, the publishable key, or `WEBHOOK_PROBE_TOKEN`
+   is unset or empty. Exit codes: `0` ok, `1` error, `2` blocked by the
+   preflight (nothing deployed), `3` deployed but the gate or the OIDC probe
+   failed.
    The gate reads `WEBHOOK_PROBE_TOKEN` for check 6; the workflow passes it
    from the `production` environment secret of the same name (see
    [`WEBHOOK_PROBE_TOKEN`](#webhook_probe_token--the-gate-check-6-secret-581)
@@ -758,8 +770,11 @@ export WEBHOOK_PROBE_TOKEN='<probe endpoint token>'      # required for gate che
 scripts/deploy-panel.sh            # or --dry-run to print the commands without deploying
 ```
 
-`--dry-run` also reports whether `WEBHOOK_PROBE_TOKEN` is set. It prints
-`(set)` or `(NOT SET …)`, never the value.
+The preflight runs under `--dry-run` as well, exactly like the Supabase
+variable checks: without `WEBHOOK_PROBE_TOKEN` a dry run exits 2 with
+`BLOCKED: WEBHOOK_PROBE_TOKEN must be exported and non-empty …` instead of
+printing the plan. With it, the plan reports the variable as `(set)`. Neither
+path prints the value. Only `--help` is answered without the preflight.
 
 ### `WEBHOOK_PROBE_TOKEN` — the gate check 6 secret (#581)
 
@@ -779,20 +794,23 @@ Gate check 6 sends an unsigned POST to `/api/webhooks/<token>` and requires
   gh secret set WEBHOOK_PROBE_TOKEN --env production
   gh secret list --env production      # names only: confirm WEBHOOK_PROBE_TOKEN is listed
   ```
-- **Set it before publishing the release.** `scripts/deploy-panel.sh` has no
-  preflight for this variable, so the deploy runs first and the gate fails
-  afterwards.
+- **Set it before publishing the release.** `scripts/deploy-panel.sh` blocks
+  in its preflight (exit 2, nothing deployed) when the variable is unset or
+  empty. The preflight tests presence only: a value that is set but wrong
+  still deploys first and fails the gate afterwards.
 
-**What a missing or wrong secret looks like.** The new image is already live
-when the failure appears:
+**What a missing or wrong secret looks like.** A missing secret stops the run
+before the deploy. A wrong one is only caught by the gate, when the new image
+is already live:
 
-| Cause | Check 6 result | Run result |
-| ----- | -------------- | ---------- |
-| Secret not set in `production` (the step gets an empty value) | fails: token unset | gate exit 1, then `VERIFY-FAIL` and `deploy-panel.sh` exit 3 |
-| Value is not 32-64 characters of `[A-Za-z0-9_-]` | fails: not a valid endpoint token | same |
-| Token unknown, or its endpoint is disabled | fails: route answered `404` | same |
+| Cause | Deployed? | Check 6 result | Run result |
+| ----- | --------- | -------------- | ---------- |
+| Secret not set in `production` (the step gets an empty value) | no | not run | `BLOCKED: WEBHOOK_PROBE_TOKEN must be exported and non-empty …` and `deploy-panel.sh` exit 2 |
+| Value is not 32-64 characters of `[A-Za-z0-9_-]` | yes | fails: not a valid endpoint token | gate exit 1, then `VERIFY-FAIL` and `deploy-panel.sh` exit 3 |
+| Token unknown, or its endpoint is disabled | yes | fails: route answered `404` | same |
 
-The other checks still run and report their own results. To recover, set or
+In the two gate-failure rows the other checks still run and report their own
+results. To recover, set or
 correct the secret, then re-run the failed workflow job (it redeploys the same
 tag and re-runs the gate). The deployed image is not unguarded because of this
 failure alone: check 6 could not be confirmed, which is why the release fails.
@@ -967,12 +985,16 @@ against the private host, observe the failure, then turn signups back OFF.
 
 ```bash
 # 1. In the Supabase dashboard, temporarily set "Allow new users to sign up" = ON.
+#    WEBHOOK_PROBE_TOKEN is required for check 6 (S-175) in BOTH runs: without it check 6
+#    fails too, and the exit 1 below would not prove the signup check is what blocked.
 NEXT_PUBLIC_SUPABASE_URL=… NEXT_PUBLIC_SUPABASE_ANON_KEY=… SUPABASE_SERVICE_ROLE_KEY=… \
+WEBHOOK_PROBE_TOKEN='<PROBE_TOKEN>' \
   scripts/verify-panel-auth.sh http://localhost:8080 -a dt-agent-fleet-panel
 #    EXPECT exit 1 — "A signUp SUCCEEDED — public signups are ENABLED. Release BLOCKED."
 #    (the gate deletes the probe account it created via the admin API)
 # 2. Turn signups back OFF in the dashboard, then re-run:
 NEXT_PUBLIC_SUPABASE_URL=… NEXT_PUBLIC_SUPABASE_ANON_KEY=… \
+WEBHOOK_PROBE_TOKEN='<PROBE_TOKEN>' \
   scripts/verify-panel-auth.sh http://localhost:8080 -a dt-agent-fleet-panel
 #    EXPECT exit 0 again.
 ```
