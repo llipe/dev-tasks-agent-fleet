@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Append-only command log for 20261227-tower-live-panel-v130 (#496, #502, #581).
+# Secrets are referenced by name only; no value is ever written here.
+set -euo pipefail
+PROJECT_REF=hegxeycmbmjfgzqpdiik
+CHANGE=infra/changes/20261227-tower-live-panel-v130
+
+# --- Discovery (read-only, 2026-12-26) ---
+# flyctl auth whoami; flyctl orgs list; flyctl status -a dt-agent-fleet-panel     -> wrong-identity
+# aws sts get-caller-identity                                                      -> expired (ok on 2026-12-27, root)
+# supabase projects list                                                           -> lists $PROJECT_REF
+# supabase link --project-ref $PROJECT_REF                                         (local file supabase/.temp/project-ref only)
+# gh secret list --env production                                                  (names only)
+# supabase db push --dry-run --linked                                              -> upToDate: true, migrations: []
+# supabase db query --linked --read-only "<select>"   for: server_version, pg_extension, schema_migrations,
+#   cron.job, cron.job_run_details, pg_publication_tables, tower_* row counts, has_function_privilege,
+#   webhook_endpoints (id, name, is_enabled)
+
+# --- Step 1: retroactive record, verification re-run (read-only, 2026-12-27T20:27Z) ---
+# cat supabase/.temp/project-ref                                                   -> $PROJECT_REF
+# supabase db query --linked --read-only "select current_setting('server_version') …"
+# supabase db query --linked --read-only "select string_agg(version, …) from supabase_migrations.schema_migrations where version >= '20261125120000'"
+# supabase db query --linked --read-only "select jobname, schedule, active, runs, not_ok, first, last from cron.job … where jobname = 'tower-prune'"
+# supabase db query --linked --read-only "select … from pg_publication_tables where pubname = 'supabase_realtime'"
+# supabase db query --linked --read-only "select count(*) … from public.tower_* , tower.config"
+# supabase db query --linked --read-only "select …, has_function_privilege('service_role' | 'anon' | 'authenticated', p.oid, 'execute') from pg_proc …"
+# supabase db push --dry-run --linked                                              -> upToDate: true, migrations: []
+# No forward command: `supabase db push` was NOT run by this change.
+
+# --- Step 2: pending approval. Will run: bash $CHANGE/step-2-probe-endpoint.sh ---
