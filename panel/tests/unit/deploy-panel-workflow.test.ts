@@ -6,8 +6,9 @@ import { fileURLToPath } from "node:url";
 // Issue #581. `.github/workflows/deploy-panel.yml` runs scripts/deploy-panel.sh,
 // which deploys and THEN runs the auth release gate (scripts/verify-panel-auth.sh).
 // Gate check 6 (unsigned webhook delivery, S-175) needs WEBHOOK_PROBE_TOKEN and
-// fails when it is unset — it never skips. A workflow step that does not pass
-// the variable therefore ships the image and then fails the release (exit 3).
+// fails when it is unset — it never skips. deploy-panel.sh therefore blocks in
+// its preflight (exit 2, nothing deployed) when the variable is unset or empty,
+// so a workflow step that does not pass it can never release.
 //
 // These tests read the workflow as text (the panel has no YAML dependency) and
 // look only inside the step that runs the deploy script, so a mention in a
