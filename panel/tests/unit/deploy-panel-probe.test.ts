@@ -226,6 +226,9 @@ describe("deploy-panel.sh — WEBHOOK_PROBE_TOKEN reaches the auth gate (#581)",
     const r = runDeploy({ probeLine: "status=200 token=present" });
     expect(r.status).toBe(0);
     expect(marker()).toBe("present");
+    // Proves the fake `flyctl deploy` really leaves deploy.marker, so the
+    // "nothing deployed" assertions in the preflight tests are not vacuous.
+    expect(existsSync(join(workdir, "deploy.marker"))).toBe(true);
     expect(r.combined).not.toContain(FAKE_TOKEN);
   });
 
@@ -327,11 +330,12 @@ describe("deploy-panel.sh — the WEBHOOK_PROBE_TOKEN value is never printed (#5
     expect(r.stderr).not.toContain(FAKE_TOKEN);
   });
 
-  it("the preflight message does not echo a whitespace-only or malformed value", () => {
-    // The preflight only tests for empty; a non-empty value passes it and is the
-    // gate's to judge. Either way the value itself is never written out.
+  it("a non-empty malformed value passes the preflight and is still never printed", () => {
+    // The preflight only tests for empty; a non-empty value is the gate's to
+    // judge (stubbed to pass here). Either way the value is never written out.
     const odd = "not a valid token !!";
     const r = runDeploy({ probeLine: "status=200 token=present", probeToken: odd });
+    expect(r.status).toBe(0);
     expect(r.stdout).not.toContain(odd);
     expect(r.stderr).not.toContain(odd);
   });
