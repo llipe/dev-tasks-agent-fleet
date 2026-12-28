@@ -516,8 +516,8 @@ window entirely (spec §15.1, R10): a public app never exists without a proven g
    ```bash
    NEXT_PUBLIC_SUPABASE_URL='https://<project>.supabase.co' \
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='<sb_publishable_… key>' \
+   WEBHOOK_PROBE_TOKEN='<PROBE_TOKEN>' \
    SUPABASE_SERVICE_ROLE_KEY='<service role key>'   `# optional: lets the gate auto-delete a stray signup account` \
-   WEBHOOK_PROBE_TOKEN='<PROBE_TOKEN>'              `# required for check 6 (S-175); see webhook-deployment.md step 5` \
      scripts/verify-panel-auth.sh http://localhost:8080 -a dt-agent-fleet-panel
    # PASS (exit 0): env names present, protected UI → 302 /login, SSE → 401, signUp REJECTED,
    # internal endpoint → 401, unsigned webhook → 401 (check 6 fails if WEBHOOK_PROBE_TOKEN is unset),
@@ -649,7 +649,7 @@ running today on the legacy anon key. `fly.toml` already declares the public `[h
    export NEXT_PUBLIC_SUPABASE_URL='https://hegxeycmbmjfgzqpdiik.supabase.co'
    export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='sb_publishable_…'
    export SUPABASE_SERVICE_ROLE_KEY='<service-role key>'   # optional: lets the gate auto-delete a stray signup account
-   export WEBHOOK_PROBE_TOKEN='<probe endpoint token>'      # required for check 6 (S-175); see docs/runbooks/webhook-deployment.md step 5
+   export WEBHOOK_PROBE_TOKEN='<PROBE_TOKEN>'               # required for check 6 (S-175); see docs/runbooks/webhook-deployment.md step 5
 
    printenv NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY   # confirm it is EXPORTED (prints a value) before running
 
@@ -765,7 +765,7 @@ auth login` done and the auth-gate env exported):
 export NEXT_PUBLIC_SUPABASE_URL='https://hegxeycmbmjfgzqpdiik.supabase.co'
 export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='sb_publishable_…'
 export SUPABASE_SERVICE_ROLE_KEY='<service role key>'   # optional, lets the gate clean up its probe account
-export WEBHOOK_PROBE_TOKEN='<probe endpoint token>'      # required for gate check 6 (S-175)
+export WEBHOOK_PROBE_TOKEN='<PROBE_TOKEN>'               # required for gate check 6 (S-175)
 
 scripts/deploy-panel.sh            # or --dry-run to print the commands without deploying
 ```
@@ -889,7 +889,7 @@ not code):
   no-secrets-in-file rule). `WEBHOOK_PROBE_TOKEN` is the URL token of the
   enabled release-gate probe endpoint: see
   [`WEBHOOK_PROBE_TOKEN`](#webhook_probe_token--the-gate-check-6-secret-581)
-  above. Without it every release fails gate check 6 after the deploy.
+  above. Without it every release is blocked before the deploy (exit 2).
 
 ## Rollback
 
