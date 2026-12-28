@@ -2,10 +2,10 @@
 # Rollback for 20261227-tower-live-panel-v130, newest applied step first.
 # Usage: rollback.sh [--from N]   N = highest step to undo (default: highest applied step).
 # Regenerated after each applied step.
-# Applied by this change: none yet. Step 1 was found already applied (see result.md);
+# Applied by this change: step 2 (2026-12-28T00:13Z). Step 1 was found already applied (see result.md);
 # its revert is kept here because this record is the only one that covers it.
 set -euo pipefail
-HIGHEST_APPLIED=1
+HIGHEST_APPLIED=2
 FROM=$HIGHEST_APPLIED
 if [[ "${1:-}" == "--from" ]]; then FROM="${2:?--from needs a step number}"; fi
 CHANGE=infra/changes/20261227-tower-live-panel-v130
@@ -25,7 +25,15 @@ confirm() {
 
 # Steps 3 and 4 are not applied. When they are, their reverts go above this line:
 #   Step 3: fly deploy -a dt-agent-fleet-panel --image <prior image ref from result.md>
-#   Step 2: delete the probe endpoint row by id; gh secret delete WEBHOOK_PROBE_TOKEN --env production
+
+if (( FROM >= 2 )); then
+  confirm "delete probe endpoint on prod"
+  supabase db query --remote --yes \
+    "delete from webhook_endpoints where id = '491a7fca-0021-4637-979e-cf7ca95cfcac' and name = 'release-gate probe (no rules)'"
+  gh secret delete WEBHOOK_PROBE_TOKEN --env production
+  echo "Step 2 reverted: probe endpoint deleted, environment secret removed."
+fi
+if (( FROM > 1 )); then echo "Stopping before step 1. Run with --from 1 to revert the tower migrations."; exit 0; fi
 
 if (( FROM >= 1 )); then
   echo "Step 1 revert drops the tower schema, the nine tower_* tables and their functions in PRODUCTION."

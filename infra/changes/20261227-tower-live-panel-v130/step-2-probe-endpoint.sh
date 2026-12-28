@@ -21,13 +21,13 @@ supabase db query --remote --yes \
 
 # 2. Report the id and state, never the token.
 supabase db query --remote --read-only \
-  "select id, is_enabled, length(url_token) as token_length, webhook.read_endpoint_secret(id) is not null as has_secret, (select count(*) from webhook_rules r where r.endpoint_id = e.id) as rules from webhook_endpoints e where name = '$NAME'" \
+  "select id, is_enabled, length(url_token) as token_length, (select count(*) from webhook_rules r where r.endpoint_id = e.id) as rules from webhook_endpoints e where name = '$NAME'" \
   2>/dev/null | jq -c '.rows[0]'
 
 # 3. Token: database -> pipe -> GitHub environment secret.
 supabase db query --remote --read-only \
   "select url_token from webhook_endpoints where name = '$NAME'" 2>/dev/null \
-  | jq -j '.rows[0].url_token' \
+  | jq -ej '.rows[0].url_token // empty' \
   | gh secret set WEBHOOK_PROBE_TOKEN --env production
 
 # 4. Verify: the name is listed, and an unsigned POST is refused. Status code only.

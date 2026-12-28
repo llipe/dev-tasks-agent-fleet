@@ -28,3 +28,13 @@ CHANGE=infra/changes/20261227-tower-live-panel-v130
 # No forward command: `supabase db push` was NOT run by this change.
 
 # --- Step 2: pending approval. Will run: bash $CHANGE/step-2-probe-endpoint.sh ---
+
+# --- Step 2: approved by Llipe 2026-12-27 ("approve step 2"), includes the one --yes hosted change ---
+bash $CHANGE/step-2-probe-endpoint.sh
+# Result 2026-12-28T00:13:12Z: the insert ran (endpoint 491a7fca-0021-4637-979e-cf7ca95cfcac), then the script
+# stopped at its status query: the read-only role may not execute webhook.read_endpoint_secret (42501).
+# The GitHub secret had NOT been set at that point. Script fixed (that call removed; jq -e so an empty
+# result can never be piped into the secret). The remaining parts were then run by hand, same commands:
+# supabase db query --remote --read-only "select url_token from webhook_endpoints where name = '<probe name>'" | jq -ej '.rows[0].url_token // empty' | gh secret set WEBHOOK_PROBE_TOKEN --env production
+# gh secret list --env production                                   -> WEBHOOK_PROBE_TOKEN 2026-12-28T00:13:41Z
+# … | jq -r '"url = …/api/webhooks/<token>"' | curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' -K -   -> 401
