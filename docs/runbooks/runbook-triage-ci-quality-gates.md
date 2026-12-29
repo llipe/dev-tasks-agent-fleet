@@ -3,7 +3,7 @@ name: runbook-triage-ci-quality-gates
 trigger: A CI run on a PR or push to `main` or an `integration/**` branch is red, or CI did not run on such a PR
 owner: operator
 last_verified: never (trigger change not yet exercised; first run is the PR that adds this runbook)
-related: [".github/workflows/ci.yml", "Makefile", "TESTING.md", "panel/tests/e2e/github-stub.ts"]
+related: [".github/workflows/ci.yml", ".sonarcloud.properties", "Makefile", "TESTING.md", "panel/tests/e2e/github-stub.ts"]
 ---
 
 # CI quality gates
@@ -71,6 +71,23 @@ uploaded as the `playwright-report` artifact, also when E2E fails.
      log; a port clash makes global setup fail first.
 4. Push the fix to the PR branch. A new run starts automatically; a newer push
    to the same ref cancels the older run (`concurrency: ci-${{ github.ref }}`).
+
+## SonarCloud quality gate
+
+SonarCloud runs as automatic analysis (no workflow in this repository) and reports
+two checks, `SonarCloud` and `SonarCloud Code Analysis`. The gate rates only new
+code. When it is red, open the dashboard link on the check and read the failing
+condition and its findings; fix real findings in the PR.
+
+`.sonarcloud.properties` excludes `infra/changes/**/commands.sh` (#590). Those files
+are append-only logs of commands already run, so a finding in one (for example
+`shell:S6505`, `npm ci` without `--ignore-scripts`) cannot be fixed without
+falsifying the record. Nothing else is excluded: `rollback.sh` and step scripts in
+the same folders are analysed. Adding any other exclusion, or accepting a finding in
+the SonarCloud UI, needs the repository owner's approval.
+
+To remove the exclusion, delete the `sonar.exclusions` line and merge; the next
+analysis reports the findings in those logs again.
 
 ## Verification
 
