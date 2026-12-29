@@ -45,3 +45,12 @@ bash $CHANGE/step-2-probe-endpoint.sh
 # flyctl image show -a dt-agent-fleet-panel
 # flyctl ips list -a dt-agent-fleet-panel
 # flyctl secrets list -a dt-agent-fleet-panel               (names only)
+
+# --- Step 3 pre-check (read-only, 2026-12-29T20:57Z), after PR #591 merged (main 4358aff) ---
+# gh run view 52610453915                                   -> CI on 4358aff: success, 9/9 jobs
+# SonarCloud quality gate, branch main, revision 4358aff    -> OK (new_security_rating 1); 0 commands.sh files indexed
+# flyctl releases -a dt-agent-fleet-panel                   -> still v20, deployment-01M5DMC5H4Y8V9MXCP1YESTV6Y (both Machines)
+# supabase db query --remote --read-only "select id, is_enabled, length(url_token) from webhook_endpoints where id = '491a7fca-…'"
+#                                                           -> is_enabled true, 43 chars
+# gh secret list --env production                           -> WEBHOOK_PROBE_TOKEN 2026-12-28T00:13:41Z (unchanged)
+# Next (operator, not this agent): scripts/release-panel.sh --dry-run ; scripts/release-panel.sh ; approve `production`
