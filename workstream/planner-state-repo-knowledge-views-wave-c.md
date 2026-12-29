@@ -7,7 +7,7 @@
 - Repository: llipe/dev-tasks-agent-fleet
 - Roadmap row: prd-repo-knowledge-views · Wave C — Viewers
 - Started: 2026-12-04
-- Last updated: 2026-12-05
+- Last updated: 2026-12-15
 
 ## Story Status
 
@@ -20,7 +20,7 @@
 
 ## Current Position
 
-- Next story: none. Phase 5 complete; consolidated PR #573 to `main` open (draft) for Llipe
+- Next story: none. Run closed: consolidated PR #573 merged to `main` (0bf0f0c) by Llipe; issues #520–#523 closed
 - Last merged PR: #572 (S-229)
 - Integration branch HEAD: bc14530 (planner Phase 5 commit follows)
 
@@ -49,3 +49,4 @@
 - 2026-12-05 Phase 5: integration CI green at 23f44c3 (run 47566693514) and bc14530 (run 47567681950). QA rollup coverage_gate PASS (85.81% lines, up from 84.69% at wave start; 4 must-fix-before-release, 11 follow-up, 4 accept; report `workstream/qa-rollup-repo-knowledge-views-wave-c.md`). Verifier rollup High / Major (WC-01 inherited), WC-01–WC-14, no blocking gaps (report `workstream/fidelity-report-repo-knowledge-views-wave-c-rollup.md`). technical-writer bc14530: spec 1.8, PRD 1.6 (AC-2, D-45), tech.md 1.81, ADR-016 amendment, ADR-018; memo kb 41992957. Roadmap Wave C row updated (In progress until Llipe merges and decides WC-01–WC-04).
 - memo_run_outcome: written(cc25032e-2521-473a-a251-a6c8384aba5e)
 - Decisions needed from Llipe: WC-01 gzip fix/accept; WC-02 cache scope; WC-03 focus on collapse; WC-04 edge style; Next.js upgrade (7 moderate advisories, fixed ≥16.4.5); WebKit run before panel-v1.3.0; TC-229-21 screenshot review; runbook `last_verified` date.
+- 2026-12-15: #573 merged to `main` (0bf0f0c, CI green). #561 (next 16.4.6, @aws-sdk 3.1184.0) merged after it (187ed88, CI green); it fixed WC-01: the graph route is gzip-encoded under `next start`, and TC-229-30 is a required assertion (CI run 47594299472). The Next.js advisory decision is resolved by #561. Issues #520–#523 closed as completed. Follow-ups filed: #574 (E2E hardening; G-01, G-02, G-03 gate `panel-v1.3.0`), #575 (test plan and matrix v1.3), #576 (TESTING.md defects). Still with Llipe: WC-02, WC-03, WC-04, TC-229-21 screenshot review, WebKit, runbook `last_verified`.
