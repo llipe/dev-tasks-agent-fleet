@@ -115,7 +115,11 @@ select webhook.set_endpoint_secret('<probe endpoint id>', encode(gen_random_byte
 ```
 
 Store `PROBE_TOKEN` with the other deploy credentials (a password manager, not
-the repo). Export it before every gate run:
+the repo). The GitHub Actions deploy reads it from the `production` environment
+secret `WEBHOOK_PROBE_TOKEN`; set that once with
+`gh secret set WEBHOOK_PROBE_TOKEN --env production` (see
+[`panel-deployment.md`](panel-deployment.md#webhook_probe_token--the-gate-check-6-secret-581)).
+For a gate run by hand, export it first:
 
 ```bash
 export WEBHOOK_PROBE_TOKEN='<PROBE_TOKEN>'

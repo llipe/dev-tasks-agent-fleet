@@ -19,6 +19,11 @@
 # Required env:
 #   NEXT_PUBLIC_SUPABASE_URL             — for the post-deploy auth gate
 #   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  (or legacy NEXT_PUBLIC_SUPABASE_ANON_KEY)
+#   WEBHOOK_PROBE_TOKEN                  — URL token of the ENABLED release-gate probe
+#                                          endpoint; gate check 6 fails without it, so
+#                                          this script blocks (exit 2) BEFORE deploying
+#                                          when it is unset or empty
+#                                          (docs/runbooks/webhook-deployment.md step 5)
 # Optional env:
 #   SUPABASE_SERVICE_ROLE_KEY  — lets the gate auto-delete its disposable signup probe
 #   FLY_APP                   — override the app name (default: dt-agent-fleet-panel)
@@ -32,7 +37,7 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=true ;;
     --help|-h)
-      sed -n '2,25p' "$0"
+      sed -n '2,31p' "$0"
       exit 0
       ;;
     *)
@@ -75,10 +80,26 @@ if [[ -z "${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}" && -z "${NEXT_PUBLIC_SUPABA
   exit 2
 fi
 
+# Gate check 6 (S-175) needs WEBHOOK_PROBE_TOKEN and never skips: without it
+# the gate fails AFTER `fly deploy` has already shipped the new image (exit 3).
+# Block here instead, while nothing has been deployed (#581). Same conditions as
+# the Supabase checks above: it runs under --dry-run too, and only --help (which
+# exits during argument parsing) bypasses it. Presence only — the value is never
+# printed, and a non-empty value is not validated here: its format and whether
+# its endpoint is enabled are the gate's to judge against the live route.
+if [[ -z "${WEBHOOK_PROBE_TOKEN:-}" ]]; then
+  echo "BLOCKED: WEBHOOK_PROBE_TOKEN must be exported and non-empty (needed for auth gate check 6; nothing was deployed). See docs/runbooks/webhook-deployment.md step 5." >&2
+  exit 2
+fi
+
 if $DRY_RUN; then
   echo "-- DRY RUN: would run --"
   echo "fly deploy -a $FLY_APP --config panel/fly.toml --local-only"
   echo "scripts/verify-panel-auth.sh https://${FLY_APP}.fly.dev -a $FLY_APP"
+  # Presence only — the token value is never printed. The gate reads it from
+  # the environment it inherits from this script (check 6, S-175). The
+  # preflight above already blocked an unset or empty value.
+  echo "#   gate check 6 reads WEBHOOK_PROBE_TOKEN from the environment (set)"
   echo "# then, for EACH started Machine, the OIDC token probe as uid 1001 (#280):"
   echo "flyctl machine exec <id> \"setpriv --reuid=1001 --regid=1001 --init-groups node /app/fly-oidc-probe.mjs\" -a $FLY_APP"
   echo "#   probe POSTs {\"aud\":\"sts.amazonaws.com\"} to /v1/tokens/oidc on /.fly/api,"
