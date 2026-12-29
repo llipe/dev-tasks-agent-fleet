@@ -7,7 +7,7 @@
   - Supabase: project `hegxeycmbmjfgzqpdiik` ("dev-tasks-agent-fleet"), CLI linked (`supabase/.temp/project-ref`). Re-checked before every command.
   - GitHub: `llipe`.
   - AWS: account `755641879575`. The caller is the account **root** user; see "Identity note".
-  - Fly: **wrong-identity, blocked.** The logged-in account sees only the `personal` org of another account and cannot find `dt-agent-fleet-panel`. Steps 3 and 4 stay blocked until `flyctl orgs list` shows `felipe-mallea`.
+  - Fly: `ok` since 2026-12-29 (the account that owns `dt-agent-fleet-panel`; org shown as `personal`). It was `wrong-identity` on 2026-12-26 to 2026-12-28 (another account of the operator, which cannot see the app).
 - **Cost:** no new recurring cost. The nine migrations add tables and one daily `pg_cron` job inside the existing Supabase project; the probe endpoint is one row; the release redeploys the existing Fly app (same Machines, same size). Below `cost_approval_threshold_usd` only because the delta is USD 0.
 - **Approval status:** plan **APPROVED** by Llipe, 2026-12-26. Each live step still needs its own approval. Recording Step 1 retroactively instead of pushing: approved by Llipe, 2026-12-27.
 - **Tool versions:** Supabase CLI 3.6.0, flyctl 0.5.35, aws-cli 2.44.1, gh 2.107.0, yq 4.55.1.
@@ -28,7 +28,7 @@
 | `webhook_endpoints` | two rows, both real and enabled; **no** release-gate probe endpoint | `select id, name, is_enabled` |
 | `production` environment secrets | `FLY_API_TOKEN`, `PANEL_SUPABASE_PUBLISHABLE_KEY`, `PANEL_SUPABASE_SERVICE_ROLE_KEY`, `PANEL_SUPABASE_URL`; `WEBHOOK_PROBE_TOKEN` **not set** | `gh secret list --env production` (names only) |
 | Last panel release | `panel-v1.2.0`, 2026-10-15; later hand deploy Fly v20, 2026-10-20 | tags, request context |
-| Live Fly release and image | **unknown** (Fly identity blocked). This is the rollback target for Step 3 | — |
+| Live Fly release and image | v20, `registry.fly.io/dt-agent-fleet-panel:deployment-01M5DMC5H4Y8V9MXCP1YESTV6Y`. This is the rollback target for Step 3 | `flyctl releases --image`, `flyctl image show`, 2026-12-29 |
 
 ### What the dry run means
 
@@ -69,7 +69,7 @@ The AWS caller is **root**, as in `20261204-panel-github-contents-read`. No step
 - **Kind:** deploy app
 - **Tool:** deploy script through `.github/workflows/deploy-panel.yml`
 - **Touches state:** yes (Fly release)
-- **Backup:** the Fly release number and image reference live before the deploy. **Not yet read: blocked on Fly identity.** Must be in `result.md` before the operator cuts the tag.
+- **Backup:** the Fly release number and image reference live before the deploy. Recorded in `result.md` on 2026-12-29: v20 and its image reference.
 - **Forward (operator only):** on `main`, `scripts/release-panel.sh --dry-run` (must suggest `1.3.0`), then `scripts/release-panel.sh`, then approve the `production` environment. No agent creates the tag or the release.
 - **Preconditions:** PR #585 and PR #586 merged by Llipe; CI and SonarCloud green on that `main` commit; Step 2 verified; the WK-01 acceptance recorded.
 - **Verify:** all 9 checks of `scripts/verify-panel-auth.sh` pass and the OIDC probe passes on every started Machine.

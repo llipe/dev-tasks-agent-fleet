@@ -38,3 +38,10 @@ bash $CHANGE/step-2-probe-endpoint.sh
 # supabase db query --remote --read-only "select url_token from webhook_endpoints where name = '<probe name>'" | jq -ej '.rows[0].url_token // empty' | gh secret set WEBHOOK_PROBE_TOKEN --env production
 # gh secret list --env production                                   -> WEBHOOK_PROBE_TOKEN 2026-12-28T00:13:41Z
 # … | jq -r '"url = …/api/webhooks/<token>"' | curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' -K -   -> 401
+
+# --- Step 3 pre-read (read-only, 2026-12-29T19:10Z) ---
+# flyctl status -a dt-agent-fleet-panel
+# flyctl releases -a dt-agent-fleet-panel --image          -> v20, deployment-01M5DMC5H4Y8V9MXCP1YESTV6Y
+# flyctl image show -a dt-agent-fleet-panel
+# flyctl ips list -a dt-agent-fleet-panel
+# flyctl secrets list -a dt-agent-fleet-panel               (names only)

@@ -24,7 +24,7 @@ confirm() {
 }
 
 # Steps 3 and 4 are not applied. When they are, their reverts go above this line:
-#   Step 3: fly deploy -a dt-agent-fleet-panel --image <prior image ref from result.md>
+#   Step 3: fly deploy -a dt-agent-fleet-panel --image registry.fly.io/dt-agent-fleet-panel:deployment-01M5DMC5H4Y8V9MXCP1YESTV6Y
 
 if (( FROM >= 2 )); then
   confirm "delete probe endpoint on prod"
