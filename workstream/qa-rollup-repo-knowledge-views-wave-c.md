@@ -9,6 +9,7 @@ This is a report-only pass. No test, config or `/TESTING.md` edit was made. Fide
 | Version | Date       | Summary                          | Author      |
 | ------- | ---------- | -------------------------------- | ----------- |
 | 1.0     | 2026-12-05 | Initial Wave C PRD-level rollup  | qa-engineer |
+| 1.1     | 2026-12-26 | Issue 574: status of G-01, G-02, G-03 after the E2E hardening pass (§4.1a), with two new findings (§4.1b). Sections 1–8 are otherwise unchanged and describe `23f44c3` | qa-engineer |
 
 ## 1. Summary
 
@@ -143,6 +144,31 @@ the consolidated PR into `main`: drift and test gaps never block PR readiness.
 | G-02 | **WebKit has never run (OI-11).** The containment model (D-38) was chosen after a Chromium-only spike. Sandboxed opaque-origin frames, CSP `sandbox` on the full-screen URL and the 1,024 px layout are unproven in Safari. | High: security containment on a second engine | `playwright.config.ts:103-106`: the `webkit` project matches only `frame-assets.spec.ts`, which is skipped. CI runs `playwright install --with-deps chromium` only | Run `repository-security.spec.ts` and `repository-field-guide.spec.ts` under webkit at least once before the tag (locally or in a manual CI job), with the result recorded. Otherwise Llipe records acceptance in the `panel-v1.3.0` release note (already flagged 2026-12-04) | `qa-engineer`; acceptance by Llipe |
 | G-03 | **The frame escape probe does not assert request-level absence.** CI recorded the probe's `sendBeacon` as `read:true` (queued). The in-frame recorder listens for **responses**, not requests, and the top-level cases (a) and (c) have no recorder. A beacon or fetch that reached the server without a recorded response would not turn the test red. | High: AC-5 security-negative that cannot fail | `repository-security.spec.ts` `expectContained`; S-229 fidelity DR-07, which cites `sec-frame-probe.json` and `sec-full-screen.json` (attachments read by the verifier, not by this pass) | Record `page.on("request")` and the stub/server side for every case, and assert that no request to `/api/**` left the frame. Assert that `sendBeacon` either returns false or produces a CSP `connect-src` violation with no request | `qa-engineer` |
 | G-04 | **The TC-229-21 visual review is unrecorded.** The four graph screenshots are in the `playwright-report` artifact of run 47564812442. No reviewer outcome exists. The S-227 DR-03 decision on DF-33 (solid edges by colour and width) waits on it. | Medium: FR-21 human gate (Layer 4) | `planner-state-…-wave-c.md` last line: "human review pending (Llipe)" | Llipe reviews and the outcome is recorded in the matrix (AC-7 / FR-21 rows), including the DF-33 accept-or-reject | Llipe; `product-engineer` records it |
+
+### 4.1a Status after issue 574 (2026-12-26)
+
+Tests were written and run by `qa-engineer` on branch `test/574-wave-c-e2e-hardening`. Whether they prove what they
+claim is for `verifier` to judge; the rows above are left as written. All runs were local (macOS, Node 24.24.0,
+Playwright 1.64.1, the committed `global-setup.ts`, local Supabase stack, S-229 GitHub stub). CI had not run them when
+this was written.
+
+| # | Status | What now exists | Evidence |
+| - | ------ | --------------- | -------- |
+| G-01 | **Test written; green; shown to go red** | `repository-field-guide.spec.ts`: "RKV SEC an expired capability is refused on the frame route; a live one still serves (TC-229-26)" and "RKV AC-3 when the capability expires the tab offers Reload, and Reload restores the guide (TC-229-26)". Real time on server and browser; the short-lived capability is signed in the spec with the D-38 formula. `frame-assets.spec.ts` stays gated off and is no longer the only expiry path | Chromium 156.0.8078.4: both pass. With `exp > now` removed from `lib/knowledge/capability.ts` in a local, uncommitted build, both fail (`Expected: 401, Received: 200`); restored, both pass. WebKit 27.2: both pass |
+| G-03 | **Test written; green; shown to go red** | `repository-security.spec.ts`, the frame case (TC-229-08, -09, -10) and both top-level cases (TC-229-12 a, c): a request recorder on every context, attached before the probe document is requested, and the server's own record of received requests (`tests/e2e/fixtures/access-log.preload.mjs`, loaded into `next start`). No probe request may reach the server, get a response, or start without failing; `sendBeacon` must return false or be followed by a `connect-src` violation | Chromium: pass; `sendBeacon` returns true and one `connect-src` violation follows. With `connect-src 'none'` changed to `connect-src *` in a local, uncommitted build, both scenarios fail on "probe requests the server received": five requests, including `POST /api/repositories?rkv-probe=beacon`, while the probe still reported `rejected TypeError` / `error` for fetch, XHR and EventSource. Restored: pass |
+| G-02 | **Run once, locally; recorded** | `PW_WEBKIT_RKV=1` widens the `webkit` project to the two specs. Not added to CI | **The run surfaced finding WK-01 (§4.1b), which is open.** WebKit 27.2 (Playwright build v2370). Run 1 (`812733b`) 14 of 16: the two probe scenarios failed on a Chromium-shaped expectation (`EventSource` throws `SecurityError` in WebKit instead of firing `error`); the request-level assertions had already passed. The expectation now also accepts exactly `rejected SecurityError` for EventSource. Run 3 (`c055435`, 2026-12-26T03:15Z, server built and started by Playwright's `webServer`): 16 of 16. Runs 1 and 2 reused a hand-started server with the same environment. Acceptance of "one local run, not in CI" is Llipe's |
+| G-04 | Unchanged (human review) | `repository-graph.spec.ts` re-run under Chromium, 7 of 7; the four screenshots were handed to the owner | — |
+
+H-07 and H-11 (§5) change with these rows: the `webkit` project can now run the containment specs on request, and the
+expiry path no longer depends on `frame-assets.spec.ts`. Neither is in CI.
+
+### 4.1b Findings from that pass
+
+| # | Finding | Evidence | Owner |
+| - | ------- | -------- | ----- |
+| WK-01 | **Under WebKit, requests from the sandboxed frame reach the panel with the session cookie.** D-38 rests on the Chromium spike result that an opaque-origin frame's subresource requests carry no `SameSite=Lax` session cookie. In the WebKit run the server-side record shows `cookie: true` for the frame's `style.css`, both `screens/*.webp` and the in-frame navigation to `sec/escape.html`; in Chromium the same requests show `cookie: false`. Every escape attempt of the probe still failed in WebKit (opaque origin, `document.cookie` throws, all `connect-src` attempts blocked, nothing reached the server). What it means for a guide that points an `<img>` or a navigation at a session-gated `GET` is not assessed here and no test asserts either behaviour | `sec-frame-probe-network.json` attachments of the two runs (server entries for the field-guide path) | `product-engineer` / `verifier` to assess against D-38; Playwright WebKit is not Safari, so a Safari check is part of that |
+| H-12 | **A local `pnpm test:e2e` fails at login unless the Supabase variables are exported first.** The config comment says the spawned server inherits what `global-setup.ts` resolves; on Playwright 1.64.1 it does not (`AuthConfigError: NEXT_PUBLIC_SUPABASE_URL is not set`) | Reproduced 2026-12-26 UTC; `/TESTING.md` harness defect 10 | `qa-engineer` (test-only config) |
+| H-13 | **The local Supabase stack used for this pass was 11 migrations behind `origin/main`** (28 applied, latest `20261024130000`; 39 in `supabase/migrations/`). The RKV specs do not touch the missing tables and passed; `pnpm test` failed in 26 integration files (`relation "tower_repositories" does not exist`). The stack is shared with other worktrees and was not reset | `pnpm test` output of this pass | Owner of the local stack; CI is the full-suite evidence |
 
 ### 4.2 Follow-up issue (11)
 

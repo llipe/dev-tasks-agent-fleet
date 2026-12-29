@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 
+import { resetAccessLog } from "./fixtures/access-log";
 import { resolveLocalSupabaseEnv } from "./fixtures/local-env";
 import { startAgentCoreStub, type AgentCoreStubHandle } from "./fixtures/agentcore-stub";
 import { startGithubStub, type GithubStubHandle } from "./github-stub";
@@ -233,6 +234,11 @@ export default async function globalSetup(): Promise<void> {
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = env.SUPABASE_ANON_KEY;
 
   const deadline = Date.now() + READINESS_TIMEOUT_MS;
+
+  // 0. Start the run with an empty server-side request record (issue 574,
+  //    G-03). The server appends line by line, so emptying it here is safe
+  //    whether or not the server is already up.
+  resetAccessLog();
 
   // 1. Optionally reset to the seeded baseline. This is OPT-IN
   //    (`E2E_DB_RESET=1`): in CI the workflow starts a fresh stack and applies

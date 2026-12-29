@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { ACCESS_LOG_FILE } from "./tests/e2e/fixtures/access-log";
 import { AGENTCORE_STUB_ENDPOINT, GITHUB_STUB_ORIGIN } from "./tests/e2e/fixtures/stub-port";
 import { OPERATOR_STORAGE_STATE } from "./tests/e2e/fixtures/storage";
 
@@ -21,6 +22,18 @@ import { OPERATOR_STORAGE_STATE } from "./tests/e2e/fixtures/storage";
  */
 
 const isCI = process.env.CI === "true" || process.env.CI === "1";
+
+/**
+ * WebKit over the repository-knowledge containment specs (issue 574, G-02;
+ * OI-11). Opt-in, because CI and most machines install Chromium only:
+ *
+ *   pnpm exec playwright install webkit
+ *   PW_WEBKIT_RKV=1 pnpm exec playwright test --project=webkit \
+ *     tests/e2e/repository-security.spec.ts tests/e2e/repository-field-guide.spec.ts
+ *
+ * Without the variable the `webkit` project matches what it always did.
+ */
+const webkitRkv = process.env.PW_WEBKIT_RKV === "1";
 
 /**
  * Forward a Supabase env var to the spawned dev server ONLY when a non-empty
@@ -101,9 +114,12 @@ export default defineConfig({
       // and Referer handling is browser-specific. The rest of the suite stays on
       // Chromium. Reuses the operator session saved by the setup project. Needs the
       // WebKit build: `pnpm exec playwright install --with-deps webkit`.
+      // `PW_WEBKIT_RKV=1` adds the two containment specs (see `webkitRkv`).
       name: "webkit",
       dependencies: ["setup"],
-      testMatch: /frame-assets\.spec\.ts$/,
+      testMatch: webkitRkv
+        ? /(frame-assets|repository-security|repository-field-guide)\.spec\.ts$/
+        : /frame-assets\.spec\.ts$/,
       use: {
         ...devices["Desktop Safari"],
         storageState: OPERATOR_STORAGE_STATE,
@@ -148,9 +164,18 @@ export default defineConfig({
    * once failed Next's route-export type validation on a non-standard export in
    * the S-110 SSE route (`parseAfterSeq`); S-115 moved that export into
    * `lib/sse/cursor.ts`, so `next build` is green.)
+   *
+   * Server-side request record (issue 574, G-03): `next start` (not the build)
+   * loads `tests/e2e/fixtures/access-log.preload.mjs`, which appends one line
+   * per received HTTP request to `E2E_ACCESS_LOG`. The security specs read it
+   * to prove that a request never reached the server. The preload only
+   * observes; it does not change how a request is handled.
    */
   webServer: {
-    command: "pnpm exec next build && pnpm exec next start --port 3100",
+    command:
+      "pnpm exec next build && " +
+      'NODE_OPTIONS="${NODE_OPTIONS:-} --import ./tests/e2e/fixtures/access-log.preload.mjs" ' +
+      "pnpm exec next start --port 3100",
     port: 3100,
     reuseExistingServer: !isCI,
     timeout: 300_000,
@@ -170,6 +195,8 @@ export default defineConfig({
       // reads its own per-service endpoint variable for Secrets Manager.
       GITHUB_API_LOOPBACK_ORIGIN: GITHUB_STUB_ORIGIN,
       AWS_ENDPOINT_URL_SECRETS_MANAGER: GITHUB_STUB_ORIGIN,
+      // Where the access-log preload writes (inert without NODE_OPTIONS above).
+      E2E_ACCESS_LOG: ACCESS_LOG_FILE,
       // Supabase config forwarded EXPLICITLY (CI-fix for #170) so the dev server
       // no longer relies on implicit process.env inheritance. The auth clients
       // (S-116, #172) need the NEXT_PUBLIC_* client pair; prefer the publishable

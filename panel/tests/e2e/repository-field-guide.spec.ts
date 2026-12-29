@@ -1,6 +1,10 @@
+import { createHmac, hkdfSync } from "node:crypto";
+
 import { expect, test, type Page, type Request } from "@playwright/test";
 
 import { clearStubLog, healStub, setStubFaults, stubLog } from "./github-stub";
+import { resolveLocalSupabaseEnv } from "./fixtures/local-env";
+import { rawGet } from "./fixtures/raw-http";
 import { cleanupFixtureRepos, seedFixtureRepo } from "./fixtures/repo-knowledge-seed";
 
 /**
@@ -20,12 +24,47 @@ import { cleanupFixtureRepos, seedFixtureRepo } from "./fixtures/repo-knowledge-
  *   RKV TC-229-01 the page render mints once, with the exact body; at most one
  *             more mint from the route handler's own bundle; every read carries
  *             the installation token and the API version.
+ *   RKV SEC   an expired capability is refused on the frame route: the next
+ *             in-frame relative link gets 401 `FG_CAPABILITY_INVALID`, while a
+ *             live capability still serves; a moved `exp` or a session cookie
+ *             does not rescue it (TC-229-26, issue 574 G-01).
+ *   RKV AC-3  when the capability the page holds expires, the tab swaps the
+ *             frame for Reload, the server refuses that capability, and Reload
+ *             shows the guide again under a fresh one (TC-229-26).
+ *
+ * Expiry runs in real time on both sides: the server's clock is never faked,
+ * and neither is the browser's. The server only mints one-hour capabilities
+ * (`CAPABILITY_TTL_SECONDS`), so the two TC-229-26 scenarios sign a
+ * short-lived one here with the D-38 formula, written out independently of
+ * `lib/knowledge/capability.ts`, from the same key material the server uses.
  */
 
 const GUIDE_PANEL = "#repository-panel-guide";
 
 function frameLocator(page: Page) {
   return page.locator(`${GUIDE_PANEL} iframe`);
+}
+
+const CAP_SEGMENT = /~cap\.(\d+)\.([A-Za-z0-9_-]{43})\//;
+
+/**
+ * A capability for `(repoId, sha)` that expires at `exp` (Unix seconds), by
+ * the D-38 formula. Throws when the key is not available to the runner: an
+ * expiry scenario that cannot mint must fail, never pass by doing nothing.
+ */
+function mintCapability(repoId: string, sha: string, exp: number): string {
+  const ikm = resolveLocalSupabaseEnv().SUPABASE_SERVICE_ROLE_KEY;
+  if (!ikm) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not available to the E2E runner");
+  const key = Buffer.from(hkdfSync("sha256", ikm, "", "field-guide-cap-v1", 32));
+  const mac = createHmac("sha256", key).update(`${repoId}|${sha}|${exp}`).digest("base64url");
+  return `${exp}.${mac}`;
+}
+
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+async function sessionCookieHeader(page: Page): Promise<string> {
+  const cookies = await page.context().cookies();
+  return cookies.map((c) => `${c.name}=${c.value}`).join("; ");
 }
 
 async function guideFrame(page: Page) {
@@ -282,5 +321,177 @@ test.describe("RKV Field guide — S-229", () => {
       expect.soft(e.apiVersion, e.path).toBe("2022-11-28");
       expect.soft(e.status, e.path).not.toBe(501);
     }
+  });
+
+  test("RKV SEC an expired capability is refused on the frame route; a live one still serves (TC-229-26)", async ({
+    page,
+    baseURL,
+  }, testInfo) => {
+    const repo = await seedFixtureRepo("guide");
+    const base = `/api/repositories/${repo.id}/field-guide/${repo.head}/`;
+    await page.goto(`/repositories/${repo.id}?tab=guide`);
+    const frame = await guideFrame(page);
+    await expect(frame.locator("#title")).toHaveText("riel field guide");
+    const liveSrc = (await frameLocator(page).getAttribute("src")) ?? "";
+    expect(liveSrc).toMatch(CAP_SEGMENT);
+
+    // The panel's own sandboxed frame, moved onto a capability that expires in
+    // a few seconds instead of an hour. Before `exp` it is accepted.
+    const exp = nowSeconds() + 5;
+    const short = mintCapability(repo.id, repo.head, exp);
+    const shortBase = `${base}~cap.${short}/`;
+    const accepted = await rawGet(baseURL as string, `${shortBase}style.css`);
+    expect(accepted.status, "the short capability is valid before exp").toBe(200);
+    await frame.goto(`${baseURL as string}${shortBase}index.html`);
+    await expect(frame.locator("#title")).toHaveText("riel field guide");
+    expect(await frame.evaluate(() => self.origin)).toBe("null");
+
+    // Wait on the server itself, not on a sleep: the same URL turns 401.
+    await expect
+      .poll(async () => (await rawGet(baseURL as string, `${shortBase}style.css`)).status, {
+        timeout: 15_000,
+        intervals: [250],
+      })
+      .toBe(401);
+    expect(nowSeconds()).toBeGreaterThanOrEqual(exp);
+
+    // The next relative link in the frame carries the expired capability.
+    const [refused] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`${shortBase}internals.html`)),
+      frame.locator("#internals").click(),
+    ]);
+    const refusedHeaders = await refused.allHeaders();
+    const refusedBody = await refused.text();
+    const shown = await page
+      .frameLocator(`${GUIDE_PANEL} iframe`)
+      .locator("body")
+      .textContent({ timeout: 5_000 })
+      .catch((err: Error) => `unavailable: ${err.message.split("\n")[0]}`);
+
+    // Controls, taken at the same moment.
+    const cookie = await sessionCookieHeader(page);
+    const [, , mac] = CAP_SEGMENT.exec(shortBase) as RegExpExecArray;
+    const controls = {
+      // Not a blanket refusal: the capability the page minted is still served.
+      live: (await rawGet(baseURL as string, liveSrc.replace(/index\.html$/, "internals.html")))
+        .status,
+      // The same MAC with `exp` moved into the future (tampered claim).
+      movedExp: await rawGet(baseURL as string, `${base}~cap.${exp + 600}.${mac}/internals.html`),
+      // A session cookie does not rescue an expired capability URL.
+      withSession: await rawGet(baseURL as string, `${shortBase}internals.html`, cookie),
+    };
+    await testInfo.attach("tc-229-26-expired-capability.json", {
+      body: JSON.stringify(
+        {
+          exp,
+          refused: { status: refused.status(), body: refusedBody, shown },
+          controls: {
+            live: controls.live,
+            movedExp: { status: controls.movedExp.status, body: controls.movedExp.body },
+            withSession: { status: controls.withSession.status, body: controls.withSession.body },
+          },
+        },
+        null,
+        2,
+      ),
+      contentType: "application/json",
+    });
+
+    expect(refused.status()).toBe(401);
+    expect(refusedBody).toBe("FG_CAPABILITY_INVALID");
+    expect(refusedHeaders["cache-control"]).toBe("no-store");
+    expect(refusedHeaders["content-security-policy"]).toContain(
+      "sandbox allow-scripts allow-popups",
+    );
+    expect(shown).not.toContain("Internals");
+    expect(controls.live).toBe(200);
+    expect(controls.movedExp.status).toBe(401);
+    expect(controls.movedExp.body).toBe("FG_CAPABILITY_INVALID");
+    expect(controls.withSession.status).toBe(401);
+    expect(controls.withSession.body).toBe("FG_CAPABILITY_INVALID");
+  });
+
+  test("RKV AC-3 when the capability expires the tab offers Reload, and Reload restores the guide (TC-229-26)", async ({
+    page,
+    baseURL,
+  }) => {
+    const repo = await seedFixtureRepo("guide");
+    const base = `/api/repositories/${repo.id}/field-guide/${repo.head}/`;
+    const held = { cap: "", exp: 0, swaps: 0 };
+
+    // The page is rendered by the real server. Only the capability it hands to
+    // the tab is exchanged, once, for a correctly signed one that expires in
+    // seconds: the frame URL and the `exp` prop, in the HTML and in the
+    // hydration payload alike. Everything after that is real: the component's
+    // timer, the server's clock, and the Reload round trip (`router.refresh()`,
+    // which this handler does not touch).
+    await page.route(
+      (url) => url.pathname === `/repositories/${repo.id}`,
+      async (route) => {
+        const response = await route.fetch();
+        const html = await response.text();
+        const minted = CAP_SEGMENT.exec(html);
+        if (!minted) throw new Error("the page document carries no capability URL");
+        const [, mintedExp, mintedMac] = minted as unknown as [string, string, string];
+        held.exp = nowSeconds() + 8;
+        held.cap = mintCapability(repo.id, repo.head, held.exp);
+        const expProp = new RegExp(`(exp\\\\?":)${mintedExp}(?!\\d)`, "g");
+        const body = html
+          .replaceAll(`${mintedExp}.${mintedMac}`, () => {
+            held.swaps += 1;
+            return held.cap;
+          })
+          .replace(expProp, (_m, prop: string) => {
+            held.swaps += 1;
+            return `${prop}${held.exp}`;
+          });
+        expect(body, "the one-hour capability is gone from the document").not.toContain(mintedMac);
+        await route.fulfill({ response, body });
+      },
+      { times: 1 },
+    );
+
+    await page.goto(`/repositories/${repo.id}?tab=guide`);
+    expect(held.swaps, "frame URL and exp prop were both exchanged").toBeGreaterThanOrEqual(2);
+    const iframe = frameLocator(page);
+    await expect(iframe).toHaveAttribute("src", `${base}~cap.${held.cap}/index.html`);
+    await expect(page.frameLocator(`${GUIDE_PANEL} iframe`).locator("#title")).toHaveText(
+      "riel field guide",
+    );
+    expect(nowSeconds(), "the guide was shown while the capability was live").toBeLessThan(
+      held.exp,
+    );
+
+    // At `exp` the tab takes the frame away and offers Reload.
+    const expired = page.locator(GUIDE_PANEL).getByRole("status").filter({ hasText: "expired" });
+    await expect(expired).toBeVisible({ timeout: 20_000 });
+    await expect(iframe).toHaveCount(0);
+    expect(nowSeconds()).toBeGreaterThanOrEqual(held.exp);
+
+    // And the server refuses the capability the page was holding.
+    await expect
+      .poll(
+        async () => {
+          const res = await rawGet(baseURL as string, `${base}~cap.${held.cap}/internals.html`);
+          return `${res.status} ${res.body}`;
+        },
+        { timeout: 5_000, intervals: [100] },
+      )
+      .toBe("401 FG_CAPABILITY_INVALID");
+
+    // Reload: a fresh render, a fresh one-hour capability, the guide again.
+    await expired.getByRole("button", { name: "Reload" }).click();
+    await expect(iframe).toBeVisible();
+    await expect(expired).toHaveCount(0);
+    const freshSrc = (await iframe.getAttribute("src")) ?? "";
+    const fresh = CAP_SEGMENT.exec(freshSrc);
+    expect(fresh, freshSrc).not.toBeNull();
+    expect(freshSrc).not.toContain(held.cap);
+    expect(Number(fresh![1])).toBeGreaterThan(nowSeconds() + 3_000);
+    const restored = page.frameLocator(`${GUIDE_PANEL} iframe`);
+    await expect(restored.locator("#title")).toHaveText("riel field guide");
+    // The restored frame's relative links work again.
+    await restored.locator("#internals").click();
+    await expect(restored.locator("#internals-title")).toHaveText("Internals");
   });
 });
