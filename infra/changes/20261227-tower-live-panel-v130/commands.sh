@@ -78,3 +78,11 @@ bash $CHANGE/step-4b-hand-push.sh --unauthorized-only
 # 2026-12-30T13:58:55Z -> HTTP 401 {"status":"unauthorized"}; tower_pushes, tower_prds, tower_issues still 0 rows
 # The three pushes with the real token wait for the operator, who holds the show-once token:
 # bash $CHANGE/step-4b-hand-push.sh        (asks for the token without echo)
+
+# --- Step 4b, remaining pushes: run by Llipe in their own terminal (token typed at the no-echo prompt) ---
+bash $CHANGE/step-4b-hand-push.sh
+# started 2026-12-30T17:36:39Z -> 202 placed 0 / 202 placed 1 / 200 duplicate / 401 unauthorized
+# Read back, read-only:
+# supabase db query --remote --read-only "select kind, outcome, received_at from tower_pushes order by received_at"   -> 3 rows
+# supabase db query --remote --read-only "select count(*) … from tower_prds / tower_waves / tower_issues / tower_events / tower_observations"  -> 1 / 2 / 2 / 1 / 9
+# supabase db query --remote --read-only "select id, full_name, created_at from tower_repositories"  -> d7cd8fd0-… (re-registered 13:56:36Z)
