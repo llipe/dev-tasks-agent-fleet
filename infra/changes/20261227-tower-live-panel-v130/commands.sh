@@ -91,3 +91,12 @@ bash $CHANGE/step-4b-hand-push.sh
 bash $CHANGE/step-4c-live-event.sh
 # sent 2026-12-30T18:02:58Z -> HTTP 202 {"status":"accepted","placed_events":1,"ignored_events":0}
 # Read back, read-only: newest tower_pushes row = event/accepted; coverage_gate observation = passed; change marker seq 3
+
+# --- Step 4e: approved by Llipe 2026-12-30 ("approve 4e and 4f"); includes the --yes hosted consent ---
+# supabase db query --remote --read-only "<row counts, control-tower.md section 6 step 1>"   -> pushes 4, events 2, observations 10, final issues 0
+supabase db query --remote --yes "do \$\$ declare r text; begin r := tower.prune()::text; raise exception 'PRUNE_DRY_RUN_ROLLED_BACK %', r; end \$\$;"
+# 2026-12-30T18:05Z -> all six counts 0; the raise aborts the transaction. Run twice. Row counts after: unchanged.
+
+# --- Step 4f: approved by Llipe 2026-12-30; BLOCKED at identity ---
+# aws sts get-caller-identity                               -> "Your session has expired. Please reauthenticate using 'aws login'."
+# No check ran. (A diff printed in the session was against an empty left side and is not evidence.)
