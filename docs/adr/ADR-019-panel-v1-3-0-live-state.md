@@ -18,7 +18,7 @@ Until this release, `docs/tech.md` described the Control Tower Waves A and B and
 2. `docs/tech.md` §13 states that the deploy workflow requires the `production` environment secret `WEBHOOK_PROBE_TOKEN`, and that `scripts/deploy-panel.sh` exits 2 before deploying when it is missing. The secret's value is not recorded in any document.
 3. `docs/tech.md` §6 records that the auth release gate was run at the `panel-v1.3.0` deploy and passed 9 of 9 checks.
 4. `docs/tech.md` §3 records the `tower-prune` cron job as active (verified 2026-12-30). `docs/tech.md` §7 records that the nine tower migrations were found already applied on the live Supabase project on 2026-12-27, with the applying party and date not recorded.
-5. The repo-knowledge IAM checks in `docs/runbooks/panel-github-read.md` are recorded as pending, not done.
+5. `docs/roadmap.md` records the repo-knowledge IAM checks in `docs/runbooks/panel-github-read.md` as run and passed on 2026-12-30 (checks 1 to 3).
 
 ## Alternatives Considered
 
@@ -32,13 +32,13 @@ Until this release, `docs/tech.md` described the Control Tower Waves A and B and
 - Negative: none at runtime. This is documentation only.
 - Follow-up (not in this change):
   - The sending side of the Control Tower (`dev-tasks tower login/sync/emit`) is not built. Real data arrives only by hand-made pushes (`docs/runbooks/control-tower.md` §3).
-  - The repo-knowledge IAM checks in `docs/runbooks/panel-github-read.md` have not been run.
-  - The owner's manual checks for Control Tower Wave B and the Wave C follow-ups (#574 to #576, WebKit run OI-11) are not confirmed in this record.
+  - The owner's manual checks for Control Tower Wave B (tasks 1.13, 2.19, 3.13, 4.18, 5.13) have no record, so the roadmap keeps Wave B `In progress`.
+  - Issues #574 to #576 are still open. The #574 work (WebKit run OI-11, expiry and Reload tests, frame probe) merged in #586 before the release.
 
 ## Related
 
 - Requirements: [`docs/requirements/prd-control-tower.md`](../requirements/prd-control-tower.md), [`docs/requirements/prd-repo-knowledge-views.md`](../requirements/prd-repo-knowledge-views.md), [`docs/requirements/prd-webhook-triggers.md`](../requirements/prd-webhook-triggers.md)
 - Workstream: [`workstream/fidelity-report-control-tower-wave-a.md`](../../workstream/fidelity-report-control-tower-wave-a.md)
-- Change record (not on `main`): `infra/changes/20261227-tower-live-panel-v130/` on branch `infra/496-tower-live-panel-v130`, draft PR #588
+- Change record: `infra/changes/20261227-tower-live-panel-v130/` (PR #588, status `verified`)
 - Docs updated: [`docs/tech.md`](../tech.md) (1.82), [`docs/product.md`](../product.md) (1.13), [`docs/roadmap.md`](../roadmap.md)
 - Code and workflows: `.github/workflows/deploy-panel.yml`, `scripts/deploy-panel.sh`, `scripts/verify-panel-auth.sh`

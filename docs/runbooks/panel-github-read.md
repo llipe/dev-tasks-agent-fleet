@@ -2,7 +2,7 @@
 name: runbook-panel-github-read
 trigger: The panel's repository views fail with INSTALLATION_KEY_UNAVAILABLE, INSTALLATION_KEY_MISSING or TOKEN_MINT_DENIED; rotating the fleet GitHub App private key; changing or rolling back the panel role's App-key read grant
 owner: operator (repository owner)
-last_verified: 2026-12-04
+last_verified: 2026-12-30
 related: ["infra/agentcore-invoke-policy.json", "infra/trust-policy.json", "infra/changes/20261204-panel-github-contents-read/", "panel/lib/github/app-token.ts", "panel/lib/aws/secrets.ts", "panel/lib/aws/credentials.ts"]
 ---
 
