@@ -72,3 +72,9 @@ bash $CHANGE/step-2-probe-endpoint.sh
 # supabase db query --remote --read-only "select id, full_name, created_at, <active tokens>, <pushes> from tower_repositories"
 #                                                           -> llipe/riel, 659fb63a-…, 1 active token, 0 pushes
 # Operator ran `dev-tasks tower sync` (CLI 0.19.0)          -> "Unknown command: tower" (sender side not shipped; see result.md)
+
+# --- Step 4b: approved by Llipe 2026-12-30 ("4b ok, test") ---
+bash $CHANGE/step-4b-hand-push.sh --unauthorized-only
+# 2026-12-30T13:58:55Z -> HTTP 401 {"status":"unauthorized"}; tower_pushes, tower_prds, tower_issues still 0 rows
+# The three pushes with the real token wait for the operator, who holds the show-once token:
+# bash $CHANGE/step-4b-hand-push.sh        (asks for the token without echo)
