@@ -2,11 +2,13 @@
 # Rollback for 20261227-tower-live-panel-v130, newest applied step first.
 # Usage: rollback.sh [--from N]   N = highest step to undo (default: highest applied step).
 # Regenerated after each applied step.
-# Applied by this change: step 2 (2026-12-28T00:13Z). Step 3 (panel-v1.3.0, Fly v21, 2026-12-30T13:21Z) was
+# Applied by this change: step 2 (2026-12-28T00:13Z) and the step 4 proof data (2026-12-30).
+# Step 4 left one registered repository (llipe/riel), its token and fixture rows on the live tower tables.
+# Applied by this change, continued: Step 3 (panel-v1.3.0, Fly v21, 2026-12-30T13:21Z) was
 # deployed by the release workflow after the operator cut the tag; its revert is here. Step 1 was found already applied (see result.md);
 # its revert is kept here because this record is the only one that covers it.
 set -euo pipefail
-HIGHEST_APPLIED=3
+HIGHEST_APPLIED=4
 FROM=$HIGHEST_APPLIED
 if [[ "${1:-}" == "--from" ]]; then FROM="${2:?--from needs a step number}"; fi
 CHANGE=infra/changes/20261227-tower-live-panel-v130
@@ -24,7 +26,15 @@ confirm() {
   [[ "$answer" == "$1" ]] || { echo "Not confirmed; stopping." >&2; exit 1; }
 }
 
-# Step 4 is not applied. When it is, its revert goes above this line.
+if (( FROM >= 4 )); then
+  echo "Step 4 revert deletes the proof repository llipe/riel from the PRODUCTION tower tables."
+  echo "Its token, pushes, PRD, waves, issues, events and observations go with it (on delete cascade)."
+  confirm "delete tower proof repository on prod"
+  supabase db query --remote --yes \
+    "delete from tower_repositories where id = 'd7cd8fd0-4d00-4e71-9f37-5aa703aa90c2' and full_name = 'llipe/riel'"
+  echo "Step 4 reverted: the tower tables hold no proof data. Steps 4d to 4f were read-only and need no revert."
+fi
+if (( FROM > 3 )); then echo "Stopping before step 3. Run with --from 3 to roll the panel back to v20."; exit 0; fi
 
 if (( FROM >= 3 )); then
   echo "Step 3 revert redeploys Fly release v20's image to dt-agent-fleet-panel (PRODUCTION panel)."
