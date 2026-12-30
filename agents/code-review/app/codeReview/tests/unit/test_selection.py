@@ -177,7 +177,7 @@ def _select(fake: FakeAnthropic, inputs: SelectionInputs | None = None, **kw: An
     factory = kw.pop("factory", None) or Factory(fake)
     args: dict[str, Any] = {
         "client_factory": factory,
-        "model_id": "claude-sonnet-5-5",
+        "model_id": "claude-sonnet-5-6",
         "clock": lambda: 100.0,
         "deadline": 900.0,
         "nonce_factory": _nonces(),
@@ -544,7 +544,7 @@ def test_a_valid_selection_maps_indexes_to_paths():
     assert [p.reason for p in result.picks] == ["The spec for GC-08.", "The spec for GC-08."]
     assert warnings == []
     assert fake.calls == 1
-    assert fake.stream_requests[0]["model"] == "claude-sonnet-5-5"
+    assert fake.stream_requests[0]["model"] == "claude-sonnet-5-6"
 
 
 def test_one_attempt_sized_to_the_time_left_and_no_token_count():
@@ -890,7 +890,7 @@ def test_failing_without_a_warn_callback_still_fails_open():
         ({}, "m"),
         ({"SELECTION_MODEL_ID": "claude-haiku-5"}, "claude-haiku-5"),
         ({"SELECTION_MODEL_ID": "  "}, "m"),
-        ({"MODEL_ID": "claude-sonnet-5-5"}, "claude-sonnet-5-5"),
+        ({"MODEL_ID": "claude-sonnet-5-6"}, "claude-sonnet-5-6"),
     ],
 )
 def test_selection_model_falls_back_to_model_id(env, expected):

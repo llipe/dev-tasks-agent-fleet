@@ -133,7 +133,7 @@ def test_request_shape_first_call(effort):
     fake = FakeAnthropic([_ok()])
     run(fake, ins, prompt=p, effort=effort)
     (req,) = fake.stream_requests
-    assert req["model"] == MODEL == "claude-sonnet-5-5"
+    assert req["model"] == MODEL == "claude-sonnet-5-6"
     assert req["max_tokens"] == MAX_TOKENS == 64_000
     assert type(req["max_tokens"]) is int
     assert req["system"] == p.system
@@ -1133,7 +1133,7 @@ def test_answered_by_model_is_the_message_model():
 
 def test_answered_by_the_accepted_call_across_models():
     fake = FakeAnthropic(
-        [message("nope", model="claude-sonnet-5-5"), review_message(valid_review(), model="B")]
+        [message("nope", model="claude-sonnet-5-6"), review_message(valid_review(), model="B")]
     )
     result = run(fake)
     assert result.answered_by_model == "B"
@@ -1189,7 +1189,7 @@ def test_usage_cost_at_the_price_table():
     result = run(fake)
     assert result.input_tokens == 393_000 and result.output_tokens == 12_000
     assert result.cost_usd == 0.906
-    assert PRICE_TABLE == {"claude-sonnet-5-5": (2.0, 10.0)}
+    assert PRICE_TABLE == {"claude-sonnet-5-6": (2.0, 10.0)}
 
 
 def test_usage_is_summed_over_every_call_that_returned():
@@ -1212,7 +1212,7 @@ def test_usage_another_model_has_tokens_but_no_cost_and_one_warn():
 
 def test_usage_dated_model_id_has_no_cost():
     """DF-31 pinned: exact key match only."""
-    fake = FakeAnthropic([review_message(valid_review(), model="claude-sonnet-5-5-20261101")])
+    fake = FakeAnthropic([review_message(valid_review(), model="claude-sonnet-5-6-20261101")])
     assert run(fake).cost_usd is None
 
 

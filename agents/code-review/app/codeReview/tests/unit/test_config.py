@@ -164,7 +164,7 @@ class TestLoadSettings:
         assert "sk-ant-api03-sentinel" not in repr(s)
 
     def test_price_table_is_the_d87_constant(self):
-        assert config.MODEL_PRICES == {"claude-sonnet-5-5": (2.0, 10.0)}
+        assert config.MODEL_PRICES == {"claude-sonnet-5-6": (2.0, 10.0)}
 
     def test_panel_base_url_trailing_slash_is_stripped(self):
         s = load_settings(_env(PANEL_BASE_URL="https://panel.example/"))

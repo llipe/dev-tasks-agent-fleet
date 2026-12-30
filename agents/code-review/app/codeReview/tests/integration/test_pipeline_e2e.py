@@ -340,7 +340,7 @@ def test_artifact_metrics(h):
     assert meta["head_sha"] == HEAD
     assert meta["base_sha"] == "3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c"
     assert meta["verdict"] == "blocking"
-    assert meta["model_id"] == "claude-sonnet-5-5"
+    assert meta["model_id"] == "claude-sonnet-5-6"
     assert meta["output_mode"] == "structured_output"
     assert meta["reasoning_effort"] == "high"
     assert meta["reasoning_effort_applied"] is True
@@ -499,7 +499,7 @@ def test_failed_run_records_partial_metrics(h):
     assert metrics["output_tokens"] == 60
     assert metrics["model_calls"] == 2
     assert "model_ms" in metrics and "wall_clock_ms" in metrics
-    assert metrics["answered_by_model"] == "claude-sonnet-5-5"
+    assert metrics["answered_by_model"] == "claude-sonnet-5-6"
     assert h.reporter.artifacts() == []
 
 
@@ -885,10 +885,10 @@ def test_answered_by_model_in_footer_artifact_and_metrics(h):
     h.fake.push(review())
     h.drive()
     body = h.posts()[0]
-    assert "Model `claude-sonnet-5-5`" in body
+    assert "Model `claude-sonnet-5-6`" in body
     meta = h.reporter.artifacts()[0]["metadata"]
     metrics = h.reporter.terminal["metrics"]
-    assert meta["model_id"] == metrics["answered_by_model"] == "claude-sonnet-5-5"
+    assert meta["model_id"] == metrics["answered_by_model"] == "claude-sonnet-5-6"
     assert meta["output_mode"] == "structured_output"
     assert metrics["output_mode"] == "structured_output"
     assert metrics["reasoning_effort_applied"] is True
@@ -907,7 +907,7 @@ def test_fallback_model_answer_posts_normally_and_is_named(h):
     result = h.drive()
     assert result["status"] == "succeeded"
     body = h.posts()[0]
-    assert "Model `claude-opus-5-1`" in body and "claude-sonnet-5-5" not in body
+    assert "Model `claude-opus-5-1`" in body and "claude-sonnet-5-6" not in body
     meta = h.reporter.artifacts()[0]["metadata"]
     metrics = h.reporter.terminal["metrics"]
     assert meta["model_id"] == metrics["answered_by_model"] == "claude-opus-5-1"

@@ -359,9 +359,9 @@ def test_rt16_sent_schema_strips_exactly_the_rejected_keywords():
 
 _USAGES = [0, 1, 10**18, 10**18 + 1, -1, True, 1.5, None, 12_345]
 _MODELS = [
-    "claude-sonnet-5-5",
-    "claude-sonnet-5-5",
-    "claude-sonnet-5-5-20261101",
+    "claude-sonnet-5-6",
+    "claude-sonnet-5-6",
+    "claude-sonnet-5-6-20261101",
     "claude-opus-5-1",
 ]
 
@@ -387,7 +387,7 @@ def test_rt19_cost_is_the_price_table_iff_every_call_is_well_formed_and_priced()
         ]
         result = run(FakeAnthropic(script))
         ok = all(_well_formed(a) and _well_formed(b) for a, b in usages)
-        if ok and all(m == "claude-sonnet-5-5" for m in models):
+        if ok and all(m == "claude-sonnet-5-6" for m in models):
             tin, tout = sum(u[0] for u in usages), sum(u[1] for u in usages)
             assert result.cost_usd == round((tin * 2 + tout * 10) / 1e6, 6), ctx
         else:
