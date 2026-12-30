@@ -244,14 +244,30 @@ export function GraphViewer({
     };
   }, [view, seeded, repoId, sha, createWorker]);
 
-  const toggleCommunity = useCallback((community: number) => {
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (next.has(community)) next.delete(community);
-      else next.add(community);
-      return next;
-    });
-  }, []);
+  const communityButtons = useRef(new Map<number, HTMLButtonElement>());
+  const toggleCommunity = useCallback(
+    (community: number) => {
+      const collapsing = expanded.has(community);
+      setExpanded((current) => {
+        const next = new Set(current);
+        if (next.has(community)) next.delete(community);
+        else next.add(community);
+        return next;
+      });
+      // WC-03 (issue 593): collapsing the focused node's community hides that node,
+      // so the node focus clears (the report panel returns) and keyboard focus
+      // moves to the community's control in the list.
+      if (
+        collapsing &&
+        focusId !== null &&
+        model.graph.getNodeAttribute(focusId, "community") === community
+      ) {
+        setFocusId(null);
+        communityButtons.current.get(community)?.focus();
+      }
+    },
+    [expanded, focusId, model],
+  );
 
   const focusNode = useCallback(
     (id: string) => {
@@ -399,6 +415,10 @@ export function GraphViewer({
                     return (
                       <li key={communityKey(c.community)}>
                         <button
+                          ref={(el) => {
+                            if (el === null) communityButtons.current.delete(c.community);
+                            else communityButtons.current.set(c.community, el);
+                          }}
                           type="button"
                           className={styles.community}
                           aria-expanded={open}

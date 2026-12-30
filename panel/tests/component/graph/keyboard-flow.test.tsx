@@ -454,3 +454,71 @@ describe("RKV TC-228-11 the Clear focus button", () => {
     expect(document.activeElement).toBe(searchBox());
   });
 });
+
+describe("RKV WC-03 collapsing the focused node's community moves focus to it (#593)", () => {
+  /** Group the small graph, then focus Alpha (community 0), which expands community 0. */
+  async function grouped() {
+    viewer();
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: /group by community/i }));
+    searchAndPick("Alpha");
+    expect(within(nodePanel()!).getByRole("heading", { name: "Alpha" })).toBeInTheDocument();
+  }
+  const communityControl = (label: string) =>
+    within(screen.getByRole("list", { name: /communities/i })).getByRole("button", {
+      name: new RegExp(`^(Collapse|Expand) ${label} `),
+    });
+
+  it("RKV WC-03 clicking Collapse clears the node focus and keyboard focus lands on the community control", async () => {
+    await grouped();
+    const control = communityControl("readArtifact");
+    expect(control).toHaveAttribute("aria-expanded", "true");
+    searchBox().focus();
+    fireEvent.click(control);
+    expect(control).toHaveAttribute("aria-expanded", "false");
+    expect(nodePanel()).toBeNull();
+    expect(reportPanel()).not.toBeNull();
+    expect(document.activeElement).toBe(control);
+    await waitFor(() => expect(lastSigma().graph.hasNode(communityKey(0))).toBe(true));
+    expect(reducedNode(communityKey(0)).color).not.toBe(FOCUS);
+    expect(reducedNode(communityKey(0)).color).not.toBe(DIM);
+  });
+
+  it("RKV WC-03 Enter on the community control collapses it and keeps keyboard focus there", async () => {
+    await grouped();
+    const control = communityControl("readArtifact");
+    searchBox().focus();
+    fireEvent.keyDown(control, { key: "Enter" });
+    expect(control).toHaveAttribute("aria-expanded", "false");
+    expect(nodePanel()).toBeNull();
+    expect(reportPanel()).not.toBeNull();
+    expect(document.activeElement).toBe(control);
+  });
+
+  it("RKV WC-03 collapsing a different community leaves the focus unchanged", async () => {
+    await grouped();
+    const other = communityControl("Lonely");
+    fireEvent.click(other);
+    expect(other).toHaveAttribute("aria-expanded", "true");
+    searchBox().focus();
+    fireEvent.click(other);
+    expect(other).toHaveAttribute("aria-expanded", "false");
+    expect(within(nodePanel()!).getByRole("heading", { name: "Alpha" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(searchBox());
+  });
+
+  it("RKV WC-03 expanding again does not restore the old node focus", async () => {
+    await grouped();
+    const control = communityControl("readArtifact");
+    searchBox().focus();
+    fireEvent.click(control);
+    expect(nodePanel()).toBeNull();
+    fireEvent.click(control);
+    expect(control).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(lastSigma().graph.hasNode("a")).toBe(true));
+    expect(nodePanel()).toBeNull();
+    expect(reportPanel()).not.toBeNull();
+    expect(document.activeElement).toBe(control);
+    expect(reducedNode("a").color).not.toBe(FOCUS);
+  });
+});
