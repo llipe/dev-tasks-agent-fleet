@@ -86,3 +86,8 @@ bash $CHANGE/step-4b-hand-push.sh
 # supabase db query --remote --read-only "select kind, outcome, received_at from tower_pushes order by received_at"   -> 3 rows
 # supabase db query --remote --read-only "select count(*) … from tower_prds / tower_waves / tower_issues / tower_events / tower_observations"  -> 1 / 2 / 2 / 1 / 9
 # supabase db query --remote --read-only "select id, full_name, created_at from tower_repositories"  -> d7cd8fd0-… (re-registered 13:56:36Z)
+
+# --- Step 4c: run by Llipe in their own terminal while watching /tower ---
+bash $CHANGE/step-4c-live-event.sh
+# sent 2026-12-30T18:02:58Z -> HTTP 202 {"status":"accepted","placed_events":1,"ignored_events":0}
+# Read back, read-only: newest tower_pushes row = event/accepted; coverage_gate observation = passed; change marker seq 3
