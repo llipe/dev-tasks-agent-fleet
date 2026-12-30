@@ -67,3 +67,8 @@ bash $CHANGE/step-2-probe-endpoint.sh
 # flyctl machines list -a dt-agent-fleet-panel              -> both Machines on v21 (845de5f2e502e8 started, 827515b7920938 stopped)
 # curl -s -o /dev/null -w '%{http_code}' https://dt-agent-fleet-panel.fly.dev/                  -> 302 to /login
 # curl -s -o /dev/null -w '%{http_code}' https://dt-agent-fleet-panel.fly.dev/api/tower/stream  -> 401 (no session)
+
+# --- Step 4a: done by Llipe in the panel UI (2026-12-30T13:49Z); read back, read-only ---
+# supabase db query --remote --read-only "select id, full_name, created_at, <active tokens>, <pushes> from tower_repositories"
+#                                                           -> llipe/riel, 659fb63a-…, 1 active token, 0 pushes
+# Operator ran `dev-tasks tower sync` (CLI 0.19.0)          -> "Unknown command: tower" (sender side not shipped; see result.md)
