@@ -100,3 +100,10 @@ supabase db query --remote --yes "do \$\$ declare r text; begin r := tower.prune
 # --- Step 4f: approved by Llipe 2026-12-30; BLOCKED at identity ---
 # aws sts get-caller-identity                               -> "Your session has expired. Please reauthenticate using 'aws login'."
 # No check ran. (A diff printed in the session was against an empty left side and is not evidence.)
+
+# --- Step 4f, second attempt: Llipe ran `aws login`; identity ok (account 755641879575) ---
+# 2026-12-30T20:03:32Z check 1 -> no difference (live policy has 2 statements)
+diff <(aws iam get-role-policy --role-name panel-agentcore-invoke --policy-name invoke-runtime --query PolicyDocument --output json | jq -S .) <(git show origin/main:infra/agentcore-invoke-policy.json | jq -S .)
+# check 2 -> allowed only for GetSecretValue on GITHUB_APP_PRIVATE_KEY-t4sXT2; implicitDeny for the other eight pairs
+# aws iam simulate-principal-policy ... (docs/runbooks/panel-github-read.md, Verification 2, unchanged)
+# 2026-12-30T20:03:43Z check 3 -> 1675 (docs/runbooks/panel-github-read.md, Verification 3, unchanged; prints only the length)
