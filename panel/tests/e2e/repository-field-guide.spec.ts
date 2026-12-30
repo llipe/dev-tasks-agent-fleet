@@ -21,9 +21,13 @@ import { cleanupFixtureRepos, seedFixtureRepo } from "./fixtures/repo-knowledge-
  *   RKV AC-2  `fixture/bare` → "not present" naming docs/field-guide/index.html.
  *   RKV AC-2  stub 503 → retryable error with a code; heal; Retry → the frame.
  *   RKV AC-6  staleness label: 31 days or 101 commits warn, 29 days / 99 do not.
- *   RKV TC-229-01 the page render mints once, with the exact body; at most one
- *             more mint from the route handler's own bundle; every read carries
+ *   RKV TC-229-01 a cold page view then the field guide mint exactly once,
+ *             with the exact body: the page and the route handler share one
+ *             token cache per server process (#592, WC-02); every read carries
  *             the installation token and the API version.
+ *   RKV TC-229-24 the guide opened twice within 60 s: one HEAD lookup, one
+ *             contents read per file (LRU hits after), the same SHA both
+ *             times, one mint (FR-9 end to end; issue 574 G-12).
  *   RKV SEC   an expired capability is refused on the frame route: the next
  *             in-frame relative link gets 401 `FG_CAPABILITY_INVALID`, while a
  *             live capability still serves; a moved `exp` or a session cookie
@@ -267,7 +271,7 @@ test.describe("RKV Field guide — S-229", () => {
     }
   });
 
-  test("RKV TC-229-01 the page render mints once, at most once more for the route, exact body; every read carries the token and API version", async ({
+  test("RKV TC-229-01 a cold page view then the field guide mint exactly once, exact body; every read carries the token and API version", async ({
     page,
   }, testInfo) => {
     const repo = await seedFixtureRepo("guide");
@@ -297,15 +301,12 @@ test.describe("RKV Field guide — S-229", () => {
       contentType: "application/json",
     });
 
-    // The page render mints exactly once. Observed in CI (run 47559457035): a
-    // second mint for the same repository, with the same exact body, right
-    // before the field-guide route's first contents read. That fits the route
-    // handler holding its own token cache, separate from the page render's; the
-    // cause is inferred, not established. Reported against TC-229-01's "one
-    // mint"; the bound here is one mint per server entry that reads.
+    // The page render mints exactly once, and the field-guide route reuses that
+    // token: the page and the route handler are separate Next.js bundles, but
+    // they share one token cache per server process (#592, WC-02). Before the
+    // fix, CI run 47559457035 showed a second mint here.
     expect(afterPage).toHaveLength(1);
-    expect(mints.length).toBeGreaterThanOrEqual(1);
-    expect(mints.length).toBeLessThanOrEqual(2);
+    expect(mints).toHaveLength(1);
     for (const m of mints) {
       expect(m.path).toBe("/app/installations/987654321/access_tokens");
       expect(m.body).toBe(
@@ -321,6 +322,62 @@ test.describe("RKV Field guide — S-229", () => {
       expect.soft(e.apiVersion, e.path).toBe("2022-11-28");
       expect.soft(e.status, e.path).not.toBe(501);
     }
+  });
+
+  test("RKV TC-229-24 the guide opened twice within 60 s: one HEAD lookup, one contents read per file, same SHA, one mint", async ({
+    page,
+  }, testInfo) => {
+    const repo = await seedFixtureRepo("guide");
+    const mine = (e: { path: string; body?: string }) =>
+      e.path.includes(`/${repo.repo}/`) || e.body?.includes(`"${repo.repo}"`) === true;
+    await clearStubLog();
+
+    // Two cold-then-warm views of the guide, well inside the 60 s HEAD TTL.
+    const shas: string[] = [];
+    for (let view = 1; view <= 2; view += 1) {
+      await page.goto(`/repositories/${repo.id}?tab=guide`);
+      await expect(page.frameLocator(`${GUIDE_PANEL} iframe`).locator("#title")).toHaveText(
+        "riel field guide",
+      );
+      const frame = await guideFrame(page);
+      await frame.evaluate(async () => {
+        await Promise.all([...document.images].map((i) => i.decode().catch(() => undefined)));
+      });
+      const src = (await frameLocator(page).getAttribute("src")) ?? "";
+      const sha = /\/field-guide\/([0-9a-f]{40})\//.exec(src)?.[1];
+      expect(sha, `view ${view} frame src`).toBeDefined();
+      shas.push(sha!);
+    }
+
+    const log = (await stubLog()).filter(mine);
+    await testInfo.attach("tc-229-24-stub-log.json", {
+      body: JSON.stringify(log, null, 2),
+      contentType: "application/json",
+    });
+
+    // The second view renders the same SHA as the first.
+    expect(shas).toEqual([repo.head, repo.head]);
+
+    // HEAD is the `commits/{branch}` lookup with the SHA media type; the guide
+    // commit (`commits?path=`) and commit-date (`commits/{sha}`) reads use JSON.
+    const heads = log.filter(
+      (e) => e.method === "GET" && e.accept === "application/vnd.github.sha",
+    );
+    expect(heads, "one HEAD lookup across both views").toHaveLength(1);
+
+    const contents = log.filter((e) => e.method === "GET" && e.path.includes("/contents/"));
+    expect(contents.length).toBeGreaterThan(0);
+    const perFile = new Map<string, number>();
+    for (const e of contents) perFile.set(e.path, (perFile.get(e.path) ?? 0) + 1);
+    for (const [path, count] of perFile) {
+      expect.soft(count, `contents reads of ${path}`).toBe(1);
+    }
+    expect(
+      [...perFile.keys()].some((p) => p.includes("/contents/docs/field-guide/index.html")),
+    ).toBe(true);
+
+    const mints = log.filter((e) => e.method === "POST" && e.path.startsWith("/app/"));
+    expect(mints, "one token for both views and both bundles (#592)").toHaveLength(1);
   });
 
   test("RKV SEC an expired capability is refused on the frame route; a live one still serves (TC-229-26)", async ({
