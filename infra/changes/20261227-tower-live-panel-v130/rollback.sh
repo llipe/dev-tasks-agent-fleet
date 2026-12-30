@@ -2,10 +2,11 @@
 # Rollback for 20261227-tower-live-panel-v130, newest applied step first.
 # Usage: rollback.sh [--from N]   N = highest step to undo (default: highest applied step).
 # Regenerated after each applied step.
-# Applied by this change: step 2 (2026-12-28T00:13Z). Step 1 was found already applied (see result.md);
+# Applied by this change: step 2 (2026-12-28T00:13Z). Step 3 (panel-v1.3.0, Fly v21, 2026-12-30T13:21Z) was
+# deployed by the release workflow after the operator cut the tag; its revert is here. Step 1 was found already applied (see result.md);
 # its revert is kept here because this record is the only one that covers it.
 set -euo pipefail
-HIGHEST_APPLIED=2
+HIGHEST_APPLIED=3
 FROM=$HIGHEST_APPLIED
 if [[ "${1:-}" == "--from" ]]; then FROM="${2:?--from needs a step number}"; fi
 CHANGE=infra/changes/20261227-tower-live-panel-v130
@@ -23,8 +24,17 @@ confirm() {
   [[ "$answer" == "$1" ]] || { echo "Not confirmed; stopping." >&2; exit 1; }
 }
 
-# Steps 3 and 4 are not applied. When they are, their reverts go above this line:
-#   Step 3: fly deploy -a dt-agent-fleet-panel --image registry.fly.io/dt-agent-fleet-panel:deployment-01M5DMC5H4Y8V9MXCP1YESTV6Y
+# Step 4 is not applied. When it is, its revert goes above this line.
+
+if (( FROM >= 3 )); then
+  echo "Step 3 revert redeploys Fly release v20's image to dt-agent-fleet-panel (PRODUCTION panel)."
+  echo "Containment while deciding (not run here): fly ips release 137.66.51.207 -a dt-agent-fleet-panel"
+  confirm "roll back panel to v20"
+  fly deploy -a dt-agent-fleet-panel \
+    --image registry.fly.io/dt-agent-fleet-panel:deployment-01M5DMC5H4Y8V9MXCP1YESTV6Y
+  echo "Step 3 reverted: panel is on the v20 image. The tag and GitHub Release panel-v1.3.0 are left in place (operator's call)."
+fi
+if (( FROM > 2 )); then echo "Stopping before step 2. Run with --from 2 to remove the probe endpoint and secret."; exit 0; fi
 
 if (( FROM >= 2 )); then
   confirm "delete probe endpoint on prod"

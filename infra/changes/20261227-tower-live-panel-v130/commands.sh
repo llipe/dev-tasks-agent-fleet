@@ -54,3 +54,16 @@ bash $CHANGE/step-2-probe-endpoint.sh
 #                                                           -> is_enabled true, 43 chars
 # gh secret list --env production                           -> WEBHOOK_PROBE_TOKEN 2026-12-28T00:13:41Z (unchanged)
 # Next (operator, not this agent): scripts/release-panel.sh --dry-run ; scripts/release-panel.sh ; approve `production`
+
+# --- Step 3: release cut and approved by Llipe (operator), not by this agent ---
+# scripts/release-panel.sh                                  -> suggested panel-v1.3.0 (minor); tag + GitHub Release
+#                                                              published 2026-12-29T21:13:00Z on main 4358aff
+# `production` environment approved by Llipe 2026-12-30     -> run 52614978404, deploy-panel.yml
+# Watched (read-only):
+# gh run watch 52614978404 --exit-status                    -> success 2026-12-30T13:22:20Z
+# gh run view 52614978404 --log                             -> 9/9 [panel-auth] checks, "RELEASE ALLOWED";
+#                                                              OIDC probe on 845de5f2e502e8: status=200 token=present
+# flyctl releases -a dt-agent-fleet-panel                   -> v21 complete, deployment-01MB3HQBMSQ2BXPCJF4CSXR77J
+# flyctl machines list -a dt-agent-fleet-panel              -> both Machines on v21 (845de5f2e502e8 started, 827515b7920938 stopped)
+# curl -s -o /dev/null -w '%{http_code}' https://dt-agent-fleet-panel.fly.dev/                  -> 302 to /login
+# curl -s -o /dev/null -w '%{http_code}' https://dt-agent-fleet-panel.fly.dev/api/tower/stream  -> 401 (no session)
