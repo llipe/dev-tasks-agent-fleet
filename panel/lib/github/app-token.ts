@@ -11,17 +11,28 @@
  *   5. checks the grant exactly and discards anything broader (TokenScopeError);
  *   6. caches the token per repository, refreshing at `now ≥ expires_at − 300 s`.
  *
- * One mint per repository is in flight at a time; concurrent first calls share
- * it, and a failure is never memoised. There is no automatic retry (§9).
+ * One mint per repository is in flight at a time within a module instance;
+ * concurrent first calls share it, and a failure is never memoised. Two bundles
+ * that race a cold cache in the same instant may each mint once; after that the
+ * shared cache serves both (#592). There is no automatic retry (§9).
  *
  * Secrecy (FR-8, AC-9, ADR-009): the token, the JWT and the PEM live only in
- * this module's memory and in the return value. No error message or log line
+ * this module's memory (the production cache below is held on `globalThis`,
+ * still in-process memory only) and in the return value. No error message or log line
  * carries them, nor the key ARN, the installation id, or an upstream body.
  * Errors carry a code (and an HTTP status) only.
  *
  * Every dependency is injectable (`createAppTokenProvider`) so tests drive the
  * module with a fake Secrets Manager reader, a fake `fetch` and a fixed clock
  * (D-29). `tokenFor` is the production instance.
+ *
+ * One cache per server process (#592, WC-02): Next.js bundles a page and a
+ * route handler separately, so this module can be evaluated once per bundle.
+ * The production provider therefore keeps its resolved tokens and private keys
+ * in an `AppTokenCache` on `globalThis` (`APP_TOKEN_CACHE_KEY`), shared by
+ * every bundle in the process. Only data is shared: each bundle keeps its own
+ * provider, in-flight promises and error classes, so a failure is always an
+ * instance of the calling bundle's `errors.ts` classes.
  */
 
 import "server-only";
@@ -99,6 +110,11 @@ export interface AppTokenDeps {
   now?: () => number;
   logger?: Pick<Console, "error">;
   timeoutMs?: number;
+  /**
+   * Where resolved tokens and keys are kept. Defaults to a private cache; the
+   * production instance passes the process-wide one (#592).
+   */
+  cache?: AppTokenCache;
 }
 
 export interface AppTokenProvider {
@@ -220,14 +236,28 @@ async function classifyFailure(res: Response): Promise<CredentialError | Upstrea
 
 // --------------------------------------------------------------- provider
 
-interface CachedToken {
+export interface CachedToken {
   token: string;
   expiresAtMs: number;
 }
 
-interface CachedKey {
+export interface CachedKey {
   key: KeyObject;
   fetchedAtMs: number;
+}
+
+/**
+ * Resolved values only: a token per repository id and a private key per
+ * secret ARN. No promise and no error is ever stored here, so the cache can be
+ * shared by module instances that do not share error classes (#592).
+ */
+export interface AppTokenCache {
+  readonly tokens: Map<string, CachedToken>;
+  readonly keys: Map<string, CachedKey>;
+}
+
+export function createAppTokenCache(): AppTokenCache {
+  return { tokens: new Map(), keys: new Map() };
 }
 
 export function createAppTokenProvider(deps: AppTokenDeps): AppTokenProvider {
@@ -236,9 +266,8 @@ export function createAppTokenProvider(deps: AppTokenDeps): AppTokenProvider {
   const logger = deps.logger ?? console;
   const timeoutMs = deps.timeoutMs ?? MINT_TIMEOUT_MS;
 
-  const tokens = new Map<string, CachedToken>();
+  const { tokens, keys } = deps.cache ?? createAppTokenCache();
   const tokenInFlight = new Map<string, Promise<string>>();
-  const keys = new Map<string, CachedKey>();
   const keyInFlight = new Map<string, Promise<KeyObject>>();
   /** Allowlisted AWS fields (ADR-009) for the one log line of a failure. */
   const logSuffix = new WeakMap<Error, string>();
@@ -386,11 +415,28 @@ export function createAppTokenProvider(deps: AppTokenDeps): AppTokenProvider {
 
 // ------------------------------------------------------------- production
 
+/**
+ * The `globalThis` key of the process-wide production cache (#592). A
+ * registered symbol, so every bundle's copy of this module resolves the same
+ * key; no string property can collide with it.
+ */
+export const APP_TOKEN_CACHE_KEY: unique symbol = Symbol.for("dev-tasks.panel.appTokenCache");
+
+type ProcessGlobal = typeof globalThis & { [APP_TOKEN_CACHE_KEY]?: AppTokenCache };
+
+/** The one token and key cache of this server process, created on first use. */
+function processCache(): AppTokenCache {
+  const g = globalThis as ProcessGlobal;
+  g[APP_TOKEN_CACHE_KEY] ??= createAppTokenCache();
+  return g[APP_TOKEN_CACHE_KEY];
+}
+
 let productionProvider: AppTokenProvider | null = null;
 
 /**
  * A read-only installation token for `repository`, minted on first use and
- * cached until five minutes before it expires. Throws `CredentialError`,
+ * cached process-wide (every bundle shares one cache, #592) until five minutes
+ * before it expires. Throws `CredentialError`,
  * `TokenScopeError` or `UpstreamError` (codes only), or a `DatabaseError` when
  * the installation row cannot be read.
  */
@@ -398,6 +444,7 @@ function production(): AppTokenProvider {
   productionProvider ??= createAppTokenProvider({
     readInstallation: (id) => getInstallationCredentials(createServerClient(), id),
     secrets: createSecretsManagerReader(),
+    cache: processCache(),
   });
   return productionProvider;
 }
