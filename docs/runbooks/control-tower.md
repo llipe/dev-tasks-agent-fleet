@@ -2,7 +2,7 @@
 name: runbook-control-tower
 trigger: Registering a repository with the Control Tower, rotating or revoking its token, checking that the ingest endpoint accepts a push, reading the push counters, a repository shown as stale, a release-gate failure on check 7 or 8, the first live run of the tower-prune job, checking the Realtime publication, the Live updates paused banner on /tower, rolling back the Realtime publication migration, hiding or unhiding items on the /tower hierarchy, the order of the Wave B migrations and deploy, or reading the tower timing report
 owner: operator (repository owner)
-last_verified: never end to end (sections 3, 6 and 8 were run live on 2026-12-30 in S-228; token rotation, revocation and hide were not exercised)
+last_verified: never end to end (section 8 was read live on 2026-12-27 and sections 3 and 6 were run live on 2026-12-30, in S-228; token rotation, revocation and hide were not exercised)
 related: ["scripts/verify-panel-auth.sh", "panel/scripts/panel-auth-check.mjs", "docs/reference/tower-ingestion-contract.md", "docs/reference/tower-read-contract.md", "panel/tests/fixtures/tower/", "supabase/migrations/20261201124000_tower_prune.sql", "supabase/migrations/20261201121000_tower_config.sql", ".github/workflows/ci.yml", "supabase/migrations/20261203130000_tower_realtime.sql", "panel/app/api/tower/stream/route.ts", "panel/lib/tower/stream.ts", "supabase/migrations/20261203120000_tower_set_hidden.sql", "panel/app/(panel)/tower/actions.ts", "panel/tests/e2e/tower-wave-b.spec.ts", "panel/tests/integration/tower-timing.test.ts", "panel/tests/integration/tower-rollout-order.test.ts"]
 ---
 

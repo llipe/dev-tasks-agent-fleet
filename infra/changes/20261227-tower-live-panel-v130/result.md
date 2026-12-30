@@ -29,6 +29,14 @@ Not verified: the migrations' content against what is live, object by object. Th
 
 status: verified
 
+## State left in production by step 4
+
+The live proof left data on the production tower tables. It is not removed, because removing it is the owner's decision.
+
+- One registered repository, `llipe/riel` (`d7cd8fd0-4d00-4e71-9f37-5aa703aa90c2`), with one active token. Llipe holds the token; this record never saw its value.
+- Fixture rows under it: 1 PRD (`ops-console`), 2 waves, issues 912 and 913, 2 events, 10 observations, 4 push rows.
+- Removal: `rollback.sh --from 4` stops after step 4 and deletes only this repository; the other rows go with it by `on delete cascade`. Register the repository again afterwards if it should stay in `/tower`.
+
 ## Step 4 finding: the sender CLI does not exist yet
 
 The `/tower` page tells the operator to run `dev-tasks tower login` and `dev-tasks tower sync`. The newest dev-tasks CLI (0.19.0, released 2026-12-29) answers `Unknown command: tower`, and `llipe/dev-tasks` has no tower PRD, issue or pull request. The Control Tower PRD assigns the sending side to a companion PRD in that repository (D-16), which has not been written. Until it ships, a registered repository can only report through hand-made pushes (`docs/runbooks/control-tower.md`, section 3). Routed to `product-engineer`; not a defect of this release.
