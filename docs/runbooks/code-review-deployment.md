@@ -2,8 +2,8 @@
 name: runbook-code-review-deployment
 trigger: Deploying or redeploying the code-review agent, moving it to Claude Sonnet 5.5 (v1.8), changing its model, creating or rotating its Anthropic API key, setting up the `/review` PR-comment trigger, rotating its secrets, or a code-review run that fails or does nothing
 owner: operator (repository owner)
-last_verified: 2026-11-04
-related: ["agents/code-review/agentcore/agentcore.json", "agents/code-review/agentcore/iam/runtime-role-policy.json", "agents/code-review/agentcore/cdk/test/code-review-runtime.test.ts", "supabase/migrations/20261125120000_seed_code_review_agent.sql", "supabase/migrations/20261103120000_seed_code_review_agent.sql", "infra/changes/20261024-code-review-runtime/", "infra/agentcore-invoke-policy.json", "docs/runbooks/webhook-rules.md", "docs/runbooks/webhook-deployment.md"]
+last_verified: 2026-12-26
+related: ["agents/code-review/agentcore/agentcore.json", "agents/code-review/agentcore/iam/runtime-role-policy.json", "agents/code-review/agentcore/cdk/test/code-review-runtime.test.ts", "supabase/migrations/20261125120000_seed_code_review_agent.sql", "supabase/migrations/20261103120000_seed_code_review_agent.sql", "infra/changes/20261024-code-review-runtime/", "infra/changes/20261125-code-review-anthropic-v18/", "infra/agentcore-invoke-policy.json", "docs/runbooks/webhook-rules.md", "docs/runbooks/webhook-deployment.md"]
 ---
 
 # Code review agent: deployment and PR-comment trigger
@@ -16,24 +16,22 @@ Blast radius: one AgentCore runtime, one IAM role, one Secrets Manager secret (t
 key), one `agents` row and one webhook rule. Every review costs Anthropic API tokens. The rule's
 author guard is what limits who can spend them.
 
-> **v1.8 is not live yet.** The code on `main` after PR v1.7 (issues #480, #481) calls Claude
-> Sonnet 5.5 on the Anthropic API for both the review and the context-selection call. The live
-> runtime (version 5) is still the Bedrock build on `deepseek.v3.2`. The move is the S-218
-> `infra-engineer` pass (issue #482), done in the order in [section 1a](#1a-move-to-v18-claude-sonnet-55).
-> Until then, "What is deployed" shows the live state, and the v1.8 column shows the target.
+> **v1.8 is live** since 2026-11-27 (runtime version 6, ChangeId
+> [`20261125-code-review-anthropic-v18`](../../infra/changes/20261125-code-review-anthropic-v18/), issue #482).
+> The version 5 column below is kept as the rollback target.
 
 ## What is deployed
 
-| Item | Live (runtime version 5) | v1.8 target (after S-218) |
+| Item | Live: v1.8 (runtime version 6, since 2026-11-27) | Previous: runtime version 5 (rollback target) |
 | --- | --- | --- |
-| AgentCore runtime | `codereview_code_review-g73KtjA3MT` (`arn:aws:bedrock-agentcore:us-east-1:755641879575:runtime/codereview_code_review-g73KtjA3MT`) | same runtime, a new version |
+| AgentCore runtime | `codereview_code_review-g73KtjA3MT` (`arn:aws:bedrock-agentcore:us-east-1:755641879575:runtime/codereview_code_review-g73KtjA3MT`); version 6 | version 5 |
 | CloudFormation stack | `AgentCore-codereview-default` (project `agents/code-review/agentcore/`) | same |
-| Execution role | `agent-fleet-code-review-runtime`, inline policy `code-review-runtime` = the v1.0 record [`role-policy.json`](../../infra/changes/20261024-code-review-runtime/role-policy.json) | same role; inline policy = [`iam/runtime-role-policy.json`](../../agents/code-review/agentcore/iam/runtime-role-policy.json): **no `bedrock:` action** (D-74) |
-| Model | `MODEL_ID=deepseek.v3.2` on Bedrock (D-66) | `MODEL_ID=claude-sonnet-5-5` on the Anthropic API (D-71, D-80). `SELECTION_MODEL_ID` is unset, so the selection call uses `MODEL_ID` too |
-| Region | `AWS_REGION=us-east-1` (spec §9) | same; used for Secrets Manager only |
+| Execution role | `agent-fleet-code-review-runtime`, inline policy `code-review-runtime` = [`iam/runtime-role-policy.json`](../../agents/code-review/agentcore/iam/runtime-role-policy.json): **no `bedrock:` action** (D-74) | same role; the v1.0 policy [`role-policy.json`](../../infra/changes/20261024-code-review-runtime/role-policy.json) with `bedrock:InvokeModel` on `deepseek.v3.2` |
+| Model | `MODEL_ID=claude-sonnet-5-5` on the Anthropic API (D-71, D-80). `SELECTION_MODEL_ID` is unset, so the selection call uses `MODEL_ID` too | `MODEL_ID=deepseek.v3.2` on Bedrock (D-66) |
+| Region | `AWS_REGION=us-east-1` (spec §9); used for Secrets Manager only | `AWS_REGION=us-east-1` (spec §9) |
 | Lifecycle | idle 900 s, max 1800 s; a run stops itself at 900 s (D-32) | same |
-| Secrets (read on every run, by name) | `agent-fleet/prod/SUPABASE_SERVICE_ROLE_KEY`, `agent-fleet/prod/GITHUB_APP_PRIVATE_KEY` | those two, plus `agent-fleet/prod/ANTHROPIC_API_KEY` (env `ANTHROPIC_API_KEY_SECRET_ID`, D-88) |
-| `agents` row params | `max_diff_lines` ≤ 10,000; `max_context_tokens` ≤ 400,000, default 150,000 | `max_diff_lines` ≤ 20,000 (D-77); `max_context_tokens` ≤ 900,000, default 900,000 (D-90) |
+| Secrets (read on every run, by name) | `agent-fleet/prod/SUPABASE_SERVICE_ROLE_KEY`, `agent-fleet/prod/GITHUB_APP_PRIVATE_KEY`, `agent-fleet/prod/CODE_REVIEW_ANTHROPIC_API_KEY` (env `ANTHROPIC_API_KEY_SECRET_ID`, ARN suffix `-K0guwA`, D-88) | `agent-fleet/prod/SUPABASE_SERVICE_ROLE_KEY`, `agent-fleet/prod/GITHUB_APP_PRIVATE_KEY` |
+| `agents` row params | `max_diff_lines` ≤ 20,000 (D-77); `max_context_tokens` ≤ 900,000, default 900,000 (D-90) | `max_diff_lines` ≤ 10,000; `max_context_tokens` ≤ 400,000, default 150,000 |
 | `agents` row | slug `code-review`, enabled, `runtime_arn` = the runtime ARN above | same |
 | Panel permission | `panel-agentcore-invoke` / `invoke-runtime` lists the runtime ARN and `…/runtime-endpoint/DEFAULT` | same |
 
@@ -180,7 +178,7 @@ a shell probe, read the key from Secrets Manager into a `0600` header file and p
 ```bash
 umask 077; hdr=$(mktemp)
 printf 'x-api-key: %s\n' "$(aws secretsmanager get-secret-value \
-  --secret-id agent-fleet/prod/ANTHROPIC_API_KEY --query SecretString --output text)" > "$hdr"
+  --secret-id agent-fleet/prod/CODE_REVIEW_ANTHROPIC_API_KEY --query SecretString --output text)" > "$hdr"
 curl -sS https://api.anthropic.com/v1/messages -H @"$hdr" \
   -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' \
   -d '{"model":"claude-sonnet-5-5","max_tokens":64,"messages":[{"role":"user","content":"Say ok."}]}' \
@@ -355,13 +353,13 @@ in the organization from the tier check, and name it after the agent (for exampl
 history, a chat, a log or a committed file. Store it with either:
 
 - **The AWS console:** Secrets Manager → **Store a new secret** → *Other type of secret* →
-  **Plaintext**, paste the key, name it `agent-fleet/prod/ANTHROPIC_API_KEY`, no rotation. Or:
+  **Plaintext**, paste the key, name it `agent-fleet/prod/CODE_REVIEW_ANTHROPIC_API_KEY`, no rotation. Or:
 - **The CLI from a `0600` temp file** that you fill in an editor, never on the command line:
 
   ```bash
   umask 077; f=$(mktemp)
   ${EDITOR:-vi} "$f"   # paste the key and save; the runtime strips a trailing newline
-  aws secretsmanager create-secret --name agent-fleet/prod/ANTHROPIC_API_KEY \
+  aws secretsmanager create-secret --name agent-fleet/prod/CODE_REVIEW_ANTHROPIC_API_KEY \
     --description "code-review agent: Anthropic API key (D-88)" \
     --secret-string "file://$f" --query ARN --output text
   rm -f "$f"
@@ -373,7 +371,7 @@ Record the returned ARN (with its suffix) in the change record. The value is nev
 
 1. Create a new key in the Anthropic Console. Keep the old one active.
 2. Put the new value, from a `0600` temp file as above:
-   `aws secretsmanager put-secret-value --secret-id agent-fleet/prod/ANTHROPIC_API_KEY --secret-string "file://$f"`, then `rm -f "$f"`.
+   `aws secretsmanager put-secret-value --secret-id agent-fleet/prod/CODE_REVIEW_ANTHROPIC_API_KEY --secret-string "file://$f"`, then `rm -f "$f"`.
 3. Run one panel invoke (Verification step 2). It must succeed and its footer name the model.
 4. Revoke the old key in the Console. A run that started before step 2 finishes with the old key,
    so wait until no code-review run is active.
@@ -401,7 +399,8 @@ rule applies: a deleted secret has a recovery window, and its name cannot be reu
    shows `READY`, `roleArn` = `agent-fleet-code-review-runtime`, and `MODEL_ID` as in
    `agentcore.json`.
 2. Panel → Invoke → **Code Review** on `llipe/security-analyst-fixture`, `pr_number` = `5` (a draft
-   scratch PR with two deliberate bugs; do not merge it). Expect `succeeded` / `needs_review` and a
+   scratch PR with two deliberate bugs; do not merge it, and keep it **open**: a closed PR is
+   skipped as `succeeded` / `not_applicable` with no model call and no comment). Expect `succeeded` / `needs_review` and a
    comment listing two blocking findings in `app/pagination.py`. From v1.8 the footer names the
    answering model and `runs.metrics.answered_by_model` records it.
 3. From v1.8: the key is absent from the run's CloudWatch log events
@@ -416,14 +415,18 @@ Deployment history behind the `last_verified` date: first live deploy 2026-10-24
 `20261103-code-review-redeploy-v14`); version 5 on 2026-11-04 with `main` `f4443bd` (#477, D-67,
 ChangeId `20261103-code-review-redeploy-v15`).
 
-The rows below are the version 4 and 5 (Bedrock) history. The first v1.8 row is added by S-218
-(issue #482).
+Version 6 (v1.8, Claude Sonnet 5.5 on the Anthropic API) on 2026-11-27 from `main` f35e5bd (#480,
+#481, #504; ChangeId `20261125-code-review-anthropic-v18`, issue #482); seed migration
+`20261125120000` and the riel rule's 900,000 / 20,000 limits on 2026-12-04.
 
 | Date | Run | Trigger | Model | Result |
 | --- | --- | --- | --- | --- |
 | 2026-10-24 | `bf95f3c6-3ba4-495e-b0c7-a8ff46b7929b` | panel, fixture PR #5 | `us.openai.gpt-6.1-sol` | `failed` / `BEDROCK_ACCESS_DENIED` with a failure comment (edge case reproduced) |
 | 2026-10-24 | `40e7d207-d5a2-4311-ad18-e319ef3d892e` | panel, fixture PR #5 | `us.openai.gpt-6.1-sol` | `failed` / `BEDROCK_ACCESS_DENIED`: account not entitled to the model (agreement accepted) |
 | 2026-10-24 | `db46270a-d954-4071-b0e2-a9810ef3d0f4` | panel, fixture PR #5 | `deepseek.v3.2` | `succeeded` / `needs_review`, 17.5 s, 1 call, 0 repairs, 2,643 in / 711 out tokens; both seeded bugs flagged as blocking |
+| 2026-11-27 | `0bdd9bcc-4182-42b6-a904-cc834c828c97` | panel, fixture PR #5 | `claude-sonnet-5-5` | `succeeded` / `needs_review`, 14.5 s, 1 call, 0 repairs, 3,272 in / 630 out tokens, $0.0128; both seeded bugs flagged as blocking; key absent from the run's log events |
+| 2026-11-27 | `fc91c203-8e8a-4426-b21a-c39976ef54a0` | panel, fixture PR #5 | — | `succeeded` / `not_applicable`, no model call: PR #5 was closed (reopened, then the row above) |
+| 2026-11-28 → 2026-12-26 | 218 runs | webhook "Auto Code Review", `llipe/riel` | `claude-sonnet-5-5` | 108 reviews (101 `clear`, 7 `blocking`), up to 869,236 input tokens; `model_ms` p50 26.5 s / p95 83.4 s; cost p50 $0.24 / max $1.84. 104 skips without a model call; 5 `BudgetInvariantError` (#583), 1 Fly OIDC 503 |
 | 2026-10-24 | `c36deb30-9173-41c1-891a-852954b009d2` | webhook `/code-review` (rule since renamed `/review`), `llipe/riel#630` | `deepseek.v3.2` | `succeeded` / `not_applicable`: PR already merged. `pr_number` 630 taken from `issue.number` |
 
 ## Rollback
@@ -447,8 +450,10 @@ In order of reach. Each step is reversible.
    3. Restore the Bedrock grant from the change backup:
       `aws iam put-role-policy --role-name agent-fleet-code-review-runtime --policy-name code-review-runtime --policy-document file://infra/changes/<ChangeId>/backup/role-policy.before.json`.
       It must hold `bedrock:InvokeModel` on `deepseek.v3.2` again (simulate it as in section 1a step 3).
-   4. Redeploy the version 5 commit (`main` f4443bd's `agents/code-review/`) as in section 1, so
-      `MODEL_ID=deepseek.v3.2` and no `ANTHROPIC_API_KEY_SECRET_ID`.
+   4. Redeploy version 5 as in section 1, from app code `f4443bd` with `agents/code-review/agentcore/`
+      from `f4c66c2` (`agentcore.json` did not exist on `main` at `f4443bd`), so
+      `MODEL_ID=deepseek.v3.2` and no `ANTHROPIC_API_KEY_SECRET_ID`. The change record's
+      `rollback.sh --from 7` does this in a temporary worktree.
    5. Leave the Anthropic key secret in place (version 5 never reads it), or revoke the key in the
       Console and schedule the secret's deletion if v1.8 is abandoned.
 5. **Remove the agent.** Run `infra/changes/20261024-code-review-runtime/rollback.sh` (it reverts

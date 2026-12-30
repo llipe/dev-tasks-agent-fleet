@@ -40,8 +40,8 @@ environments:
             runtime_id: codereview_code_review-g73KtjA3MT
             ecr_repository: codereview/code_review
             execution_role: agent-fleet-code-review-runtime # dedicated role (executionRoleArn); no CDK-made role
-            model_id: deepseek.v3.2 # D-66; on-demand, us-east-1
-            change: infra/changes/20261024-code-review-runtime/
+            model_id: claude-sonnet-5-5 # D-70, D-80; Anthropic API (runtime v6 since 2026-11-27); secret agent-fleet/prod/CODE_REVIEW_ANTHROPIC_API_KEY
+            change: infra/changes/20261125-code-review-anthropic-v18/ # created by infra/changes/20261024-code-review-runtime/
       secrets_prefix: agent-fleet/prod/ # Secrets Manager, referenced by name only
 
     fly:
