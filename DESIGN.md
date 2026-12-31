@@ -35,6 +35,7 @@
 | 1.27    | 2026-12-05 | Dependency graph wording fixes (S-227 / issue #521, PR #570), verified against the code; no token, component or layout change. **§5.6.1**: the community list is shown only in the community view (above 1,500 nodes, or after "Group by community"), not on the full graph; the route error codes list adds `GRAPH_RESPONSE_INVALID` (a 200 that is not a graph envelope, `panel/lib/knowledge/graph-client.ts`). | technical-writer |
 | 1.28    | 2026-12-05 | Added the **Dependency graph interactions** (Story S-228 / issue #522, PRD `repo-knowledge-views`; FR-18, FR-20; D-35, D-41, D-46). **§5.6.1 Dependency graph**: a toolbar row (search combobox with the `/` shortcut, `File type` and `Relation` multi-select disclosures, the INFERRED/AMBIGUOUS Toggle, off by default); focus with `--graph-focus`/`--graph-dim` and Esc; a `280px` side column beside the canvas holding the community list and either the node panel (label, source link, Incoming/Outgoing relation buttons) or the report panel (Markdown with raw HTML as text, safe links only, images as alt text, three "no report" messages). The canvas height becomes `calc(100dvh - 340px)` for the toolbar row. **§11.2** lists `GraphToolbar`, `NodePanel`, `ReportPanel`. No new token. Dark values only (D-21). | developer |
 | 1.29    | 2026-12-05 | Dependency graph interactions wording fixes (S-228 / issue #522, PR #571), verified against `panel/components/graph/*.tsx` and `panel/lib/graph/*.ts`; no token, component or layout change. **§5.6.1**: `/` is ignored in an input, textarea, select or contenteditable element and with Ctrl, Meta or Alt; Esc closes an open result list before it clears the focus; the node panel's meta line reads `(no file type)` for an empty `file_type` and omits `· {source_file}` for an empty path; the no-source message is for a node with no linkable source (external, or a `..` path), not only an external node; code is mono, and only code blocks sit on `--color-surface`. Recorded in [ADR-016](docs/adr/ADR-016-dependency-graph-interactions-doc-amendments.md). | technical-writer |
+| 1.30    | 2026-12-31 | **§5.6.1 Community list**: collapsing the community that holds the focused node clears the focus and moves keyboard focus to that community's button (D-50, issue #593 / PR #594). Uncertain edges stay solid, told apart by token and width (D-51, accepted with the TC-229-21 review). No token, component or layout change. | product-engineer |
 
 ---
 
@@ -823,6 +824,8 @@ stays in its own cell and never navigates. The Sidebar Repositories item is acti
     "Communities", one button per community (`Expand {label} ({n} nodes)` or
     `Collapse …` once open), `12px` text, `--color-surface` on hover, a `2px
     --color-accent` focus ring; Enter or click toggles it. This is the keyboard path.
+    Collapsing the community that holds the focused node clears the focus and moves
+    keyboard focus to that community's control in the list (D-50).
   - **Footer:** `{n} nodes · {m} links` in `12px --faint` mono, then, only when some
     were dropped, `{k} links dropped (missing endpoint)` in `--st-timeout`.
   - **States:** an empty graph reads "This graph has no nodes." in the dashed panel,

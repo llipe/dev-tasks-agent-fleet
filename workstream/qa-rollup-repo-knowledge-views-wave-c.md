@@ -264,3 +264,10 @@ expiry path no longer depends on `frame-assets.spec.ts`. Neither is in CI.
 - **TC-226-19** (DESIGN.md review) and the Wave C `DESIGN.md` token diff were not re-reviewed.
 - **Branch-level uncovered lines** in `filter.ts`, `GraphCanvas.tsx` and `RepositoryTabs.tsx` were read from the coverage
   table but not traced to behaviours.
+
+## Resolution log
+
+| Date       | Item | Resolution |
+| ---------- | ---- | ---------- |
+| 2026-12-31 | P-02, G-12 | Resolved by D-49 (issue #592, PR #595): the token and key caches are shared on `globalThis` across server bundles. TC-229-01 asserts exactly one mint again; TC-229-24 is written. |
+| 2026-12-31 | G-15 | Resolved by D-50 (issue #593, PR #594): collapsing the focused node's community clears the focus and moves keyboard focus to the community button; four `RKV WC-03` component tests. |
