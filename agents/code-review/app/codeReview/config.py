@@ -47,7 +47,7 @@ DEFAULT_ANTHROPIC_API_KEY_SECRET_ID = "agent-fleet/prod/CODE_REVIEW_ANTHROPIC_AP
 # D-87: USD per million (input, output) tokens, keyed on the exact
 # ``message.model`` the API returns. Any other answering model records no cost.
 # ``PRICE_INPUT_PER_MTOK``/``PRICE_OUTPUT_PER_MTOK`` are retired.
-MODEL_PRICES: dict[str, tuple[float, float]] = {"claude-sonnet-5-5": (2.0, 10.0)}
+MODEL_PRICES: dict[str, tuple[float, float]] = {"claude-sonnet-5-6": (2.0, 10.0)}
 
 # ---------------------------------------------------------------------------
 # Params contract (spec §5.1). Keep byte-for-byte equal in meaning to the
