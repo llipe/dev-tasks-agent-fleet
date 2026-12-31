@@ -63,7 +63,7 @@ PARAMS_SCHEMA: dict[str, Any] = {
         "pr_number": {"type": "integer", "minimum": 1, "title": "Pull request number"},
         # v1.8 (D-77): up to 20,000 changed lines; the default stays 2,000.
         "max_diff_lines": {"type": "integer", "minimum": 100, "maximum": 20000, "default": 2000},
-        # v1.8 (D-90): Claude Sonnet 5.5's window holds B = 900,000 plus the
+        # v1.8 (D-90): Claude Sonnet 5.6's window holds B = 900,000 plus the
         # 64,000 output tokens, so the default is the maximum.
         "max_context_tokens": {
             "type": "integer",

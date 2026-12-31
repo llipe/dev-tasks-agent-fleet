@@ -1,5 +1,5 @@
 """
-S-216 (#480) — the review call on Claude Sonnet 5.5 through the Anthropic API.
+S-216 (#480) — the review call on Claude Sonnet 5.6 through the Anthropic API.
 
 TC-216-01..45, 51..53 and CT-13 against ``tests/fixtures/anthropic_fake.py``
 (no network). AC mapping (test plan §14.2): AC1 ``test_request_shape_*`` and

@@ -27,7 +27,7 @@ author guard is what limits who can spend them.
 | AgentCore runtime | `codereview_code_review-g73KtjA3MT` (`arn:aws:bedrock-agentcore:us-east-1:755641879575:runtime/codereview_code_review-g73KtjA3MT`); version 6 | version 5 |
 | CloudFormation stack | `AgentCore-codereview-default` (project `agents/code-review/agentcore/`) | same |
 | Execution role | `agent-fleet-code-review-runtime`, inline policy `code-review-runtime` = [`iam/runtime-role-policy.json`](../../agents/code-review/agentcore/iam/runtime-role-policy.json): **no `bedrock:` action** (D-74) | same role; the v1.0 policy [`role-policy.json`](../../infra/changes/20261024-code-review-runtime/role-policy.json) with `bedrock:InvokeModel` on `deepseek.v3.2` |
-| Model | `MODEL_ID=claude-sonnet-5-5` on the Anthropic API (D-71, D-80). `SELECTION_MODEL_ID` is unset, so the selection call uses `MODEL_ID` too | `MODEL_ID=deepseek.v3.2` on Bedrock (D-66) |
+| Model | Claude Sonnet 5.5 on the Anthropic API (D-71, D-80). The repository sets `MODEL_ID=claude-sonnet-5-6` (#597), which takes effect at the next deploy. `SELECTION_MODEL_ID` is unset, so the selection call uses `MODEL_ID` too | `MODEL_ID=deepseek.v3.2` on Bedrock (D-66) |
 | Region | `AWS_REGION=us-east-1` (spec §9); used for Secrets Manager only | `AWS_REGION=us-east-1` (spec §9) |
 | Lifecycle | idle 900 s, max 1800 s; a run stops itself at 900 s (D-32) | same |
 | Secrets (read on every run, by name) | `agent-fleet/prod/SUPABASE_SERVICE_ROLE_KEY`, `agent-fleet/prod/GITHUB_APP_PRIVATE_KEY`, `agent-fleet/prod/CODE_REVIEW_ANTHROPIC_API_KEY` (env `ANTHROPIC_API_KEY_SECRET_ID`, ARN suffix `-K0guwA`, D-88) | `agent-fleet/prod/SUPABASE_SERVICE_ROLE_KEY`, `agent-fleet/prod/GITHUB_APP_PRIVATE_KEY` |
@@ -98,7 +98,7 @@ riel rule last. Each step is one `infra-engineer` step with its own approval, ba
 recorded under `infra/changes/<ChangeId>/` (S-218, issue #482).
 
 1. **Tier check (D-78).** In the Anthropic Console, open **Settings → Limits** for the organization
-   that owns the key and read the **input tokens per minute (ITPM)** limit for `claude-sonnet-5-5`.
+   that owns the key and read the **input tokens per minute (ITPM)** limit for `claude-sonnet-5-6`.
    Record the tier and the number in the change record.
    - ITPM ≥ 900,000: go on. One review fits in one minute's budget.
    - ITPM < 900,000: a review near the budget can be a `429` (`MODEL_RATE_LIMITED`). Go on with the
@@ -161,7 +161,7 @@ recorded under `infra/changes/<ChangeId>/` (S-218, issue #482).
 
 ### Check that the account can use the model
 
-The agent uses one Anthropic model ID (`MODEL_ID`, `claude-sonnet-5-5`) for the review and, unless
+The agent uses one Anthropic model ID (`MODEL_ID`, `claude-sonnet-5-6`) for the review and, unless
 `SELECTION_MODEL_ID` is set, for the selection call. Three things must hold:
 
 | Gate | Where you see it | Fix |
@@ -181,7 +181,7 @@ printf 'x-api-key: %s\n' "$(aws secretsmanager get-secret-value \
   --secret-id agent-fleet/prod/CODE_REVIEW_ANTHROPIC_API_KEY --query SecretString --output text)" > "$hdr"
 curl -sS https://api.anthropic.com/v1/messages -H @"$hdr" \
   -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' \
-  -d '{"model":"claude-sonnet-5-5","max_tokens":64,"messages":[{"role":"user","content":"Say ok."}]}' \
+  -d '{"model":"claude-sonnet-5-6","max_tokens":64,"messages":[{"role":"user","content":"Say ok."}]}' \
   | jq '{model, stop_reason, usage}'
 rm -f "$hdr"
 ```

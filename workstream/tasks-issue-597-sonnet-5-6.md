@@ -11,7 +11,9 @@
 - `agents/bug-fix/app/bugFix/tests/**` - Model-id fixtures (`test_claim_gaps.py`, `test_main.py`, `test_config.py`, `test_probe.py`, `test_run_link.py`)
 - `infra/environments.yaml` - code-review `model_id`
 - `docs/runbooks/code-review-deployment.md` - Live model, ITPM check, smoke curl (verification-log rows unchanged)
-- `docs/tech.md` - §6 code-review bullet default model
+- `docs/tech.md` - §9 code-review row: default model, deployment status; changelog
+- `README.md`, `docs/roadmap.md` - Model and deployment status
+- `agents/code-review/app/codeReview/model_adapter.py` - Docstring model name
 
 ## Tasks
 
@@ -20,7 +22,7 @@
   - [x] 1.2 [code-review] Set `MODEL_ID` in `agentcore.json` and the `MODEL_PRICES` key in `config.py` to `claude-sonnet-5-6`, price `(2.0, 10.0)`; tests pass (D-70, D-87)
   - [x] 1.3 [bug-fix] Test first: change `claude-sonnet-5-5` in bug-fix tests to `claude-sonnet-5-6`; run pytest
   - [x] 1.4 [bug-fix] Set `MODEL_ID` in `agentcore.json` and the README default to `claude-sonnet-5-6`; tests pass (bug-fix-agent#D-43)
-  - [ ] 1.5 [repo root] Docs: `infra/environments.yaml`, the runbook's live sections, `docs/tech.md` §6 bullet. Recorded history (`infra/changes/**`, verification-log rows, changelogs, decision logs, PRD/spec/ADR) keeps `claude-sonnet-5-5`
+  - [x] 1.5 [repo root] Docs: `infra/environments.yaml`, the runbook's live sections, `docs/tech.md` §6 bullet. Recorded history (`infra/changes/**`, verification-log rows, changelogs, decision logs, PRD/spec/ADR) keeps `claude-sonnet-5-5`
   - [ ] 1.6 Verify Acceptance Criterion: no live config, default, or price table on the branch names `claude-sonnet-5-5` (`git grep` over `agents/`, `infra/environments.yaml`, runbook live sections)
   - [ ] 1.7 Verify Acceptance Criterion: cost for a `claude-sonnet-5-6` response is computed at `(2.0, 10.0)` (`test_config.py`, `test_model_adapter.py` price tests)
   - [ ] 1.8 Verify Acceptance Criterion: per-model tests and CDK tests pass for both agents

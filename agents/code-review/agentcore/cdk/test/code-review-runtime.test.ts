@@ -9,7 +9,7 @@
 // infra-engineer applies it with `put-role-policy` (S-218). The v1.0 record in
 // `infra/changes/20261024-code-review-runtime/` stays as applied history.
 //
-// v1.8 (D-74, D-88): the model is Claude Sonnet 5.5 on the Anthropic API, so
+// v1.8 (D-74, D-88): the model is Claude Sonnet 5.6 on the Anthropic API, so
 // the role has no `bedrock:` action at all and reads one more secret, the
 // Anthropic API key, by name.
 import * as cdk from 'aws-cdk-lib';
@@ -25,7 +25,7 @@ const POLICY_PATH = path.join(AGENTCORE_DIR, 'iam', 'runtime-role-policy.json');
 
 const ACCOUNT = '755641879575';
 const ROLE_ARN = `arn:aws:iam::${ACCOUNT}:role/agent-fleet-code-review-runtime`;
-// D-71, D-80: Claude Sonnet 5.5 on the Anthropic API (an Anthropic model ID).
+// D-71, D-80: Claude Sonnet 5.6 on the Anthropic API (an Anthropic model ID).
 const MODEL_ID = 'claude-sonnet-5-6';
 // D-88: the key's secret, read by name. Created in S-218 (ChangeId
 // 20261125-code-review-anthropic-v18) as a dedicated secret: the planned name
