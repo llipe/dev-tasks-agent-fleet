@@ -70,7 +70,7 @@ __all__ = [
     "valid_review",
 ]
 
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 API_URL = "https://api.anthropic.com/v1/messages"
 DEFAULT_COUNT = 1_000
 

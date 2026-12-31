@@ -13,7 +13,7 @@ toward it, D-83), ``system`` = the prompt's system text, one user message
 holding the assembled context as one ``text`` block, ``output_config`` with
 the run's ``effort`` and the sent schema (``findings_schema.sent_schema``,
 D-81), and the server-side fallback (``betas`` + ``fallbacks``, D-72, D-86).
-No ``thinking`` field (adaptive on Sonnet 5.5, D-82), no ``tools``, no
+No ``thinking`` field (adaptive on Sonnet 5.6, D-82), no ``tools``, no
 ``tool_choice``, no caching. Thinking blocks are ignored and never sent back.
 
 **What is sent is what was counted.** ``request_tokens`` estimates a request

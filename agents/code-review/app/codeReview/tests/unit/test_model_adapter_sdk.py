@@ -54,7 +54,7 @@ def _sse(events: list[tuple[str, dict[str, Any]]]) -> bytes:
 
 
 def _stream_body(
-    text: str, *, thinking: str | None = None, model: str = "claude-sonnet-5-5"
+    text: str, *, thinking: str | None = None, model: str = "claude-sonnet-5-6"
 ) -> bytes:
     events: list[tuple[str, dict[str, Any]]] = [
         (
@@ -283,7 +283,7 @@ def test_request_body_and_headers(sdk):
     (stream,) = t.streams()
     (count,) = t.counts()
     body = json.loads(stream.content)
-    assert body["model"] == "claude-sonnet-5-5"
+    assert body["model"] == "claude-sonnet-5-6"
     assert body["max_tokens"] == 64_000
     assert body["stream"] is True
     assert body["fallbacks"] == "default"
@@ -308,7 +308,7 @@ def test_sse_thinking_and_text_blocks_assemble_and_the_text_is_kept(sdk):
     assert len(t.streams()) == 1
     assert result.findings == valid_review()
     assert result.input_tokens == 1234 and result.output_tokens == 321
-    assert result.answered_by_model == "claude-sonnet-5-5"
+    assert result.answered_by_model == "claude-sonnet-5-6"
 
 
 def test_a_count_tokens_failure_is_not_retried_into_a_failed_run(sdk):
@@ -337,7 +337,7 @@ def _fallback_stream(partial: str, answer: str) -> httpx2.Response:
                     "id": "msg_sdk_fb",
                     "type": "message",
                     "role": "assistant",
-                    "model": "claude-sonnet-5-5",
+                    "model": "claude-sonnet-5-6",
                     "content": [],
                     "stop_reason": None,
                     "stop_sequence": None,
@@ -350,7 +350,7 @@ def _fallback_stream(partial: str, answer: str) -> httpx2.Response:
         {"type": "text", "text": ""},
         {
             "type": "fallback",
-            "from": {"model": "claude-sonnet-5-5"},
+            "from": {"model": "claude-sonnet-5-6"},
             "to": {"model": "claude-opus-5-1"},
             "trigger": {"type": "refusal"},
         },
@@ -423,7 +423,7 @@ def _select_with_the_sdk() -> tuple[Any, list[tuple[str, dict[str, Any]]]]:
             candidates=(DocCandidate(1, "docs/spec.md", 10),),
         ),
         client_factory=factory,
-        model_id="claude-sonnet-5-5",
+        model_id="claude-sonnet-5-6",
         clock=lambda: 0.0,
         deadline=800.0,
         nonce_factory=lambda: f"{next(counter):016x}",
@@ -470,7 +470,7 @@ def test_selection_request_body_and_headers(sdk):
     (stream,) = t.streams()
     assert t.counts() == []
     body = json.loads(stream.content)
-    assert body["model"] == "claude-sonnet-5-5"
+    assert body["model"] == "claude-sonnet-5-6"
     assert body["max_tokens"] == 8_000
     assert body["output_config"]["effort"] == "low"
     assert body["output_config"]["format"]["type"] == "json_schema"

@@ -576,7 +576,7 @@ class TestBoardDisabledWithoutPat:
             "SUPABASE_URL": "https://x.supabase.co",
             "SUPABASE_KEY_SECRET_ID": "s",
             "ANTHROPIC_KEY_SECRET_ID": "a",
-            "MODEL_ID": "claude-sonnet-5-5",
+            "MODEL_ID": "claude-sonnet-5-6",
             "BOARD_UPDATES_ENABLED": "1",
             "PROJECTS_TOKEN_SECRET_ID": "agent-fleet/prod/GITHUB_PROJECTS_TOKEN",
         }
@@ -884,7 +884,7 @@ class TestCliChecks:
         )
         paths = probe.default_paths()
         v = _verdicts(
-            probe.cli_checks(sb, self._inner(), paths, ANTHROPIC_KEY, "claude-sonnet-5-5")
+            probe.cli_checks(sb, self._inner(), paths, ANTHROPIC_KEY, "claude-sonnet-5-6")
         )
         assert v["cli.deny.git_push"] == "PASS"
         assert v["cli.deny.webfetch"] == "PASS"

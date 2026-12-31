@@ -65,7 +65,7 @@ def test_the_installed_sdk_is_the_pinned_one():
 def test_fake_messages_are_real_sdk_objects():
     msg = message("{}")
     assert isinstance(msg, BetaMessage)
-    assert msg.model == "claude-sonnet-5-5" and msg.stop_reason == "end_turn"
+    assert msg.model == "claude-sonnet-5-6" and msg.stop_reason == "end_turn"
 
 
 @pytest.mark.parametrize("missing", ["model", "usage", "content", "role"])

@@ -186,7 +186,7 @@ class TestOneValidatorEverywhere:
                 "SUPABASE_URL": "https://sb.example",
                 "SUPABASE_KEY_SECRET_ID": "id/sb",
                 "ANTHROPIC_KEY_SECRET_ID": "id/an",
-                "MODEL_ID": "claude-sonnet-5-5",
+                "MODEL_ID": "claude-sonnet-5-6",
                 "PANEL_BASE_URL": PANEL + "/",
             }
         )

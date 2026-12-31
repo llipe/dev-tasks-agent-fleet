@@ -1509,9 +1509,9 @@ def test_dr9_all_emoji_body_stays_under_the_limit_in_utf16_units():
 def test_footer_names_the_answering_model_and_neutralizes_it():
     """TC-216-34, TC-216-37 (SN-19): ``message.model`` is API data; one line, no ping,
     no HTML; a model the API did not name is "(unknown)" (DF-32)."""
-    body = body_of(clear_fixture(), model_id="claude-sonnet-5-5")
+    body = body_of(clear_fixture(), model_id="claude-sonnet-5-6")
     footer = body.rstrip("\n").split("\n")[-1]
-    assert "Model `claude-sonnet-5-5`" in footer
+    assert "Model `claude-sonnet-5-6`" in footer
     for hostile in ("@user", "<img src=x>", "a`b`c", "line\nbreak"):
         body = body_of(clear_fixture(), model_id=f"claude {hostile}")
         footer = body.rstrip("\n").split("\n")[-1]

@@ -47,7 +47,7 @@ DEFAULT_ANTHROPIC_API_KEY_SECRET_ID = "agent-fleet/prod/CODE_REVIEW_ANTHROPIC_AP
 # D-87: USD per million (input, output) tokens, keyed on the exact
 # ``message.model`` the API returns. Any other answering model records no cost.
 # ``PRICE_INPUT_PER_MTOK``/``PRICE_OUTPUT_PER_MTOK`` are retired.
-MODEL_PRICES: dict[str, tuple[float, float]] = {"claude-sonnet-5-5": (2.0, 10.0)}
+MODEL_PRICES: dict[str, tuple[float, float]] = {"claude-sonnet-5-6": (2.0, 10.0)}
 
 # ---------------------------------------------------------------------------
 # Params contract (spec §5.1). Keep byte-for-byte equal in meaning to the
@@ -63,7 +63,7 @@ PARAMS_SCHEMA: dict[str, Any] = {
         "pr_number": {"type": "integer", "minimum": 1, "title": "Pull request number"},
         # v1.8 (D-77): up to 20,000 changed lines; the default stays 2,000.
         "max_diff_lines": {"type": "integer", "minimum": 100, "maximum": 20000, "default": 2000},
-        # v1.8 (D-90): Claude Sonnet 5.5's window holds B = 900,000 plus the
+        # v1.8 (D-90): Claude Sonnet 5.6's window holds B = 900,000 plus the
         # 64,000 output tokens, so the default is the maximum.
         "max_context_tokens": {
             "type": "integer",

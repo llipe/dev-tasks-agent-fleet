@@ -256,7 +256,7 @@ class TestModelId:
 
     @pytest.mark.parametrize(
         "model_id",
-        ["claude-sonnet-5-5", "claude-opus-4-1-20250805", "claude-3-5-haiku-latest"],
+        ["claude-sonnet-5-6", "claude-opus-4-1-20250805", "claude-3-5-haiku-latest"],
     )
     def test_plain_anthropic_api_ids_are_accepted(self, model_id):
         assert load_config(_env(MODEL_ID=model_id)).model_id == model_id

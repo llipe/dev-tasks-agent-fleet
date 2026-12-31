@@ -197,7 +197,7 @@ def _run(fake: FakeAnthropic, inputs: SelectionInputs, *, remaining: float = 800
     result = select_context(
         inputs,
         client_factory=factory,
-        model_id="claude-sonnet-5-5",
+        model_id="claude-sonnet-5-6",
         clock=lambda: 0.0,
         deadline=remaining,
         nonce_factory=lambda: f"{next(counter):016x}",
@@ -304,7 +304,7 @@ def _random_item(rng: Any, n: int) -> Any:
             fallback_block(),
             {"type": "text", "text": text},
         ]
-        return message(blocks=blocks, model=rng.choice(["claude-opus-5-1", "claude-sonnet-5-5"]))
+        return message(blocks=blocks, model=rng.choice(["claude-opus-5-1", "claude-sonnet-5-6"]))
     return message(text)
 
 
