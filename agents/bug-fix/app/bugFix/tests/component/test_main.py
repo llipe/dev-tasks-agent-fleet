@@ -204,7 +204,7 @@ class World:
             supabase_url="https://sb.example",
             supabase_key_secret_id="agent-fleet/prod/SUPABASE_SERVICE_ROLE_KEY",
             anthropic_key_secret_id="agent-fleet/prod/ANTHROPIC_API_KEY",
-            model_id="claude-sonnet-5-5",
+            model_id="claude-sonnet-5-6",
             projects_token_secret_id="agent-fleet/prod/GITHUB_PROJECTS_TOKEN",
             board_updates_enabled=True,
             board_disabled_reason=None,
