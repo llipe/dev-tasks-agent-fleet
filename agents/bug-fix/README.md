@@ -76,7 +76,7 @@ Set in `agentcore/agentcore.json`. Only secret **IDs** are configured; the wrapp
 | `SUPABASE_URL` | yes | Supabase project URL |
 | `SUPABASE_KEY_SECRET_ID` | yes | `agent-fleet/prod/SUPABASE_SERVICE_ROLE_KEY` |
 | `ANTHROPIC_KEY_SECRET_ID` | yes | `agent-fleet/prod/ANTHROPIC_API_KEY` (D-50) |
-| `MODEL_ID` | yes | An Anthropic API model id, default `claude-sonnet-5-6` (D-43). A cloud inference-profile id is rejected. |
+| `MODEL_ID` | yes | An Anthropic API model id, default `claude-sonnet-5-6` (D-43, #597; the deployed runtime changes at its next deploy). A cloud inference-profile id is rejected. |
 | `PROJECTS_TOKEN_SECRET_ID` | no | `agent-fleet/prod/GITHUB_PROJECTS_TOKEN` (D-99). Absent: the board is disabled (`no_token_secret_id`); the run continues. |
 | `BOARD_UPDATES_ENABLED` | no | `1` or `0`. Absent or `0`: the board is disabled (`flag_off`). Any other value is a config error. |
 | `PANEL_BASE_URL` | no | `https://dt-agent-fleet-panel.fly.dev`, a bare `https` origin. `Config.run_link(run_id)` returns a `run_link.RunLink`, `<origin>/runs/<run_id>`, the run link in agent comments. Absent: comments name the run id instead. Anything but an `https` origin with no userinfo, path, query, fragment, whitespace or control character is a config error (S-188, S-190). |

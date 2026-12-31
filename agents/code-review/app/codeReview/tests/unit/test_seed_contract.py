@@ -423,6 +423,8 @@ def test_agentcore_env_sets_every_required_setting_and_the_clocks():
     assert not env["MODEL_ID"].startswith("arn:")
     assert env["SUPABASE_KEY_SECRET_ID"] == config.SUPABASE_KEY_SECRET_ID
     assert config.load_settings(env).model_id == env["MODEL_ID"]
+    # D-87: an unpriced model still runs, but silently records no cost.
+    assert env["MODEL_ID"] in config.MODEL_PRICES
 
 
 # ---------------------------------------------------------------------------
