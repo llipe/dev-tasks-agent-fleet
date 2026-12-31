@@ -270,3 +270,11 @@ Option (a) avoids a stale row on `main`.
 | WC-09 to WC-11 | `qa-engineer`: one new issue, "Wave C E2E hardening". Include WebKit execution if decision 6 says so. |
 | WC-12, WC-14 | Planner, in the consolidated PR: task-list parents, the roadmap row, and a refresh of the PR body. |
 | WC-13 | `technical-writer`: the docs fixes and the runbook's `last_verified` date. `qa-engineer`: the TESTING.md Node line. |
+
+## Resolution log
+
+| Date       | Item | Resolution |
+| ---------- | ---- | ---------- |
+| 2026-12-31 | WC-02 (S-229 DR-02) | D-49, issue #592, PR #595: one shared token cache per server process; one mint per page view (TC-229-01, TC-229-24). Spec v1.9 §8.1, §11; tech.md 1.83. |
+| 2026-12-31 | WC-03 (S-228 DR-02) | D-50, issue #593, PR #594: collapse moves focus to the community button. Spec v1.9 §8.5; DESIGN.md 1.30. "Group by community" with a focused node is still open. |
+| 2026-12-31 | WC-04 (S-227 DR-03, DF-33) | D-51: solid uncertain edges accepted with the TC-229-21 review (Llipe, 2026-12-27). Spec v1.9 §10. |

@@ -4,6 +4,7 @@
 
 | Version | Date       | Summary                                                                                                  | Author           |
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1.9     | 2026-12-31 | Wave C follow-up write-backs (issues #592, #593, #574). §8.1 step 6: the token and key caches are shared on `globalThis` by every server bundle in one process (D-49). §8.5: collapsing the focused node's community clears the focus and moves keyboard focus to that community's button (D-50). §10: uncertain edges are solid, told apart by token and width (D-51). §11 page-time and multi-machine rows name the shared token cache. §18 adds D-49 to D-51. | product-engineer |
 | 1.8     | 2026-12-05 | Wave C rollup write-backs (S-226 to S-229 fidelity reports; `workstream/planner-state-repo-knowledge-views-wave-c.md`). §18 adds D-45 to D-48. §5.1: `graphify_version` is shown in the header strip, not the footer (DF-52). §6.2: the degraded 200 (`reportOmitted: "upstream_error"`) is `no-store` (G-31, DF-48), and the status line records that it is shipped (S-227). §8.4: client codes `GRAPH_NETWORK` and `GRAPH_RESPONSE_INVALID`, the field-guide code `CAPABILITY_KEY_UNAVAILABLE`, and the D-45 known limitation. §8.5: the model is a `MultiUndirectedGraph` (D-46), with duplicate-node, self-loop and link-direction rules; the search, filter and focus rules; the Esc order; the `#L` anchor `^L[1-9][0-9]*$` (G-33) with the path rules and link schemes; no GFM. §8.6: the capability is minted at page render, and Reload calls `router.refresh()` (G-32, DF-49). §10: the header strip date is the guide's own commit date (D-48); Group by community. | technical-writer |
 | 1.7     | 2026-12-05 | D-44 GitHub API origin (issue #523 / S-229, DF-35): §8.1 step 4 mints at `githubApiOrigin()`, which is `https://api.github.com` unless `GITHUB_API_LOOPBACK_ORIGIN` holds an accepted loopback origin (raw-string match, read per call, no `NODE_ENV` check, E2E only); the §9 GitHub REST row carries the same rule; §18 adds D-44. §13 has no origin content and is unchanged. Written back in tech.md 1.80 and ADR-017. Test-plan rows TC-229-28 and SN-16 still describe the superseded production rejection; left for the rollup. | technical-writer |
 | 1.6     | 2026-12-02 | Drift reconciliation after the Waves A–B rollup audit (`workstream/fidelity-report-repo-knowledge-views-wave-a-b-rollup.md`, OI-01…OI-06, OI-19, OI-23, OI-27), written back from the shipped code; decisions D-40–D-43 confirmed by Llipe. §6, §6.1, §6.3, §7 and §8.6 rewritten to the D-38 capability design (frame URL with `~cap.`, opener `/repositories/{id}/field-guide/open?sha=`, `FG_UNAUTHORIZED` / `FG_CAPABILITY_INVALID`, Reload re-mints). D-40: the page server-renders HEAD, staleness and runs only; the Graph tab fetches on first open; the frame mounts only when shown (§6, §8.6, §10, §11). §6.2/§8.4: `GRAPH_UNAUTHORIZED`, `GRAPH_NOT_FOUND`, always-present `reportOmitted` (`null` \| `"too_large"` \| `"upstream_error"`, the last per D-41, lands in S-227), RF-03…RF-06, graph CORP `same-origin`. §5.1 `source_location` `string \| null`, may be `""` or absent; external nodes `source_file: ""`; §8.5 link rule (OI-03). §8.1 mint failure codes incl. RF-07; §8.2 reader details (S-221 DR-01…DR-09) and `commitDate` / `COMMIT_UNRESOLVED`. §9 `graph.yml`: `built_at_commit` ignored by the change check (D-36), default-branch-only builds and outdated-PR close (RF-08), no-op push skip, push branch hard-coded. §10 25-run cap and `/runs?repo=` link; `pending` removed in Wave C (D-42). §11 staleness after HEAD. §12.1 CORP `cross-origin` on capability URLs only; fonts `woff`/`woff2` (D-43). §16 `@aws-sdk/client-secrets-manager@3.1126.0`. §18 adds D-36, D-37, D-39–D-43; D-33 resolved by D-38. | product-engineer |
@@ -23,7 +24,7 @@ The panel gains a server-only GitHub read path that mints a read-only installati
 ## 2. Reference Documents
 
 - PRD: [`docs/requirements/prd-repo-knowledge-views.md`](../docs/requirements/prd-repo-knowledge-views.md) v1.5
-- Decision log: [`workstream/decisions-repo-knowledge-views.md`](decisions-repo-knowledge-views.md) (D-01–D-43; D-33 resolved by D-38)
+- Decision log: [`workstream/decisions-repo-knowledge-views.md`](decisions-repo-knowledge-views.md) (D-01–D-51; D-33 resolved by D-38)
 - Test plan and traceability matrix (consolidated, all waves): [`workstream/test-plan-prd-repo-knowledge-views.md`](test-plan-prd-repo-knowledge-views.md) v1.1, [`workstream/traceability-matrix-prd-repo-knowledge-views.md`](traceability-matrix-prd-repo-knowledge-views.md) v1.1. The Waves A–B files (`…-waves-a-b.md`) stay as history.
 - Audit evidence: [`workstream/fidelity-report-repo-knowledge-views-wave-a-b-rollup.md`](fidelity-report-repo-knowledge-views-wave-a-b-rollup.md) and the per-story reports `workstream/fidelity-report-repo-knowledge-S-2NN.md`
 - Research: [`workstream/research-repo-knowledge-views.md`](research-repo-knowledge-views.md)
@@ -268,7 +269,7 @@ sequenceDiagram
 5. **Scope check (DF-15).** `response.permissions` must have exactly the keys `contents` and `metadata`, both `"read"`. `response.repositories` must have exactly one element whose `full_name` equals the repository's `full_name` (case-insensitive). Otherwise drop the token and throw `TokenScopeError`.
    **Mint failures (RF-07, as shipped in S-220):** 401/404 → `CredentialError` `TOKEN_MINT_DENIED`; 403 → `Upstream` `TOKEN_MINT_RATE_LIMITED` when GitHub signals a rate limit (`retry-after`, `x-ratelimit-remaining: 0`, or "rate limit" in the first 4 KiB of the body), else `CredentialError` `TOKEN_MINT_DENIED`; 422 → `CredentialError` `TOKEN_MINT_INVALID`; 429 → `Upstream` `TOKEN_MINT_RATE_LIMITED`; 5xx or any other status → `Upstream` `TOKEN_MINT_UPSTREAM`; timeout → `TOKEN_MINT_TIMEOUT`; network failure → `TOKEN_MINT_NETWORK`; a 2xx body that is not the expected JSON → `TOKEN_MINT_MALFORMED`.
    **Before the mint:** no installation row → `CredentialError` `INSTALLATION_NOT_FOUND`; an unusable row → `INSTALLATION_INVALID`; null or blank `private_key_secret_arn` → `INSTALLATION_KEY_MISSING`; Secrets Manager failure → `INSTALLATION_KEY_UNAVAILABLE`; a secret that is not an RSA PEM → `INSTALLATION_KEY_INVALID`; a `full_name` that is not `owner/name` → `REPOSITORY_NAME_INVALID`.
-6. Cache under the repository id; refresh when `now ≥ expires_at − 300 s` (DF-13).
+6. Cache under the repository id; refresh when `now ≥ expires_at − 300 s` (DF-13). The token and key caches are plain data on `globalThis` (`Symbol.for("dev-tasks.panel.appTokenCache")`), so the page and the route handlers, which Next.js bundles separately, share one cache per server process and a page view mints once (D-49). Each bundle keeps its own in-flight promise, so two bundles that miss at the same instant can each mint once.
 
 The token never appears in logs, error messages or thrown error text. Errors carry a code only.
 
@@ -326,7 +327,7 @@ A guide folder with commits but no `docs/field-guide/index.html` shows the route
 - **Search.** Matches the `label` of visible nodes only. Case folding is `toLowerCase()` (no locale, no Unicode normalisation). The query is matched literally as typed, untrimmed; an empty or whitespace-only query has no results. Prefix matches come first, then substring matches, each in document order; at most 20 results. Selecting one focuses it (DF-30).
 - **Loading (D-40).** The viewer fetches `/api/repositories/{id}/graph/{sha}` from the browser the first time the Graph tab is shown, with the server-resolved HEAD `sha`, and keeps the answer for the page view: switching tabs and back makes no second request. Nothing graph-related is read on the server.
 - **Focus.** Highlight the node and its 1-hop neighbourhood over visible links, and dim the rest. Focus comes from a search result, a canvas click or a neighbour in the side panel; only a visible node takes it, and a node inside a collapsed community expands that community first (DF-29). A side panel lists incoming and outgoing relations as text (the accessibility alternative): outgoing = links whose `source` is the node, incoming = links whose `target` is the node, and a self-loop appears in both (D-46). The source link is built by the rule below.
-- **Keys.** `/` moves focus to the search box unless focus is in an input, textarea, select or contenteditable element, or Ctrl, Meta or Alt is held. Esc closes an open search result list; otherwise Esc clears the focus and moves keyboard focus to the search box.
+- **Keys.** `/` moves focus to the search box unless focus is in an input, textarea, select or contenteditable element, or Ctrl, Meta or Alt is held. Esc closes an open search result list; otherwise Esc clears the focus and moves keyboard focus to the search box. Collapsing the community that holds the focused node clears the focus and moves keyboard focus to that community's button in the list; collapsing another community leaves the focus alone (D-50).
 - **Source link rule (OI-03).** Real graphs carry external nodes and unlocated nodes (§5.1):
   - `source_file` is `""` → no link (the panel says the node has no source file in the repository);
   - otherwise `https://github.com/{full_name}/blob/{sha}/{source_file}`, each path segment percent-encoded, at the rendered `sha`;
@@ -402,7 +403,7 @@ A guide folder with commits but no `docs/field-guide/index.html` shows the route
   - staleness label (normal and warning)
   - graph tokens, dark values only (D-21):
     - `--graph-node-code`, `--graph-node-rationale`, `--graph-node-concept`, `--graph-node-other`
-    - `--graph-edge-extracted`, `--graph-edge-inferred` (dashed), `--graph-edge-ambiguous` (dotted)
+    - `--graph-edge-extracted`, `--graph-edge-inferred`, `--graph-edge-ambiguous` (solid lines, told apart by token and a thinner width; sigma 4 has no dashed edge program, D-51)
     - `--graph-focus`, `--graph-dim`
 
 ## 11. Performance & Scalability Approach
@@ -414,7 +415,7 @@ A guide folder with commits but no `docs/field-guide/index.html` shows the route
 | Rendering                  | WebGL (sigma), community view above 1,500 nodes, worker layout (D-26)         | First interactive frame < 2 s for 5,500 nodes on a laptop |
 | Bundle                     | sigma/graphology dynamically imported on the Graph tab only                   | No change to other pages' JS                              |
 | Page time                  | Server-side: HEAD and the runs read start in parallel; staleness starts after HEAD, because it needs the SHA, and runs in parallel with the runs read (S-225 DR-01). No artifact read on the server (D-40) | p95 < 1 s cached, < 3 s cold (PRD §14)                    |
-| Multiple Fly machines      | Per-process caches. SHA-keyed entries are immutable, HEAD may differ ≤ 60 s between machines (D-25) | Correct without coordination |
+| Multiple Fly machines      | Per-process caches (the token cache is shared by every bundle in a process, D-49). SHA-keyed entries are immutable, HEAD may differ ≤ 60 s between machines (D-25) | Correct without coordination |
 
 ## 12. Security Implementation
 
@@ -566,6 +567,9 @@ None.
 | D-46 | The graph model is a graphology `MultiUndirectedGraph` (refines D-26): every link is kept with its own `source` and `target`; a repeated node id keeps the first node; self-loops are not drawn. |
 | D-47 | Wave C test titles start with `RKV` (e.g. `RKV TC-226-21 …`); the test IDs are unchanged (DF-51). |
 | D-48 | The Field guide header date is the guide folder's own commit date, labelled `guide committed {date}` (PRD FR-15); no HEAD date read (D-40). |
+| D-49 | The installation-token and key caches live on `globalThis` and are shared by every server bundle in one process; one mint per page view (refines D-24, D-25). |
+| D-50 | Collapsing the community that holds the focused node clears the focus and moves keyboard focus to that community's list button. |
+| D-51 | Uncertain graph edges are solid, distinguished by token and width; no dashed or dotted edge program (DF-33). |
 
 WHAT-phase decisions D-01–D-17 are inherited from the PRD.
 
